@@ -791,6 +791,50 @@ A reply longer than one TLS record (16383 bytes) is cut into records by
 `encodeTls13ServerApplication` itself; the caller hands over the whole reply.
 Tests: `evaluation/tests/test_tls13_big_reply.nim`.
 
+**An HTTPS request with no OpenSSL.** `httpsRequest` connects, runs the TLS 1.3
+handshake, checks the server's certificate chain against a list of trusted roots
+and its name against the host you asked for, sends one HTTP/1.1 request, and reads
+the whole reply (Content-Length, chunked or until close):
+
+```nim
+import bifrost_exchange_protocols/protocols/tls13/trust_roots      # the machine's roots
+import bifrost_exchange_protocols/protocols/http/level2/https_client
+
+var roots = loadRootsFile("")          # "" = $SSL_CERT_FILE or /etc/ssl/certs/ca-certificates.crt
+doAssert roots.ok, roots.err           # Windows has no such file: name one, loadRootsFile("cacert.pem")
+var reply = httpsRequest("acme-v02.api.letsencrypt.org", 443, "GET", "/directory",
+  @[], "", roots.roots)                # headers, body; the time limit is 15 s for the whole exchange
+if reply.ok:
+  echo reply.status, " ", reply.body.len, " bytes"
+else:
+  echo reply.err                       # "no answer in time", the chain's problem, ...
+```
+
+```text
+what is checked                          how
+---------------------------------------  -------------------------------------------------
+the chain ends in a root you trust       Tyr's chain walk; RSA, ECDSA P-256 and P-384, Ed25519
+the certificate holds the host's name    the subject alternative names
+the certificate is valid now             `nowUnix` (default: the clock)
+a request cannot become two requests     host, method, path and header text are checked
+                                         before a socket is opened
+the reply is bounded                     8 MiB, a head of 64 KB, 100 header lines, a length
+                                         of 9 digits; chunk sizes of 15 digits at most
+every wait has a time                    one deadline for connect, handshake and reply
+```
+
+Tried by hand against the real servers of Let's Encrypt (production and staging),
+Google, GitHub and example.org (`nim r tools/https_get.nim https://...`): the chain
+of the ACME servers is all ECDSA with P-384 intermediates, which needs
+Tyr's `ecdsa_p384`. 107 of the 118 roots of a system bundle are usable; the others
+(P-521 keys and the like) are skipped and counted. Tests: `evaluation/tests/test_https_client.nim`
+(offline, against a local TLS server thread).
+
+A note on reading sockets: Nim's `recv(size, timeout)` waits until `size` bytes have
+come. A TLS server's first flight is shorter than any useful `size`, so such a read
+sits until its deadline with the answer unread. Use `readAvailableSocket` (it takes
+what is there); `client_socket.nim` does.
+
 Client setup:
 
 ```nim
@@ -810,11 +854,17 @@ Both directions handle fragmented and joined records, sealed alerts,
 `close_notify`, and post-handshake `KeyUpdate`. Handshake secrets and copied
 schedule secrets are erased once the traffic keys exist.
 
-This profile is not a general web TLS client. It refuses multi-certificate
-chains and RSA or ECDSA certificates. It has no HelloRetryRequest, no client
-certificates, no session resumption and no 0-RTT. Keep the OpenSSL transport
-wrapper until the native profile has broader interoperability tests, fuzzing
-and an independent security review.
+This profile is narrow on purpose. It offers ONE cipher suite (ChaCha20-Poly1305
+with SHA-256) and ONE key group (X25519); it has no HelloRetryRequest (a server
+that insists on another group is refused), no client certificates, no session
+resumption and no 0-RTT. Certificates: chains of intermediates are checked against
+a set of roots (`trustedRootsDer`, `trust_roots.nim` loads a system bundle), or one
+pinned root; the keys may be Ed25519, RSA or ECDSA P-256 (the server's own) and
+P-384 (issuers, through Tyr). Real servers that answered it (2026-11-26): Let's
+Encrypt production and staging, Google, GitHub, example.org. Keep the OpenSSL
+transport wrapper where a peer needs more (other suites or groups) until the
+native profile has broader interoperability tests, fuzzing and an independent
+security review.
 
 ## Initial Trust 🐦‍🔥
 

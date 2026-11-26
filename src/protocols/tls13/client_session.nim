@@ -85,6 +85,9 @@ type
     unverified: bool
     peerCertificate*: X509Certificate
     x25519SecretKey: ByteSeq
+    sessionId: ByteSeq
+      ## The 32 random bytes sent as legacy_session_id; the ServerHello must
+      ## echo them back (RFC 8446, 4.1.3).
     handshakeSecrets: Tls13HandshakeSecrets
     applicationSecrets: Tls13ApplicationSecrets
     selectedAlpn*: string
@@ -176,6 +179,8 @@ proc startTls13Client*(S: var Tls13ClientSession): ByteSeq {.
     kp = x25519TyrKeypair()
   S.x25519SecretKey = kp.secretKey
   H.random = random32()
+  S.sessionId = @(random32())
+  H.legacySessionId = S.sessionId
   H.serverName = S.config.serverName
   H.alpn = S.config.alpn
   H.x25519PublicKey = kp.publicKey
@@ -204,6 +209,9 @@ proc acceptServerHello(S: var Tls13ClientSession, H: Tls13Handshake,
     secureClearBytes(shared)
   if not R.ok:
     S.failClient(O, R.err)
+    return
+  if R.hello.legacySessionId != S.sessionId:
+    S.failClient(O, "TLS ServerHello did not echo the session id")
     return
   try:
     shared = x25519TyrShared(S.x25519SecretKey, R.hello.x25519PublicKey)

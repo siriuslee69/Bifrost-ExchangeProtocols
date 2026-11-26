@@ -1,4 +1,33 @@
-Commit Message: HTTP chunked bodies: a chunk size of 16 or more hex digits is refused (it overflowed int64 and ended the whole server)
+Commit Message: An HTTPS client with no OpenSSL: TLS 1.3 client driver, HTTP response reader, trust roots from a system bundle; the ClientHello sends a session id (echo checked) and psk_key_exchange_modes
+
+## 2026-11-26 An HTTPS client (for a native certificate client in Torii)
+
+New: `tls13/trust_roots` (a PEM bundle -> the usable roots; skips and counts the rest; `$SSL_CERT_FILE` or the
+usual places), `tls13/client_socket` (one request over a blocking socket, one deadline for everything, reply
+capped), `http/level1/client_response` (status, headers, body by Content-Length, chunked through the existing
+hardened `feedChunked`, or until close; every size bounded), `http/level2/https_client` (`httpsRequest`; host,
+method, path and header text are checked before a socket is opened), `tools/https_get.nim`.
+Changed: the ClientHello now carries a random 32-byte session id and `psk_key_exchange_modes`, with the server
+name first (what browsers and OpenSSL send), and the client CHECKS that the ServerHello echoes the session id
+(RFC 8446 4.1.3; it did not before).
+
+What went wrong on the way, so nobody repeats it: the first version of the driver stalled for 15 s against
+example.org, github.com and Let's Encrypt (Google worked). I blamed the ClientHello and changed it three
+ways; none of it mattered. The cause was `Socket.recv(buf, 16384, timeout)`: Nim waits until 16384 bytes
+have come, a server flight is shorter, so the answer sat unread until the deadline. `readAvailableSocket`
+(already here) takes what is there. The hello changes were kept because they are what RFC 8446 and browsers
+do, not because they fixed anything. (Torii's lab_http.nim has the same warning in its header.)
+
+Checked as run: `test_https_client.nim` 10 tests (offline, a TLS server thread on 127.0.0.1: a small reply, a
+100 KB chunked reply, a POST, a certificate for another name and an untrusted root refused, a server that hangs
+up and one that is silent fail inside the time given, nine ways a request could become two refused before any
+socket; the response reader's refusals; the bundle loader). By hand with `tools/https_get.nim` against the REAL
+servers: acme-staging-v02 and acme-v02.api.letsencrypt.org (the all-ECDSA chain with P-384 intermediates: this
+needs Tyr's ecdsa_p384), www.google.com, github.com, example.org: status 200, chain verified against this
+machine's 107 usable roots (11 skipped). Still green: test_tls13_foundation 16, unverified 9, downgrade 6, webpki
+21, identities 7, big_reply 3, socket_server 2, server_pem 5, smtp_server_tls 6.
+NOT run: Fjord's tests against this Bifrost (Fjord pins its own Bifrost and does not build against this sibling
+here: a missing Fylgia path); Windows (there is no system bundle: `loadRootsFile("path")` names one).
 
 ## 2026-11-20 one request could end a web server (found by Torii's attack lab)
 

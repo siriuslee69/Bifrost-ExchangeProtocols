@@ -27,6 +27,7 @@ const
   extAlpn = 16'u16
   extSupportedVersions = 43'u16
   extKeyShare = 51'u16
+  extPskKeyExchangeModes = 45'u16
 
 type
   Tls13ClientHello* {.role: truthState, tag: "tls|packet".} = object
@@ -176,11 +177,15 @@ proc addSniExtension(E: var ByteSeq, host: string) {.role: dataWriter,
 
 proc buildClientExtensions(H: Tls13ClientHello): ByteSeq {.
     role: truthBuilder, tag: "tls|write".} =
+  ## The order and the content are what browsers and OpenSSL send: the server
+  ## name first, the key share last, a 32-byte session id (the client checks
+  ## its echo), and `psk_key_exchange_modes`. Checked against the real servers
+  ## of Let's Encrypt, Google, GitHub and example.org (tools/https_get.nim).
   var
     E, V, N: ByteSeq = @[]
     i: int = 0
-  V = @[byte 2, 0x03, 0x04]
-  addExtension(E, extSupportedVersions, V)
+  if H.serverName.len > 0:
+    addSniExtension(E, H.serverName)
   V = @[]
   addU16(V, 2'u16)
   addU16(V, tls13GroupX25519)
@@ -192,10 +197,12 @@ proc buildClientExtensions(H: Tls13ClientHello): ByteSeq {.
     addU16(V, tls13SupportedSignatureSchemes[i])
     i = i + 1
   addExtension(E, extSignatureAlgorithms, V)
-  if H.serverName.len > 0:
-    addSniExtension(E, H.serverName)
   if H.alpn.len > 0:
     addAlpnExtension(E, H.alpn)
+  V = @[byte 2, 0x03, 0x04]
+  addExtension(E, extSupportedVersions, V)
+  V = @[byte 1, 1]
+  addExtension(E, extPskKeyExchangeModes, V)    # psk_dhe_ke: keys from a key share
   if H.x25519PublicKey.len != 32:
     raise newException(ValueError, "TLS X25519 ClientHello key share must be 32 bytes")
   N = @[]

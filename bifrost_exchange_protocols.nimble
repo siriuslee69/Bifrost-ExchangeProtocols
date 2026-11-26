@@ -593,6 +593,7 @@ task test, "Run bifrost_exchange_protocols tests":
     runNim("c", "evaluation/tests/test_tls13_foundation.nim", @["-r"])
     runNim("c", "evaluation/tests/test_tls13_big_reply.nim", @["-r"])
     runNim("c", "evaluation/tests/test_tls13_identities.nim", @["-r"])
+    runNim("c", "evaluation/tests/test_https_client.nim", @["--threads:on", "-r"])
     runNim("c", "evaluation/tests/test_tls13_socket_server.nim", @["--threads:on", "-r"])
     runNim("c", "evaluation/tests/test_tls13_server_pem.nim", @["--threads:on", "-r"])
     runNim("c", "evaluation/tests/test_socket_read.nim", @["-r"])
