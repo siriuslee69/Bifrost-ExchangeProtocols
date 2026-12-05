@@ -2,7 +2,8 @@
 ## AME Handshake over DAC <- the same records, on a wire that loses things
 ## -------------------------------------------------------------------------
 ##
-## The TCP driver next door can assume that what it sends arrives, once, in
+## The walk itself lives in handshake_driver.nim; this file is the datagram
+## LINK it walks over. The TCP link can assume that what it sends arrives, once, in
 ## order. None of that is true here. A datagram carrier gives three problems
 ## the stream one never had, and this file exists to solve exactly those:
 ##
@@ -33,7 +34,7 @@
 ## keeps all the timers on one side, and it means a responder holds no timer
 ## state per peer -- which is what lets it survive being shouted at.
 ##
-## In this driver, one record uses one datagram. A record can be large when the
+## In this link, one record uses one datagram. A record can be large when the
 ## layout carries several FrodoKEM-1344 keys, and this file will not silently hand
 ## that to a socket that cannot carry it. `maxDatagramBytes` bounds what it
 ## will send, and a record that does not fit is an error at the sender rather
@@ -49,10 +50,10 @@ import ../../types
 import ../types
 import ../../dac/types as dac_types
 import ../../dac/level0/transport as dac_transport
-import ../level2/session
 import ./handshake
 import ./handshake_wire
 import ./handshake_transport
+import ./handshake_driver
 import runePragmas
 
 export handshake_transport
@@ -82,11 +83,17 @@ const
     ## before a wait gives up. Without a bound, anybody who can reach the
     ## socket could hold a handshake open forever by sending noise.
 
+
 type
-  ## One record a driver is prepared to accept at this point in the exchange.
-  AmeHandshakeExpect {.role: configurator.} = object
-    kind: AmePacketKind
-    step: uint32
+  AmeDacHandshakeLink {.role: truthState.} = object
+    ## One datagram socket bound to one peer for the length of a walk.
+    ## waits: how many silent waits before giving up; after each but the
+    ##   last, the record sent last goes out again, byte for byte.
+    sock: DacSocket
+    remote: TransportAddress
+    timeoutMs: int
+    maxDatagramBytes: int
+    waits: int
 
 proc peerIdBytes(a: TransportAddress): ByteSeq {.role: helper.} =
   ## a: the remote address turned into stable bytes for the cookie.
@@ -127,20 +134,8 @@ proc readHandshakeFrame(sock: DacSocket, timeoutMs: int,
   except CatchableError as e:
     result.err = e.msg
 
-proc matchesExpected(f: AmeHandshakeFrame,
-    wanted: openArray[AmeHandshakeExpect]): bool {.inline, role: parser,
-    tag: "validation".} =
-  ## f/wanted: is this frame one of the records this step was waiting for?
-  ## Both possible answers to a hello are awaited at once, so this is a list
-  ## rather than a single comparison.
-  var
-    i: int = 0
-  while i < wanted.len:
-    if f.kind == wanted[i].kind and f.step == wanted[i].step:
-      return true
-    i = i + 1
 
-proc awaitStep(sock: DacSocket, wanted: openArray[AmeHandshakeExpect],
+proc awaitFromPeer(sock: DacSocket, wanted: openArray[AmeHandshakeExpect],
     sessionId: uint64, timeoutMs, maxDatagramBytes: int,
     remote: TransportAddress):
     tuple[ok: bool, frame: AmeHandshakeFrame, err: string] {.
@@ -229,6 +224,36 @@ proc awaitClientHello(sock: DacSocket, c: AmeResponderPolicy,
       result.remote = got.remote
       return
 
+
+proc sendAmeHandshakeRecord(link: var AmeDacHandshakeLink, frame: ByteSeq,
+    cookie: ByteSeq) {.role: dataWriter.} =
+  ## link/frame/cookie: one record as one datagram; the cookie is already
+  ## inside the hello.
+  sendRecord(link.sock, link.remote, frame, link.maxDatagramBytes)
+
+proc receiveAmeHandshakeRecord(link: var AmeDacHandshakeLink,
+    wanted: openArray[AmeHandshakeExpect], sessionId: uint64,
+    resend: ByteSeq): Answer[AmeHandshakeFrame] {.role: orchestrator.} =
+  ## link/wanted/sessionId/resend: wait for one of `wanted` from the peer;
+  ## after each silent wait send `resend` again, up to `link.waits` waits.
+  var
+    attempts: int = 1
+    got: tuple[ok: bool, frame: AmeHandshakeFrame, err: string] =
+      awaitFromPeer(link.sock, wanted, sessionId, link.timeoutMs,
+        link.maxDatagramBytes, link.remote)
+  while not got.ok and attempts < link.waits:
+    try:
+      sendRecord(link.sock, link.remote, resend, link.maxDatagramBytes)
+    except CatchableError as e:
+      return refuse[AmeHandshakeFrame]("AME handshake resend failed: " & e.msg)
+    attempts = attempts + 1
+    got = awaitFromPeer(link.sock, wanted, sessionId, link.timeoutMs,
+      link.maxDatagramBytes, link.remote)
+  if not got.ok:
+    return refuse[AmeHandshakeFrame]("AME handshake got no " &
+      expectName(wanted[0]) & ": " & got.err)
+  result = answer(got.frame)
+
 proc ameDacServerHandshake*(sock: DacSocket, c: AmeResponderPolicy,
     nowUnix: int64, timeoutMs: int = 2000,
     sessionId: uint64 = 0'u64,
@@ -251,100 +276,23 @@ proc ameDacServerHandshake*(sock: DacSocket, c: AmeResponderPolicy,
   ## `timeoutMs` for a first hello is very likely to have already left by the
   ## time the retransmission arrives.
   ##
+  ## The responder waits for the finish twice: if nothing comes, it repeats
+  ## its server hello once, in case the answer was what went missing.
+  ##
   ## `nowUnix` is the trusted wall clock certificates are judged against.
   ## `sessionId` overrides the id the client proposed; 0 keeps the client's.
   var
-    got: tuple[ok: bool, frame: AmeHandshakeFrame, err: string] =
-      (false, default(AmeHandshakeFrame), "")
     incoming = awaitClientHello(sock, c, timeoutMs, maxDatagramBytes,
       acceptTimeoutMs)
-    hello: AmeClientHello = move(incoming.hello)
-    answered: tuple[ok: bool, state: AmeServerHandshake, err: string] =
-      (false, default(AmeServerHandshake), "")
-    finish: AmeClientFinish = default(AmeClientFinish)
-    accepted: AmeHandshakeResult = default(AmeHandshakeResult)
-    serverHelloFrame: ByteSeq = @[]
-  if hello.sessionId == 0:
+    link: AmeDacHandshakeLink = AmeDacHandshakeLink(sock: sock,
+      remote: incoming.remote, timeoutMs: timeoutMs,
+      maxDatagramBytes: maxDatagramBytes, waits: 2)
+  if incoming.hello.sessionId == 0:
     result.outcome.err = "AME handshake got no admitted client hello"
     return
   result.remote = incoming.remote
-  answered = answerAmeHandshake(hello, c.supported, c.authentication, c.descriptor,
-    c.identity,
-    c.params)
-  if not answered.ok:
-    result.outcome.err = answered.err
-    return
-  serverHelloFrame = encodeAmeServerHelloFrame(hello.sessionId,
-    answered.state.serverHello)
-  try:
-    sendRecord(sock, result.remote, serverHelloFrame, maxDatagramBytes)
-  except CatchableError as e:
-    clearAmeServerHandshake(answered.state)
-    result.outcome.err = "AME server hello send failed: " & e.msg
-    return
-  ## If the server hello was lost the initiator repeats its hello. Answering
-  ## that with the SAME server hello is what makes the exchange idempotent:
-  ## recomputing it would pick fresh key material and orphan the transcript
-  ## the initiator is already committed to.
-  while true:
-    got = awaitStep(sock, [AmeHandshakeExpect(kind: ampkClientFinish,
-      step: ameHandshakeStepFinish)], hello.sessionId, timeoutMs,
-      maxDatagramBytes, result.remote)
-    if got.ok:
-      break
-    ## Nothing arrived. Repeat the answer once in case it was the answer that
-    ## went missing rather than the finish, then give up.
-    try:
-      sendRecord(sock, result.remote, serverHelloFrame, maxDatagramBytes)
-    except CatchableError:
-      discard
-    got = awaitStep(sock, [AmeHandshakeExpect(kind: ampkClientFinish,
-      step: ameHandshakeStepFinish)], hello.sessionId, timeoutMs,
-      maxDatagramBytes, result.remote)
-    if not got.ok:
-      clearAmeServerHandshake(answered.state)
-      result.outcome.err = got.err
-      return
-    break
-  try:
-    finish = decodeAmeClientFinish(got.frame.record)
-  except CatchableError as e:
-    clearAmeServerHandshake(answered.state)
-    result.outcome.err = e.msg
-    return
-  accepted = acceptAmeHandshake(answered.state, finish,
-    nowUnix, c.revokedSerials)
-  if not accepted.ok:
-    result.outcome.err = accepted.err
-    result.outcome.peerTrust = accepted.peerTrust
-    return
-  result.outcome.peerTrust = accepted.peerTrust
-  result.outcome.connection = initAmeSession(accepted.auth, sessionId,
-    peerTrust = accepted.peerTrust)
-  result.outcome.ok = true
-
-proc awaitWithResend(sock: DacSocket, peer: TransportAddress, frame: ByteSeq,
-    wanted: openArray[AmeHandshakeExpect], sessionId: uint64,
-    timeoutMs, maxDatagramBytes: int, noAnswer, resendFailed: string):
-    tuple[ok: bool, frame: AmeHandshakeFrame, err: string] {.
-    role: orchestrator.} =
-  ## Wait for one of `wanted`; after each silent wait send `frame` again,
-  ## byte for byte, up to `ameDacHandshakeRetries` waits in all.
-  ## noAnswer/resendFailed: the error for each way of giving up.
-  var
-    attempts: int = 1
-  result = awaitStep(sock, wanted, sessionId, timeoutMs, maxDatagramBytes,
-    peer)
-  while not result.ok and attempts < ameDacHandshakeRetries:
-    try:
-      sendRecord(sock, peer, frame, maxDatagramBytes)
-    except CatchableError as e:
-      return (false, default(AmeHandshakeFrame), resendFailed & e.msg)
-    attempts = attempts + 1
-    result = awaitStep(sock, wanted, sessionId, timeoutMs, maxDatagramBytes,
-      peer)
-  if not result.ok:
-    result.err = noAnswer
+  result.outcome = ameHandshakeOutcome(driveAmeResponder(link, c,
+    incoming.hello, nowUnix), sessionId)
 
 proc ameDacClientHandshake*(sock: DacSocket, remote: TransportAddress,
     c: AmeInitiatorPolicy, sessionId: uint64, nowUnix: int64,
@@ -353,83 +301,12 @@ proc ameDacClientHandshake*(sock: DacSocket, remote: TransportAddress,
     AmeHandshakeOutcome {.role: orchestrator,
     tag: "appApi|networkSurface".} =
   ## sock/remote/c/sessionId/nowUnix/timeoutMs/maxDatagramBytes: run the
-  ## initiator side to completion against one known responder address.
+  ## initiator side to completion against one known responder address. It
+  ## opens with an address probe, and repeats each record up to
+  ## `ameDacHandshakeRetries` times.
   var
-    state: AmeClientHandshake = default(AmeClientHandshake)
-    cookie: ByteSeq = @[]
-    got: tuple[ok: bool, frame: AmeHandshakeFrame, err: string] =
-      (false, default(AmeHandshakeFrame), "")
-    pending: ByteSeq = @[]
-      ## The record the initiator may have to send again, kept byte for byte:
-      ## rebuilding a hello would make fresh keys and void its cookie.
-    serverHello: AmeServerHello = default(AmeServerHello)
-    finished: AmeHandshakeResult = default(AmeHandshakeResult)
-    peer: TransportAddress = remote
-
-  if sessionId == 0'u64:
-    result.err = "AME client session id must be positive"
-    return
-  try:
-    pending = encodeAmeHandshakeProbe(sessionId)
-    sendRecord(sock, peer, pending, maxDatagramBytes)
-  except CatchableError as e:
-    result.err = "AME address probe send failed: " & e.msg
-    return
-  got = awaitWithResend(sock, peer, pending, [AmeHandshakeExpect(
-    kind: ampkHelloRetry, step: ameHandshakeStepRetry)], sessionId, timeoutMs,
-    maxDatagramBytes, "AME handshake got no address cookie",
-    "AME address probe resend failed: ")
-  if not got.ok:
-    result.err = got.err
-    return
-  try:
-    cookie = readAmeHandshakeCookie(got.frame, sessionId)
-    state = beginAmeHandshake(sessionId, c.layout, c.initialTier, 1'u32,
-      cookie, c.authentication)
-    pending = encodeAmeClientHelloFrame(state.hello, retried = true)
-    sendRecord(sock, peer, pending, maxDatagramBytes)
-  except CatchableError as e:
-    clearAmeClientHandshake(state)
-    result.err = "AME client hello send failed: " & e.msg
-    return
-  got = awaitWithResend(sock, peer, pending, [AmeHandshakeExpect(
-    kind: ampkServerHello, step: ameHandshakeStepServerHello)], sessionId,
-    timeoutMs, maxDatagramBytes, "AME handshake got no server hello",
-    "AME client hello resend failed: ")
-  if not got.ok:
-    clearAmeClientHandshake(state)
-    result.err = got.err
-    return
-  try:
-    serverHello = decodeAmeServerHello(c.layout, got.frame.record)
-  except CatchableError as e:
-    clearAmeClientHandshake(state)
-    result.err = e.msg
-    return
-  finished = finishAmeHandshake(state, serverHello, c.authentication,
-    c.descriptor, c.identity, nowUnix, c.revokedSerials)
-  if not finished.ok:
-    result.err = finished.err
-    result.peerTrust = finished.peerTrust
-    return
-  ## The finish is the last thing this side sends, and it is sent ONCE.
-  ##
-  ## Nothing acknowledges it at this layer, so there is nothing to retransmit
-  ## against: this side returns immediately afterwards and stops reading. A
-  ## second copy would not make the handshake more reliable, and it would
-  ## leave a stray record sitting in the responder's socket for whatever
-  ## reads next -- which is the application, expecting data.
-  ##
-  ## A finish that is genuinely lost is the responder's problem to notice:
-  ## it fails, and this side discovers it when its first data frame goes
-  ## unanswered. Every handshake with a one-flight ending behaves this way.
-  try:
-    pending = encodeAmeClientFinishFrame(sessionId, finished.finish)
-    sendRecord(sock, peer, pending, maxDatagramBytes)
-  except CatchableError as e:
-    result.err = "AME client finish send failed: " & e.msg
-    return
-  result.peerTrust = finished.peerTrust
-  result.connection = initAmeSession(finished.auth, sessionId,
-    peerTrust = finished.peerTrust)
-  result.ok = true
+    link: AmeDacHandshakeLink = AmeDacHandshakeLink(sock: sock,
+      remote: remote, timeoutMs: timeoutMs,
+      maxDatagramBytes: maxDatagramBytes, waits: ameDacHandshakeRetries)
+  result = ameHandshakeOutcome(driveAmeInitiator(link, c, sessionId, nowUnix,
+    probeFirst = true), sessionId)

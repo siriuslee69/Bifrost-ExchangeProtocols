@@ -97,6 +97,7 @@ import ./ame/level2/liveness as ame_liveness
 import ./ame/level3/handshake as ame_handshake
 import ./ame/level3/handshake_wire as ame_handshake_wire
 import ./ame/level3/handshake_transport as ame_handshake_transport
+import ./ame/level3/handshake_driver as ame_handshake_driver
 
 export ame_types
 export ame_protocols
@@ -126,6 +127,7 @@ export ame_liveness
 export ame_handshake
 export ame_handshake_wire
 export ame_handshake_transport
+export ame_handshake_driver
 
 when acrDac in ameCarriersBuilt and dacAdaptiveBuilt:
   ## Secure packages are chunked, repaired transfers over DAC, so they need
@@ -140,14 +142,14 @@ when acrDac in ameCarriersBuilt and dacAdaptiveBuilt:
   export ame_handshake_package
 
 when acrDac in ameCarriersBuilt:
-  ## The datagram handshake driver. Unlike the packages above it needs only
+  ## The datagram handshake link. Unlike the packages above it needs only
   ## the DAC socket, not the adaptive layer, because a handshake is a handful
   ## of records rather than a planned transfer.
   import ./ame/level3/handshake_dac as ame_handshake_dac
   export ame_handshake_dac
 
 when acrTcp in ameCarriersBuilt:
-  ## The stream-socket handshake driver. It owns a socket, so it only exists
+  ## The stream-socket handshake link. It owns a socket, so it only exists
   ## in a build that carries TCP at all.
   import ./ame/level3/handshake_tcp as ame_handshake_tcp
   export ame_handshake_tcp

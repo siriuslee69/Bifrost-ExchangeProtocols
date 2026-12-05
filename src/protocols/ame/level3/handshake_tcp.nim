@@ -1,10 +1,19 @@
 ## -------------------------------------------------------------------------
-## AME Handshake over TCP <- the one place that owns a socket and a clock
+## AME Handshake over TCP <- a stream link for the one handshake driver
 ## -------------------------------------------------------------------------
 ##
-## Everything below this file decides WHAT to send. This file decides when to
-## read and when to give up, so it is the only part that has to be trusted
-## about blocking and partial reads.
+## The walk itself lives in handshake_driver.nim. This file says only what a
+## stream does differently:
+##
+##   sending      one length-prefixed TCP frame per record
+##   receiving    exactly one frame; it MUST be one of the awaited records,
+##                because a stream neither loses nor repeats -- anything else
+##                is a broken or hostile peer, and the handshake ends
+##   opening      the initiator opens with a hello (no probe): the stream
+##                already proved the address by connecting
+##   admission    the responder reads one hello. If the policy wants a cookie
+##                and the hello has none, it sends a retry and reads the
+##                retried hello -- before ANY key work
 ##
 ##   client                                            server
 ##   ------                                            ------
@@ -18,13 +27,8 @@
 ##       |                                                 |
 ##       +-------- both return a ready AmeSession ---------+
 ##
-## Records ride the length-prefixed TCP framing already used for data frames,
-## so a short read can never be mistaken for a complete record.
-##
 ## Note on the clock: certificate validity is judged against `nowUnix`, which
-## the CALLER supplies. This file does not read the system clock, because a
-## library that silently trusts an unset clock is worse than one that makes
-## the caller say where the time came from.
+## the CALLER supplies. This file does not read the system clock.
 
 import std/net
 
@@ -32,15 +36,21 @@ import ../../types
 import ../types
 import ../../transport/types as transport_types
 import ../../transport/tcp_ops
-import ../level2/session
 import ./handshake
 import ./handshake_wire
 import ./handshake_transport
+import ./handshake_driver
 import runePragmas
 
 export handshake_transport
 
-proc peerIdBytes(a: transport_types.TransportAddress): ByteSeq {.role: helper.} =
+type
+  AmeTcpHandshakeLink {.role: truthState.} = object
+    ## One connected stream and how long one read may wait.
+    sock: Socket
+    timeoutMs: int
+
+proc peerIdBytes(a: TransportAddress): ByteSeq {.role: helper.} =
   ## a: the remote address turned into stable bytes for the cookie.
   var
     text: string = formatTcpAddress(a)
@@ -50,24 +60,82 @@ proc peerIdBytes(a: transport_types.TransportAddress): ByteSeq {.role: helper.} 
     result[i] = uint8(ord(text[i]))
     i = i + 1
 
-proc readHandshakeFrame(sock: Socket, timeoutMs: int): tuple[ok: bool,
-    frame: AmeHandshakeFrame, err: string] {.role: dataFetcher.} =
-  ## sock/timeoutMs: read exactly one length-prefixed handshake frame.
+proc sendAmeHandshakeRecord(link: var AmeTcpHandshakeLink, frame: ByteSeq,
+    cookie: ByteSeq) {.role: dataWriter.} =
+  ## link/frame/cookie: one record as one TCP frame; the cookie is already
+  ## inside the hello, a stream needs it nowhere else.
+  sendTcpFrame(link.sock, frame)
+
+proc receiveAmeHandshakeRecord(link: var AmeTcpHandshakeLink,
+    wanted: openArray[AmeHandshakeExpect], sessionId: uint64,
+    resend: ByteSeq): Answer[AmeHandshakeFrame] {.role: dataFetcher.} =
+  ## link/wanted/sessionId/resend: read exactly one record. It must be one of
+  ## `wanted`; a stream never resends, so `resend` is not used.
   var
-    got = recvTcpFrame(sock, timeoutMs, uint32(ameHandshakeMaxRecordBytes))
+    got: TcpFrameResult = recvTcpFrame(link.sock, link.timeoutMs,
+      uint32(ameHandshakeMaxRecordBytes))
+    frame: AmeHandshakeFrame = default(AmeHandshakeFrame)
+  if not got.ok and got.err.len == 0:
+    return refuse[AmeHandshakeFrame]("AME handshake peer closed the connection")
   if not got.ok:
-    result.err = got.err
-    if result.err.len == 0:
-      result.err = "AME handshake peer closed the connection"
-    return
+    return refuse[AmeHandshakeFrame](got.err)
   try:
-    result.frame = decodeAmeHandshakeFrame(got.payload)
-    result.ok = true
+    frame = decodeAmeHandshakeFrame(got.payload)
+    requireExpectedFrame(frame, wanted, sessionId)
   except CatchableError as e:
-    result.err = e.msg
+    return refuse[AmeHandshakeFrame](e.msg)
+  result = answer(frame)
+
+proc retryTcpHello(link: var AmeTcpHandshakeLink, c: AmeResponderPolicy,
+    peerId: ByteSeq, nowUnix: int64, sessionId: uint64):
+    Answer[AmeClientHello] {.role: orchestrator.} =
+  ## link/c/peerId/nowUnix/sessionId: send a cookie, read the retried hello,
+  ## and refuse it unless it carries that cookie back.
+  var
+    retry: AmeHelloRetry = AmeHelloRetry(sessionId: sessionId,
+      cookie: issueAmeCookie(c.cookieSecret, peerId, nowUnix, sessionId))
+    got: Answer[AmeHandshakeFrame] = default(Answer[AmeHandshakeFrame])
+    hello: AmeClientHello = default(AmeClientHello)
+  try:
+    sendTcpFrame(link.sock, encodeAmeHelloRetryFrame(retry))
+  except CatchableError as e:
+    return refuse[AmeClientHello]("AME hello retry send failed: " & e.msg)
+  got = receiveAmeHandshakeRecord(link, [ameExpectRetriedHello], sessionId, @[])
+  if not got.ok:
+    return passOn[AmeClientHello, AmeHandshakeFrame](got)
+  try:
+    hello = decodeAmeClientHello(got.value.record)
+  except CatchableError as e:
+    return refuse[AmeClientHello](e.msg)
+  if not ameCookieValid(c.cookieSecret, peerId, nowUnix, hello.sessionId, hello.cookie):
+    return refuse[AmeClientHello]("AME hello retry cookie is invalid")
+  result = answer(hello)
+
+proc admitTcpHello(link: var AmeTcpHandshakeLink, c: AmeResponderPolicy,
+    remote: TransportAddress, nowUnix: int64): Answer[AmeClientHello] {.
+    role: orchestrator.} =
+  ## link/c/remote/nowUnix: the first hello, and -- when the policy wants a
+  ## cookie and the hello has no valid one -- a retry and the retried hello.
+  ## The cookie round trip comes before ANY key work, so a flood of hellos
+  ## from forged addresses costs one small tag computation each.
+  var
+    got: Answer[AmeHandshakeFrame] = receiveAmeHandshakeRecord(link,
+      [ameExpectHello], 0'u64, @[])
+    hello: AmeClientHello = default(AmeClientHello)
+    peerId: ByteSeq = peerIdBytes(remote)
+  if not got.ok:
+    return passOn[AmeClientHello, AmeHandshakeFrame](got)
+  try:
+    hello = decodeAmeClientHello(got.value.record)
+  except CatchableError as e:
+    return refuse[AmeClientHello](e.msg)
+  if not c.requireCookie or
+      ameCookieValid(c.cookieSecret, peerId, nowUnix, hello.sessionId, hello.cookie):
+    return answer(hello)
+  result = retryTcpHello(link, c, peerId, nowUnix, hello.sessionId)
 
 proc ameTcpServerHandshake*(sock: Socket, c: AmeResponderPolicy,
-    remote: transport_types.TransportAddress, nowUnix: int64,
+    remote: TransportAddress, nowUnix: int64,
     timeoutMs: int = 4000,
     sessionId: uint64 = 0'u64): AmeHandshakeOutcome {.role: orchestrator,
     tag: "appApi|networkSurface".} =
@@ -77,85 +145,14 @@ proc ameTcpServerHandshake*(sock: Socket, c: AmeResponderPolicy,
   ## `nowUnix` is the trusted wall clock certificates are judged against.
   ## `sessionId` overrides the id the client proposed; 0 keeps the client's.
   var
-    got: tuple[ok: bool, frame: AmeHandshakeFrame, err: string]
-    hello: AmeClientHello
-    retry: AmeHelloRetry
-    answered: tuple[ok: bool, state: AmeServerHandshake, err: string]
-    finish: AmeClientFinish
-    accepted: AmeHandshakeResult
-    step: uint32 = ameHandshakeStepHello
-    peerId: ByteSeq = peerIdBytes(remote)
-  got = readHandshakeFrame(sock, timeoutMs)
-  if not got.ok:
-    result.err = got.err
+    link: AmeTcpHandshakeLink = AmeTcpHandshakeLink(sock: sock,
+      timeoutMs: timeoutMs)
+    hello: Answer[AmeClientHello] = admitTcpHello(link, c, remote, nowUnix)
+  if not hello.ok:
+    result.err = hello.err
     return
-  try:
-    requireHandshakeFrame(got.frame, ampkClientHello, step)
-    hello = decodeAmeClientHello(got.frame.record)
-  except CatchableError as e:
-    result.err = e.msg
-    return
-  ## The cookie round trip happens before ANY key work, so a flood of holds
-  ## from forged addresses costs one small tag computation each.
-  if c.requireCookie and
-      not ameCookieValid(c.cookieSecret, peerId, nowUnix, hello.sessionId, hello.cookie):
-    retry.sessionId = hello.sessionId
-    retry.cookie = issueAmeCookie(c.cookieSecret, peerId, nowUnix, hello.sessionId)
-    try:
-      sendTcpFrame(sock, encodeAmeHelloRetryFrame(retry))
-    except CatchableError as e:
-      result.err = "AME hello retry send failed: " & e.msg
-      return
-    got = readHandshakeFrame(sock, timeoutMs)
-    if not got.ok:
-      result.err = got.err
-      return
-    try:
-      requireHandshakeFrame(got.frame, ampkClientHello,
-        ameHandshakeStepRetriedHello, hello.sessionId)
-      hello = decodeAmeClientHello(got.frame.record)
-    except CatchableError as e:
-      result.err = e.msg
-      return
-    if not ameCookieValid(c.cookieSecret, peerId, nowUnix, hello.sessionId, hello.cookie):
-      result.err = "AME hello retry cookie is invalid"
-      return
-  answered = answerAmeHandshake(hello, c.supported, c.authentication, c.descriptor,
-    c.identity,
-    c.params)
-  if not answered.ok:
-    result.err = answered.err
-    return
-  try:
-    sendTcpFrame(sock, encodeAmeServerHelloFrame(hello.sessionId,
-      answered.state.serverHello))
-  except CatchableError as e:
-    clearAmeServerHandshake(answered.state)
-    result.err = "AME server hello send failed: " & e.msg
-    return
-  got = readHandshakeFrame(sock, timeoutMs)
-  if not got.ok:
-    clearAmeServerHandshake(answered.state)
-    result.err = got.err
-    return
-  try:
-    requireHandshakeFrame(got.frame, ampkClientFinish,
-      ameHandshakeStepFinish, hello.sessionId)
-    finish = decodeAmeClientFinish(got.frame.record)
-  except CatchableError as e:
-    clearAmeServerHandshake(answered.state)
-    result.err = e.msg
-    return
-  accepted = acceptAmeHandshake(answered.state, finish,
-    nowUnix, c.revokedSerials)
-  if not accepted.ok:
-    result.err = accepted.err
-    result.peerTrust = accepted.peerTrust
-    return
-  result.peerTrust = accepted.peerTrust
-  result.connection = initAmeSession(accepted.auth, sessionId,
-    peerTrust = accepted.peerTrust)
-  result.ok = true
+  result = ameHandshakeOutcome(driveAmeResponder(link, c, hello.value,
+    nowUnix), sessionId)
 
 proc ameTcpClientHandshake*(sock: Socket, c: AmeInitiatorPolicy,
     sessionId: uint64, nowUnix: int64,
@@ -163,70 +160,7 @@ proc ameTcpClientHandshake*(sock: Socket, c: AmeInitiatorPolicy,
     tag: "appApi|networkSurface".} =
   ## sock/c/sessionId/nowUnix/timeoutMs: run the initiator side to completion.
   var
-    state: AmeClientHandshake
-    got: tuple[ok: bool, frame: AmeHandshakeFrame, err: string]
-    retry: AmeHelloRetry
-    serverHello: AmeServerHello
-    finished: AmeHandshakeResult
-
-  if sessionId == 0'u64:
-    result.err = "AME client session id must be positive"
-    return
-  try:
-    state = beginAmeHandshake(sessionId, c.layout, c.initialTier,
-      a = c.authentication)
-    sendTcpFrame(sock, encodeAmeClientHelloFrame(state.hello))
-  except CatchableError as e:
-    clearAmeClientHandshake(state)
-    result.err = "AME client hello send failed: " & e.msg
-    return
-  got = readHandshakeFrame(sock, timeoutMs)
-  if not got.ok:
-    clearAmeClientHandshake(state)
-    result.err = got.err
-    return
-  if got.frame.kind == ampkHelloRetry:
-    ## The server wants proof we can receive at the address we claimed. Build
-    ## a fresh hello -- fresh KEM keys and all -- carrying its cookie.
-    try:
-      requireHandshakeFrame(got.frame, ampkHelloRetry,
-        ameHandshakeStepRetry, sessionId)
-      retry = decodeAmeHelloRetry(got.frame.record)
-      clearAmeClientHandshake(state)
-      state = beginAmeHandshake(sessionId, c.layout, c.initialTier, 1'u32,
-        retry.cookie, c.authentication)
-      sendTcpFrame(sock, encodeAmeClientHelloFrame(state.hello,
-        retried = true))
-    except CatchableError as e:
-      clearAmeClientHandshake(state)
-      result.err = "AME hello retry failed: " & e.msg
-      return
-
-    got = readHandshakeFrame(sock, timeoutMs)
-    if not got.ok:
-      clearAmeClientHandshake(state)
-      result.err = got.err
-      return
-  try:
-    requireHandshakeFrame(got.frame, ampkServerHello,
-      ameHandshakeStepServerHello, sessionId)
-    serverHello = decodeAmeServerHello(c.layout, got.frame.record)
-  except CatchableError as e:
-    clearAmeClientHandshake(state)
-    result.err = e.msg
-    return
-  finished = finishAmeHandshake(state, serverHello, c.authentication,
-    c.descriptor, c.identity, nowUnix, c.revokedSerials)
-  if not finished.ok:
-    result.err = finished.err
-    result.peerTrust = finished.peerTrust
-    return
-  try:
-    sendTcpFrame(sock, encodeAmeClientFinishFrame(sessionId, finished.finish))
-  except CatchableError as e:
-    result.err = "AME client finish send failed: " & e.msg
-    return
-  result.peerTrust = finished.peerTrust
-  result.connection = initAmeSession(finished.auth, sessionId,
-    peerTrust = finished.peerTrust)
-  result.ok = true
+    link: AmeTcpHandshakeLink = AmeTcpHandshakeLink(sock: sock,
+      timeoutMs: timeoutMs)
+  result = ameHandshakeOutcome(driveAmeInitiator(link, c, sessionId, nowUnix,
+    probeFirst = false), sessionId)
