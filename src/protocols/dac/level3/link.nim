@@ -14,10 +14,8 @@ import ../level0/ack_range
 import ../level0/brake
 import ../level0/package_commit
 import ../level1/package_manifest
-import ../level1/package_chunk
-import ../level1/parity_shard
+import ../level1/shard
 import ../level1/repair_hint
-import ../level1/repair_chunk
 import ../level0/path_stats
 import ../level1/ack_policy
 import ../level1/path_meter
@@ -121,7 +119,7 @@ type
     active*: bool
     receiver*: DacPackageReceiver
     ack*: DacAckPolicy
-    parity*: seq[DacParityShard]
+    parity*: seq[DacShard]
     lastProgressMs*: uint32
     meter*: DacArrivalMeter
 
@@ -227,10 +225,10 @@ proc appendDacParityFrames(S: var DacLink, F: var seq[DacTaggedMessage],
   ## F: outbox the frames are appended to.
   ## groupId: repair group whose shards are sent.
   var
-    shards: seq[DacParityShard] = groupParityShards(S.outgoing.plan, groupId)
+    shards: seq[DacShard] = groupParityShards(S.outgoing.plan, groupId)
     i: int = 0
   while i < shards.len:
-    F.add(dacMessage(dmkParityShard, encodeDacParityShard(shards[i])))
+    F.add(dacMessage(dmkParityShard, encodeDacShard(shards[i])))
     i = i + 1
 
 proc beginDacPackage*(S: var DacLink, packageId: uint64,
@@ -262,7 +260,7 @@ proc beginDacPackage*(S: var DacLink, packageId: uint64,
   while i < order.len:
     S.outgoing.sentMs[int(order[i])] = nowMs
     result.add(dacMessage(dmkPackageChunk,
-      encodeDacPackageChunk(S.outgoing.plan.chunks[int(order[i])])))
+      encodeDacShard(S.outgoing.plan.chunks[int(order[i])])))
     i = i + 1
   while g < uint32(S.outgoing.plan.repairs.len):
     appendDacParityFrames(S, result, g)
@@ -326,7 +324,7 @@ proc openDacIncoming(S: var DacLink, m: DacPackageManifest,
   S.incoming.meter = initDacArrivalMeter(nowMs)
   S.incoming.active = true
 
-proc groupParityFor(S: DacLink, groupId: uint32): seq[DacParityShard] {.
+proc groupParityFor(S: DacLink, groupId: uint32): seq[DacShard] {.
     role: parser.} =
   ## S: link holding the parity shards received so far.
   ## groupId: repair group whose shards are collected.
@@ -342,7 +340,7 @@ proc tryDacGroupRepair(S: var DacLink, groupId: uint32): bool {.
   ## S: link attempting one group rebuild from the parity it holds.
   ## groupId: repair group to rebuild.
   var
-    shards: seq[DacParityShard] = groupParityFor(S, groupId)
+    shards: seq[DacShard] = groupParityFor(S, groupId)
     record: DacPackageGroupRepair = default(DacPackageGroupRepair)
     report: DacGroupRepairReport = default(DacGroupRepairReport)
   if shards.len == 0:
@@ -525,7 +523,7 @@ proc feedDacChunk(S: var DacLink, body: openArray[uint8], nowMs: uint32,
     R: var DacLinkStep) {.role: orchestrator.} =
   ## S/body/nowMs/R: link, chunk body bytes, clock, and the step being filled.
   var
-    c: DacPackageChunk = decodeDacPackageChunk(body)
+    c: DacShard = decodeDacShard(dskData, body)
     before: int = 0
   if not S.incoming.active or c.packageId != S.incoming.receiver.manifest.packageId:
     R.kind = dlkIgnored
@@ -539,9 +537,9 @@ proc feedDacChunk(S: var DacLink, body: openArray[uint8], nowMs: uint32,
   ## That contract was being discarded. With a sender that shuffles, an id
   ## below the window is the common case, not the rare one, and every refused
   ## id is a chunk the sender is never told about.
-  if not observeDacArrival(S.incoming.ack, uint32(c.chunkId), nowMs):
+  if not observeDacArrival(S.incoming.ack, uint32(c.index), nowMs):
     emitDacAck(S, R.messages, nowMs)
-    discard observeDacArrival(S.incoming.ack, uint32(c.chunkId), nowMs)
+    discard observeDacArrival(S.incoming.ack, uint32(c.index), nowMs)
   observeDacChunkArrival(S.incoming.meter, nowMs)
   R.kind = dlkChunkAccepted
   if dacAckDue(S.incoming.ack, nowMs):
@@ -553,7 +551,7 @@ proc feedDacParity(S: var DacLink, body: openArray[uint8], nowMs: uint32,
     R: var DacLinkStep) {.role: orchestrator.} =
   ## S/body/nowMs/R: link, parity body bytes, clock, and the step being filled.
   var
-    p: DacParityShard = decodeDacParityShard(body)
+    p: DacShard = decodeDacShard(dskParity, body)
   if not S.incoming.active or p.packageId != S.incoming.receiver.manifest.packageId:
     R.kind = dlkIgnored
     return
@@ -604,7 +602,7 @@ proc feedDacRepairHint(S: var DacLink, body: openArray[uint8],
   ## S/body/R: link, repair-hint body bytes, and the step being filled.
   var
     h: DacRepairHint = decodeDacRepairHint(body)
-    answers: seq[DacRepairChunk] = @[]
+    answers: seq[DacShard] = @[]
     i: int = 0
   if not S.outgoing.active or h.packageId != S.outgoing.plan.manifest.packageId:
     R.kind = dlkIgnored
@@ -612,7 +610,7 @@ proc feedDacRepairHint(S: var DacLink, body: openArray[uint8],
   answers = answerDacRepairHint(S.outgoing.plan, h)
   while i < answers.len:
     R.messages.add(dacMessage(dmkRepairChunk,
-      encodeDacRepairChunk(answers[i])))
+      encodeDacShard(answers[i])))
     i = i + 1
   R.kind = dlkRepairRequested
 
@@ -620,15 +618,15 @@ proc feedDacRepairChunk(S: var DacLink, body: openArray[uint8], nowMs: uint32,
     R: var DacLinkStep) {.role: orchestrator.} =
   ## S/body/nowMs/R: link, repair-chunk body bytes, clock, and the step filled.
   var
-    c: DacRepairChunk = decodeDacRepairChunk(body)
+    c: DacShard = decodeDacShard(dskRepair, body)
   if not S.incoming.active or c.packageId != S.incoming.receiver.manifest.packageId:
     R.kind = dlkIgnored
     return
   acceptDacRepairChunk(S.incoming.receiver, c)
   S.incoming.lastProgressMs = nowMs
-  if not observeDacArrival(S.incoming.ack, uint32(c.chunkId), nowMs):
+  if not observeDacArrival(S.incoming.ack, uint32(c.index), nowMs):
     emitDacAck(S, R.messages, nowMs)
-    discard observeDacArrival(S.incoming.ack, uint32(c.chunkId), nowMs)
+    discard observeDacArrival(S.incoming.ack, uint32(c.index), nowMs)
   ## Deliberately NOT fed to the arrival meter. A repair chunk is a chunk this
   ## side asked for again, so counting it as a late arrival would report loss
   ## twice -- once honestly as lossPpm, and once as reorder depth and jitter

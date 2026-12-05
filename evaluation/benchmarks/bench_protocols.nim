@@ -228,14 +228,14 @@ proc benchAmeOpen(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
     sealed.message.payload.len + sealed.message.authTag.len,
     sealed.message.payload, startedAt, endedAt)
 
-proc buildDacBenchChunk(payload: ByteSeq): DacPackageChunk {.role: configurator.} =
+proc buildDacBenchChunk(payload: ByteSeq): DacShard {.role: configurator.} =
   ## payload: the bytes one package chunk carries.
   ##
   ## The benchmark used to time a DAC frame envelope. There is no envelope
   ## now -- DAC frames nothing itself -- so what is worth timing is the codec
   ## that is still on the hot path: one package chunk in and out of its body
   ## bytes, which is what AME then seals.
-  result = initDacPackageChunk(9'u64, 5'u32, 1'u16, 0'u32, payload)
+  result = dataShard(9'u64, 5'u32, 1'u16, 0'u32, payload)
 
 proc benchDacEncode(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
   let
@@ -246,11 +246,11 @@ proc benchDacEncode(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
     startedAt: MonoTime
     endedAt: MonoTime
   for _ in 0 ..< cfg.warmup:
-    frame = encodeDacPackageChunk(c)
+    frame = encodeDacShard(c)
     mixSinkBytes(frame)
   startedAt = getMonoTime()
   for _ in 0 ..< cfg.iterations:
-    frame = encodeDacPackageChunk(c)
+    frame = encodeDacShard(c)
     mixSinkBytes(frame)
   endedAt = getMonoTime()
   result = initResult("dac_encode", cfg, frame.len, frame, startedAt, endedAt)
@@ -261,20 +261,20 @@ proc mixSinkUint(v: SomeInteger) {.role: helper.} =
 proc benchDacDecode(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
   let
     payload = buildPayload(cfg.payloadBytes)
-    frame = encodeDacPackageChunk(buildDacBenchChunk(payload))
+    frame = encodeDacShard(buildDacBenchChunk(payload))
   var
-    decoded: DacPackageChunk
+    decoded: DacShard
     startedAt: MonoTime
     endedAt: MonoTime
   for _ in 0 ..< cfg.warmup:
-    decoded = decodeDacPackageChunk(frame)
+    decoded = decodeDacShard(dskData, frame)
     mixSinkBytes(decoded.payload)
-    mixSinkUint(uint64(decoded.chunkId))
+    mixSinkUint(uint64(decoded.index))
   startedAt = getMonoTime()
   for _ in 0 ..< cfg.iterations:
-    decoded = decodeDacPackageChunk(frame)
+    decoded = decodeDacShard(dskData, frame)
     mixSinkBytes(decoded.payload)
-    mixSinkUint(uint64(decoded.chunkId))
+    mixSinkUint(uint64(decoded.index))
   endedAt = getMonoTime()
   result = initResult("dac_decode", cfg, frame.len, frame, startedAt, endedAt)
 

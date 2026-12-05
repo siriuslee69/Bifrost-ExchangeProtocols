@@ -34,11 +34,9 @@ import ./protocols/dac/level0/wire_helpers as dac_wire_helpers
 import ./protocols/dac/level0/defaults as dac_defaults
 import ./protocols/dac/level0/path_stats as dac_path_stats
 import ./protocols/dac/level1/package_manifest as dac_package_manifest
-import ./protocols/dac/level1/package_chunk as dac_package_chunk
-import ./protocols/dac/level1/parity_shard as dac_parity_shard
+import ./protocols/dac/level1/shard as dac_shard
 import ./protocols/dac/level0/ack_range as dac_ack_range
 import ./protocols/dac/level1/repair_hint as dac_repair_hint
-import ./protocols/dac/level1/repair_chunk as dac_repair_chunk
 import ./protocols/dac/level0/package_commit as dac_package_commit
 import ./protocols/dac/level0/protocols as dac_protocols
 import ./protocols/dac/level0/brake as dac_brake
@@ -104,10 +102,8 @@ export dac_wire_helpers
 export dac_defaults
 export dac_path_stats
 export dac_package_manifest
-export dac_package_chunk
-export dac_parity_shard
+export dac_shard
 export dac_ack_range
 export dac_repair_hint
-export dac_repair_chunk
 export dac_package_commit
 export dac_protocols, dac_brake

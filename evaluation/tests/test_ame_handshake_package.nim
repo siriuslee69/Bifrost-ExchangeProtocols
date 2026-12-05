@@ -897,7 +897,7 @@ suite "AME secure package":
       packageReceiver: DacPackageReceiver = default(DacPackageReceiver)
       repairReport: DacGroupRepairReport = default(DacGroupRepairReport)
       hint: DacRepairHint = default(DacRepairHint)
-      exactRepairs: seq[DacRepairChunk] = @[]
+      exactRepairs: seq[DacShard] = @[]
       packageResult: DacPackageResult = default(DacPackageResult)
       restored: AmeSecurePackageResult = default(AmeSecurePackageResult)
       i: int = 0
@@ -912,7 +912,7 @@ suite "AME secure package":
       dacDefaultsFor(dscCleanLan))
     packageReceiver = initDacPackageReceiver(plan.package.manifest)
     for chunk in plan.package.chunks:
-      if chunk.chunkId notin {1'u16, 3'u16}:
+      if chunk.index notin {1'u16, 3'u16}:
         packageReceiver.acceptDacPackageChunk(chunk)
     ## The report says WHY it refused, not just that it did: two chunks are
     ## gone and one XOR shard rebuilds exactly one.
@@ -1010,7 +1010,7 @@ suite "AME secure package":
     plan = planDacPackage(8'u64, data, dacDefaultsFor(dscCleanLan))
     receiver = initDacPackageReceiver(plan.manifest)
     for chunk in plan.chunks:
-      if chunk.chunkId != 2'u16:
+      if chunk.index != 2'u16:
         receiver.acceptDacPackageChunk(chunk)
     check receiver.repairGroup(plan.repairs[0]).ok
     outcome = finishDacPackage(receiver)

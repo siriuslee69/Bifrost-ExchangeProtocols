@@ -733,10 +733,8 @@ PackageCommit is the receiver's final package receipt.
 | level0/package_commit.nim   | digest-verified package commit                |
 | level0/protocols.nim        | protocol descriptor                           |
 | level1/package_manifest.nim | package declaration                           |
-| level1/package_chunk.nim    | original data chunks                          |
-| level1/parity_shard.nim     | parity/FEC shards                             |
+| level1/shard.nim            | DacShard: data, parity and repair pieces      |
 | level1/repair_hint.nim      | receiver repair requests                      |
-| level1/repair_chunk.nim     | exact repair chunks or extra parity           |
 | level1/ack_policy.nim       | WHEN to send a receipt, and the repair timer  |
 | level1/path_meter.nim       | what the receiver measures as chunks land     |
 | level1/path_policy.nim      | turning a report into at most one lane step   |

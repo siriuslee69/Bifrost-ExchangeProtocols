@@ -12,10 +12,8 @@ import ../../src/protocols/dac/level0/path_stats
 import ../../src/protocols/dac/level0/ack_range
 import ../../src/protocols/dac/level0/package_commit
 import ../../src/protocols/dac/level1/package_manifest
-import ../../src/protocols/dac/level1/package_chunk
-import ../../src/protocols/dac/level1/parity_shard
+import ../../src/protocols/dac/level1/shard
 import ../../src/protocols/dac/level1/repair_hint
-import ../../src/protocols/dac/level1/repair_chunk
 
 suite "DAC wire":
   # {.testKind: tkIntegration.}
@@ -96,40 +94,40 @@ suite "DAC wire":
   # {.testKind: tkIntegration.}
   test "payload-carrying bodies roundtrip":
     var
-      chunk: DacPackageChunk
-      parity: DacParityShard
+      chunk: DacShard
+      parity: DacShard
       hint: DacRepairHint
-      repair: DacRepairChunk
+      repair: DacShard
       gapMap: ByteSeq
       body: ByteSeq
-      decodedChunk: DacPackageChunk
-      decodedParity: DacParityShard
+      decodedChunk: DacShard
+      decodedParity: DacShard
       decodedHint: DacRepairHint
-      decodedRepair: DacRepairChunk
+      decodedRepair: DacShard
     gapMap = @[0b00010000'u8, 0b00000001'u8]
-    chunk = initDacPackageChunk(7001'u64, 2'u32, 1'u16, 1024'u32,
+    chunk = dataShard(7001'u64, 2'u32, 1'u16, 1024'u32,
       @[byte 1, 2, 3, 4])
-    parity = initDacParityShard(7001'u64, 2'u32, 9'u16, drmReedSolomon,
+    parity = parityShard(7001'u64, 2'u32, 9'u16, drmReedSolomon,
       @[byte 5, 6, 7])
     hint = initDacRepairHint(7001'u64, 2'u32, 1'u16, 0'u16, 1'u16, gapMap,
       drmTcpExact, drrMissing)
-    repair = initDacRepairChunk(7001'u64, 2'u32, 1'u16, drsTcpExactChunk,
+    repair = repairShard(7001'u64, 2'u32, 1'u16, drsTcpExactChunk,
       @[byte 8, 9, 10])
 
-    body = encodeDacPackageChunk(chunk)
-    check body.len == dacPackageChunkHeaderLen + chunk.payload.len
-    decodedChunk = decodeDacPackageChunk(body)
+    body = encodeDacShard(chunk)
+    check body.len == dacShardHeaderLen[dskData] + chunk.payload.len
+    decodedChunk = decodeDacShard(dskData, body)
     check decodedChunk == chunk
     expect ValueError:
-      discard decodeDacPackageChunk(@[byte 1, 2, 3])
+      discard decodeDacShard(dskData, @[byte 1, 2, 3])
 
-    body = encodeDacParityShard(parity)
-    check body.len == dacParityShardHeaderLen + parity.payload.len
-    decodedParity = decodeDacParityShard(body)
+    body = encodeDacShard(parity)
+    check body.len == dacShardHeaderLen[dskParity] + parity.payload.len
+    decodedParity = decodeDacShard(dskParity, body)
     check decodedParity == parity
     body[14] = 0xFF'u8
     expect ValueError:
-      discard decodeDacParityShard(body)
+      discard decodeDacShard(dskParity, body)
 
     body = encodeDacRepairHint(hint)
     check body.len == dacRepairHintFixedLen + hint.gapMap.len
@@ -139,27 +137,27 @@ suite "DAC wire":
     expect ValueError:
       discard decodeDacRepairHint(body)
 
-    body = encodeDacRepairChunk(repair)
-    check body.len == dacRepairChunkHeaderLen + repair.payload.len
-    decodedRepair = decodeDacRepairChunk(body)
+    body = encodeDacShard(repair)
+    check body.len == dacShardHeaderLen[dskRepair] + repair.payload.len
+    decodedRepair = decodeDacShard(dskRepair, body)
     check decodedRepair == repair
     body[14] = 0xFF'u8
     expect ValueError:
-      discard decodeDacRepairChunk(body)
+      discard decodeDacShard(dskRepair, body)
 
   # {.testKind: tkUnit.}
   test "parity shards carry a Reed-Solomon payload across the wire":
     var
-      shard: DacParityShard
+      shard: DacShard
       body: ByteSeq
-      decoded: DacParityShard
-    shard = initDacParityShard(7001'u64, 3'u32, 4'u16, drmReedSolomon,
+      decoded: DacShard
+    shard = parityShard(7001'u64, 3'u32, 4'u16, drmReedSolomon,
       @[byte 9, 4, 1, 7, 3, 2, 8, 5, 6])
-    body = encodeDacParityShard(shard)
-    check body.len == dacParityShardHeaderLen + shard.payload.len
-    decoded = decodeDacParityShard(body)
+    body = encodeDacShard(shard)
+    check body.len == dacShardHeaderLen[dskParity] + shard.payload.len
+    decoded = decodeDacShard(dskParity, body)
     check decoded == shard
     check decoded.repairMode == drmReedSolomon
     body[14] = uint8(ord(drmNone))
     expect ValueError:
-      discard decodeDacParityShard(body)
+      discard decodeDacShard(dskParity, body)

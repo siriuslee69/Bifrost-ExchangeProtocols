@@ -25,7 +25,7 @@ proc receiverMissing(P: DacPackagePlan,
   ## A: chunk ids withheld from the receiver.
   result = initDacPackageReceiver(P.manifest)
   for chunk in P.chunks:
-    if chunk.chunkId notin A:
+    if chunk.index notin A:
       result.acceptDacPackageChunk(chunk)
 
 proc dropShards(S: var DacPackageGroupRepair, A: openArray[int]) {.role: helper.} =
@@ -175,14 +175,14 @@ suite "DAC parity shards on the wire":
     var
       plan: DacPackagePlan = planDacPackage(13'u64, rampBytes(20_000),
         dacDefaultsFor(dscBadSignal))
-      shards: seq[DacParityShard] = groupParityShards(plan, 0'u32)
+      shards: seq[DacShard] = groupParityShards(plan, 0'u32)
       rebuilt: DacPackageGroupRepair
       S: DacPackageReceiver = receiverMissing(plan, [2'u16, 3'u16])
       report: DacGroupRepairReport
       i: int = 0
     check shards.len == int(plan.manifest.parityCount)
     while i < shards.len:
-      check shards[i].shardId == uint16(i)
+      check shards[i].index == uint16(i)
       check shards[i].repairMode == drmReedSolomon
       i = i + 1
     rebuilt = collectGroupRepair(plan.manifest, 0'u32, shards)
@@ -198,9 +198,9 @@ suite "DAC parity shards on the wire":
     var
       plan: DacPackagePlan = planDacPackage(14'u64, rampBytes(20_000),
         dacDefaultsFor(dscBadSignal))
-      shards: seq[DacParityShard] = groupParityShards(plan, 0'u32)
-      strayGroup: seq[DacParityShard] = shards
-      strayPackage: seq[DacParityShard] = shards
+      shards: seq[DacShard] = groupParityShards(plan, 0'u32)
+      strayGroup: seq[DacShard] = shards
+      strayPackage: seq[DacShard] = shards
     strayGroup[1].groupId = 9'u32
     strayPackage[1].packageId = 99'u64
     expect ValueError:
@@ -215,7 +215,7 @@ suite "DAC parity shards on the wire":
     var
       plan: DacPackagePlan = planDacPackage(15'u64, rampBytes(20_000),
         dacDefaultsFor(dscBadSignal))
-      shards: seq[DacParityShard] = groupParityShards(plan, 0'u32)
+      shards: seq[DacShard] = groupParityShards(plan, 0'u32)
       rebuilt: DacPackageGroupRepair
       S: DacPackageReceiver = receiverMissing(plan, [6'u16])
       report: DacGroupRepairReport

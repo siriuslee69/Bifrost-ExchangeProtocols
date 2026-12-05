@@ -16,10 +16,8 @@ import ../../types
 import ../types
 import ../level0/package_commit
 import ../level1/package_manifest
-import ../level1/package_chunk
+import ../level1/shard
 import ../level1/repair_hint
-import ../level1/repair_chunk
-import ../level1/parity_shard
 import runePragmas
 
 const
@@ -64,7 +62,7 @@ type
 
   DacPackagePlan* {.role: truthState.} = object
     manifest*: DacPackageManifest
-    chunks*: seq[DacPackageChunk]
+    chunks*: seq[DacShard]
     repairs*: seq[DacPackageGroupRepair]
 
   DacPackageReceiver* {.role: truthState.} = object
@@ -218,7 +216,7 @@ proc planDacPackage*(packageId: uint64, A: openArray[uint8],
   while offset < A.len:
     n = min(int(result.manifest.chunkBytes), A.len - offset)
     payload = @A[offset ..< offset + n]
-    result.chunks.add(initDacPackageChunk(packageId, groupId,
+    result.chunks.add(dataShard(packageId, groupId,
       uint16(result.chunks.len), uint32(offset), payload))
     offset = offset + n
     if result.chunks.len mod groupWidth == 0:
@@ -232,7 +230,7 @@ proc planDacPackage*(packageId: uint64, A: openArray[uint8],
     groupId = groupId + 1'u32
 
 proc groupParityShards*(P: DacPackagePlan,
-    groupId: uint32): seq[DacParityShard] {.role: actor.} =
+    groupId: uint32): seq[DacShard] {.role: actor.} =
   ## P: sender plan holding the computed parity.
   ## groupId: repair group whose parity shards become wire records.
   var
@@ -240,13 +238,13 @@ proc groupParityShards*(P: DacPackagePlan,
   if groupId >= uint32(P.repairs.len):
     raise newException(ValueError, "DAC repair group is not in this plan")
   while i < P.repairs[groupId].shards.len:
-    result.add(initDacParityShard(P.manifest.packageId, groupId,
+    result.add(parityShard(P.manifest.packageId, groupId,
       uint16(i), P.repairs[groupId].repairMode,
       P.repairs[groupId].shards[i]))
     i = i + 1
 
 proc collectGroupRepair*(m: DacPackageManifest, groupId: uint32,
-    A: openArray[DacParityShard]): DacPackageGroupRepair {.role: truthBuilder.} =
+    A: openArray[DacShard]): DacPackageGroupRepair {.role: truthBuilder.} =
   ## m: manifest holding the package geometry.
   ## groupId: repair group being reassembled on the receiving side.
   ## A: parity shards that arrived for this group, in any order.
@@ -259,7 +257,7 @@ proc collectGroupRepair*(m: DacPackageManifest, groupId: uint32,
   result.repairMode = m.repairMode
   result.shards = newSeq[ByteSeq](int(m.parityCount))
   while i < A.len:
-    id = int(A[i].shardId)
+    id = int(A[i].index)
     if A[i].packageId != m.packageId or A[i].groupId != groupId or
         A[i].repairMode != m.repairMode or id >= result.shards.len:
       raise newException(ValueError, "DAC parity shard does not match the group")
@@ -279,10 +277,10 @@ proc initDacPackageReceiver*(m: DacPackageManifest,
   result.received = newSeq[bool](int(m.dataCount))
 
 proc acceptDacPackageChunk*(S: var DacPackageReceiver,
-    c: DacPackageChunk) {.role: actor.} =
+    c: DacShard) {.role: actor.} =
   ## S/c: package receiver and one unordered data chunk.
   var
-    i: int = int(c.chunkId)
+    i: int = int(c.index)
     expectedOffset: uint64 = uint64(i) * uint64(S.manifest.chunkBytes)
     remaining: uint64 = 0'u64
     expectedLen: int = 0
@@ -444,7 +442,7 @@ proc buildDacRepairHint*(S: var DacPackageReceiver): DacRepairHint {.
     drmTcpExact, drrMissing)
 
 proc answerDacRepairHint*(P: DacPackagePlan,
-    h: DacRepairHint): seq[DacRepairChunk] {.role: actor.} =
+    h: DacRepairHint): seq[DacShard] {.role: actor.} =
   ## P/h: immutable sender plan and authenticated receiver repair request.
   var
     i: int = 0
@@ -455,7 +453,7 @@ proc answerDacRepairHint*(P: DacPackagePlan,
   while i < P.chunks.len:
     selected = (h.gapMap[i div 8] and (1'u8 shl (7 - (i mod 8)))) != 0'u8
     if selected:
-      result.add(initDacRepairChunk(P.manifest.packageId,
+      result.add(repairShard(P.manifest.packageId,
         P.chunks[i].groupId, uint16(i), drsTcpExactChunk,
         P.chunks[i].payload))
     i = i + 1
@@ -463,14 +461,14 @@ proc answerDacRepairHint*(P: DacPackagePlan,
     raise newException(ValueError, "DAC repair hint wanted count is inconsistent")
 
 proc acceptDacRepairChunk*(S: var DacPackageReceiver,
-    c: DacRepairChunk) {.role: actor.} =
+    c: DacShard) {.role: actor.} =
   ## S/c: receiver and one exact repair response.
   var
-    original: DacPackageChunk = default(DacPackageChunk)
+    original: DacShard = default(DacShard)
   if c.source notin {drsTcpExactChunk, drsTcpFullFallback}:
     raise newException(ValueError, "DAC repair source is not exact data")
-  original = initDacPackageChunk(c.packageId, c.groupId, c.chunkId,
-    uint32(c.chunkId) * uint32(S.manifest.chunkBytes), c.payload)
+  original = dataShard(c.packageId, c.groupId, c.index,
+    uint32(c.index) * uint32(S.manifest.chunkBytes), c.payload)
   acceptDacPackageChunk(S, original)
   S.repairCount = S.repairCount + 1'u16
 

@@ -79,6 +79,7 @@ type
     dscOverloaded, dscBatterySaver, dscWeakRecovery
 
   ## One row of numbers, in the order the table above prints them.
+  # otter: kind keep a private table row in print order; the public shape is DacScenarioDefaults
   DacScenarioPreset = tuple
     lane: DacPathLane
     repair: DacRepairMode

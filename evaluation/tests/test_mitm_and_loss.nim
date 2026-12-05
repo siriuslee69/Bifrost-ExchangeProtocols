@@ -39,8 +39,7 @@ import ../../src/protocols/fomke/types
 import ../../src/protocols/fomke/level2/wire
 import ../../src/protocols/dac/types
 import ../../src/protocols/dac/level0/defaults
-import ../../src/protocols/dac/level1/parity_shard
-import ../../src/protocols/dac/level1/package_chunk
+import ../../src/protocols/dac/level1/shard
 import ../../src/protocols/dac/level2/package_transfer
 import runePragmas
 
@@ -419,7 +418,7 @@ suite "MITM against a sealed package":
     plan = planAmeSecurePackage(auth, 55'u64, plaintext,
       dacDefaultsFor(dscCleanLan))
     for chunk in plan.package.chunks:
-      for b in encodeDacPackageChunk(chunk):
+      for b in encodeDacShard(chunk):
         onTheWire.add(b)
     check onTheWire.len > plaintext.len
     check not windowFound(onTheWire, secretBytes(), 4)
@@ -427,7 +426,7 @@ suite "MITM against a sealed package":
     ## nothing either -- which is the point of sealing before chunking.
     var parity: ByteSeq = @[]
     for shard in groupParityShards(plan.package, 0'u32):
-      for b in encodeDacParityShard(shard):
+      for b in encodeDacShard(shard):
         parity.add(b)
     check parity.len > 0
     check not windowFound(parity, secretBytes(), 4)
@@ -452,7 +451,7 @@ suite "loss, drops, and real repair":
     ## kind: `receiver` is never handed to it.
     relay = initDacPackageReceiver(plan.package.manifest)
     for chunk in plan.package.chunks:
-      if chunk.chunkId != 2'u16:
+      if chunk.index != 2'u16:
         relay.acceptDacPackageChunk(chunk)
     check relay.missingChunkCount == 1
     check relay.repairGroup(plan.package.repairs[0]).ok
@@ -472,7 +471,7 @@ suite "loss, drops, and real repair":
       plaintext: ByteSeq = newSeq[byte](12_000)
       plan: AmeSecurePackagePlan
       relay: DacPackageReceiver
-      shards: seq[DacParityShard] = @[]
+      shards: seq[DacShard] = @[]
       group: DacPackageGroupRepair
       restored: AmeSecurePackageResult
       dropped: int = 0
@@ -487,7 +486,7 @@ suite "loss, drops, and real repair":
     ## Drop six chunks out of the first group -- exactly the parity budget.
     for chunk in plan.package.chunks:
       if chunk.groupId == 0'u32 and dropped < 6 and
-          (chunk.chunkId mod 2'u16) == 0'u16:
+          (chunk.index mod 2'u16) == 0'u16:
         dropped = dropped + 1
       else:
         relay.acceptDacPackageChunk(chunk)
@@ -497,10 +496,10 @@ suite "loss, drops, and real repair":
     ## rather than being handed over as an in-memory object.
     shards = groupParityShards(plan.package, 0'u32)
     check shards.len == 6
-    var wire: seq[DacParityShard] = @[]
+    var wire: seq[DacShard] = @[]
     i = 0
     while i < shards.len:
-      wire.add(decodeDacParityShard(encodeDacParityShard(shards[i])))
+      wire.add(decodeDacShard(dskParity, encodeDacShard(shards[i])))
       i = i + 1
     group = collectGroupRepair(plan.package.manifest, 0'u32, wire)
     check relay.repairGroup(group).ok
@@ -546,7 +545,7 @@ suite "loss, drops, and real repair":
       plaintext: ByteSeq = newSeq[byte](4_000)
       plan: AmeSecurePackagePlan
       relay: DacPackageReceiver
-      damaged: DacPackageChunk
+      damaged: DacShard
       outcome: DacPackageResult
       restored: AmeSecurePackageResult
       i: int = 0
@@ -558,7 +557,7 @@ suite "loss, drops, and real repair":
     relay = initDacPackageReceiver(plan.package.manifest)
     for chunk in plan.package.chunks:
       damaged = chunk
-      if damaged.chunkId == 1'u16:
+      if damaged.index == 1'u16:
         damaged.payload[0] = damaged.payload[0] xor 0x01'u8
       relay.acceptDacPackageChunk(damaged)
     check relay.missingChunkCount == 0

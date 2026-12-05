@@ -19,10 +19,8 @@ import ../../src/protocols/dac/level0/ack_range
 import ../../src/protocols/dac/level0/package_commit
 import ../../src/protocols/dac/level0/path_stats
 import ../../src/protocols/dac/level1/package_manifest
-import ../../src/protocols/dac/level1/package_chunk
-import ../../src/protocols/dac/level1/parity_shard
+import ../../src/protocols/dac/level1/shard
 import ../../src/protocols/dac/level1/repair_hint
-import ../../src/protocols/dac/level1/repair_chunk
 import ../../src/protocols/dac/level3/link
 import ../../src/protocols/dac/level3/link_table
 import ./fuzz_support
@@ -34,7 +32,7 @@ proc sampleChunkBody(): ByteSeq =
   ## only bytes it ever parses are a body that AME has already authenticated.
   ## That makes this the interesting input -- what a peer WITH the keys can
   ## still send, which is anything at all.
-  result = encodeDacPackageChunk(initDacPackageChunk(7'u64, 1'u32, 5'u16,
+  result = encodeDacShard(dataShard(7'u64, 1'u32, 5'u16,
     0'u32, rampBytes(24)))
 
 proc sampleManifest(): ByteSeq =
@@ -66,16 +64,16 @@ suite "DAC body decoder fuzz":
   # {.testKind: tkFuzz.}
   test "package chunk":
     fuzzBody("decodeDacPackageChunk", 3'u64,
-        encodeDacPackageChunk(initDacPackageChunk(7'u64, 1'u32, 2'u16,
+        encodeDacShard(dataShard(7'u64, 1'u32, 2'u16,
         1536'u32, rampBytes(64)))):
-      discard decodeDacPackageChunk(data)
+      discard decodeDacShard(dskData, data)
 
   # {.testKind: tkFuzz.}
   test "parity shard":
     fuzzBody("decodeDacParityShard", 4'u64,
-        encodeDacParityShard(initDacParityShard(7'u64, 1'u32, 0'u16,
+        encodeDacShard(parityShard(7'u64, 1'u32, 0'u16,
         drmReedSolomon, rampBytes(64)))):
-      discard decodeDacParityShard(data)
+      discard decodeDacShard(dskParity, data)
 
   # {.testKind: tkFuzz.}
   test "ack range in run mode":
@@ -102,9 +100,9 @@ suite "DAC body decoder fuzz":
   # {.testKind: tkFuzz.}
   test "repair chunk":
     fuzzBody("decodeDacRepairChunk", 8'u64,
-        encodeDacRepairChunk(initDacRepairChunk(7'u64, 1'u32, 2'u16,
+        encodeDacShard(repairShard(7'u64, 1'u32, 2'u16,
         drsTcpExactChunk, rampBytes(48)))):
-      discard decodeDacRepairChunk(data)
+      discard decodeDacShard(dskRepair, data)
 
   # {.testKind: tkFuzz.}
   test "package commit":

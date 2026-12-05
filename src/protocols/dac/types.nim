@@ -216,20 +216,23 @@ type
     totalLen*: uint64
     nameLen*: uint8
 
-  ## DacPackageChunk: original data shard.
-  DacPackageChunk* {.role: truthState.} = object
-    packageId*: uint64
-    groupId*: uint32
-    chunkId*: uint16
-    offset*: uint32
-    payload*: ByteSeq
+  ## DacShardKind: what a shard carries (level1/shard.nim, Def. 1).
+  DacShardKind* = enum
+    dskData,    ## original package bytes   (message PackageChunk)
+    dskParity,  ## parity of a repair group (message ParityShard)
+    dskRepair   ## a chunk sent again       (message RepairChunk)
 
-  ## DacParityShard: FEC/ECC parity data for a repair group.
-  DacParityShard* {.role: truthState.} = object
+  ## DacShard: one piece of a package. Three kinds, one shape; the fourth
+  ## field is read only for its kind.
+  DacShard* {.role: preparedData,
+    expectedCount: [0, 65535], lifeCycle: lcJob.} = object
+    kind*: DacShardKind
     packageId*: uint64
     groupId*: uint32
-    shardId*: uint16
-    repairMode*: DacRepairMode
+    index*: uint16              ## chunk id (data, repair) or shard id (parity)
+    offset*: uint32             ## data only: its first byte in the package
+    repairMode*: DacRepairMode  ## parity only: the parity codec
+    source*: DacRepairSource    ## repair only: how it was made
     payload*: ByteSeq
 
   ## DacRepairReason: receiver reason for repair.
@@ -255,14 +258,6 @@ type
     drsUdpExtraParity = 0x00'u8,
     drsTcpExactChunk = 0x01'u8,
     drsTcpFullFallback = 0x02'u8
-
-  ## DacRepairChunk: repair payload from sender to receiver.
-  DacRepairChunk* {.role: truthState.} = object
-    packageId*: uint64
-    groupId*: uint32
-    chunkId*: uint16
-    source*: DacRepairSource
-    payload*: ByteSeq
 
   ## DacPathSwitchReason: why a side decided to change its own lane.
   ##

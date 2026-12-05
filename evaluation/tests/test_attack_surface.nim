@@ -201,7 +201,7 @@ suite "intercepting a package in flight":
       b: AmeSecurePackagePlan = planAmeSecurePackage(sender, 72'u64,
         patterned(9_000), dacDefaultsFor(dscCleanLan))
       relay: DacPackageReceiver = initDacPackageReceiver(a.package.manifest)
-      forged: DacPackageChunk = default(DacPackageChunk)
+      forged: DacShard = default(DacShard)
       opened: AmeSecurePackageResult = default(AmeSecurePackageResult)
       i: int = 0
     check a.package.chunks.len > 2
@@ -237,7 +237,7 @@ suite "intercepting a package in flight":
       poisoned: DacPackageGroupRepair = plan.package.repairs[0]
       opened: AmeSecurePackageResult = default(AmeSecurePackageResult)
     for chunk in plan.package.chunks:
-      if chunk.chunkId != 2'u16:
+      if chunk.index != 2'u16:
         relay.acceptDacPackageChunk(chunk)
     check relay.missingChunkCount == 1
     poisoned.shards[0][0] = poisoned.shards[0][0] xor 0xFF'u8
@@ -600,7 +600,7 @@ suite "losing things, and getting them back":
     check plan.package.repairs.len == 1
     check plan.package.repairs[0].shards.len == 1
     while i < plan.package.chunks.len:
-      if plan.package.chunks[i].chunkId != 5'u16:
+      if plan.package.chunks[i].index != 5'u16:
         relay.acceptDacPackageChunk(plan.package.chunks[i])
       i = i + 1
     check relay.missingChunkCount == 1
@@ -631,7 +631,7 @@ suite "losing things, and getting them back":
       restored: AmeSecurePackageResult = default(AmeSecurePackageResult)
       i: int = 0
     while i < plan.package.chunks.len:
-      if plan.package.chunks[i].chunkId notin {5'u16, 9'u16}:
+      if plan.package.chunks[i].index notin {5'u16, 9'u16}:
         relay.acceptDacPackageChunk(plan.package.chunks[i])
       i = i + 1
     check relay.missingChunkCount == 2
@@ -659,7 +659,7 @@ suite "losing things, and getting them back":
       i: int = 0
     check plan.package.repairs.len == 3
     while i < plan.package.chunks.len:
-      if plan.package.chunks[i].chunkId mod 4'u16 == 0'u16:
+      if plan.package.chunks[i].index mod 4'u16 == 0'u16:
         lost = lost + 1
       else:
         relay.acceptDacPackageChunk(plan.package.chunks[i])
@@ -801,7 +801,7 @@ suite "losing things, and getting them back":
     ## way -- inside the six-shard budget, but arriving in the worst order.
     i = plan.package.chunks.len - 1
     while i >= 0:
-      if plan.package.chunks[i].chunkId mod 4'u16 != 0'u16:
+      if plan.package.chunks[i].index mod 4'u16 != 0'u16:
         relay.acceptDacPackageChunk(plan.package.chunks[i])
       i = i - 1
     check relay.missingChunkCount == 9
@@ -911,7 +911,7 @@ suite "a package outlives one rotation, and then it is gone":
       plan: AmeSecurePackagePlan = planAmeSecurePackage(sender.auth, 93'u64,
         secretBytes(), dacDefaultsFor(dscCleanLan))
       relay: DacPackageReceiver = default(DacPackageReceiver)
-      edited: DacPackageChunk = default(DacPackageChunk)
+      edited: DacShard = default(DacShard)
       restored: AmeSecurePackageResult = default(AmeSecurePackageResult)
       i: int = 0
     relay = initDacPackageReceiver(plan.package.manifest)
