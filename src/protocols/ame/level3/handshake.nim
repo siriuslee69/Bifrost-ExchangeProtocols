@@ -90,23 +90,26 @@ export handshake_authentication, handshake_cookie, handshake_records,
 
 ## ╭⟢ step 3: the client opens the answer and finishes
 
-proc readServerBlockFields(A: openArray[uint8], a: AmeAuthentication,
-    r: var WireReader): AmeServerIdentityBlock {.inline, role: parser,
+proc readIdentityBlock(A: openArray[uint8], a: AmeAuthentication,
+    r: var WireReader, fromClient: bool): AmeIdentityBlock {.role: parser,
     tag: "validation".} =
   ## A/a/r: read the halves this mode put in the block, in the order
-  ## `serverIdentityBlockBytes` wrote them.
+  ## `serverIdentityBlockBytes` and `clientIdentityBlockBytes` wrote them.
+  ## fromClient: the client's block has its transcript hash before the proofs.
   if ameModeUsesPsk(a.mode):
     result.pskId = readCertString(A, r)
     result.pskProofs = readBlockProofs(A, r)
-  if not ameModeUsesSignatures(a.mode):
-    return
-  result.certificate = decodeCertificateSubject(A, r)
-  result.certificate.authorityProofs = readBlockProofs(A, r)
-  result.proofs = readBlockProofs(A, r)
+  if ameModeUsesSignatures(a.mode):
+    result.certificate = decodeCertificateSubject(A, r)
+    result.certificate.authorityProofs = readBlockProofs(A, r)
+  if fromClient:
+    result.transcriptHash = r.takeLarge(A, 1024'u32)
+  if ameModeUsesSignatures(a.mode):
+    result.proofs = readBlockProofs(A, r)
 
 proc openServerIdentity(S: AmeClientHandshake, h: AmeServerHello,
     a: AmeAuthentication, secrets: openArray[ByteSeq]): tuple[ok: bool,
-    identityBlock: AmeServerIdentityBlock, err: string] {.role: orchestrator,
+    identityBlock: AmeIdentityBlock, err: string] {.role: orchestrator,
     tag: "cryptoBoundary|exchange".} =
   ## S/h/a/secrets: unseal what the server said it is, with the temporary key.
   var
@@ -138,7 +141,7 @@ proc openServerIdentity(S: AmeClientHandshake, h: AmeServerHello,
   result.err = "server identity block is malformed"
   try:
     opened.payload = unpadAmeMessage(opened.payload, h.params.padding)
-    result.identityBlock = readServerBlockFields(opened.payload, a, r)
+    result.identityBlock = readIdentityBlock(opened.payload, a, r, fromClient = false)
     if not r.atEnd(opened.payload):
       return
   except ValueError:
@@ -352,7 +355,7 @@ proc peerVerdict(L: AmeSuiteLayout, t: AmeMaskTier, a: AmeAuthentication,
     result.mode = ameAuthenticationModeOf(a.mode)
 
 proc judgeServerBlock(S: AmeClientHandshake, a: AmeAuthentication,
-    B: AmeServerIdentityBlock, clear: openArray[uint8], nowUnix: int64,
+    B: AmeIdentityBlock, clear: openArray[uint8], nowUnix: int64,
     revokedSerials: openArray[uint64]): AmePeerTrustResult {.inline,
     role: orchestrator, tag: "cryptoBoundary|validation".} =
   ## S/a/B/clear/nowUnix/revoked: the responder's block, proved over the
@@ -399,9 +402,9 @@ proc finishAmeHandshakeCore(S: AmeClientHandshake, h: AmeServerHello,
   var
     policyError: string = serverHelloPolicyError(S, h)
     secrets: seq[ByteSeq] = @[]
-    identityBlock: tuple[ok: bool, identityBlock: AmeServerIdentityBlock,
+    identityBlock: tuple[ok: bool, identityBlock: AmeIdentityBlock,
       err: string] = (ok: false,
-      identityBlock: default(AmeServerIdentityBlock), err: "")
+      identityBlock: default(AmeIdentityBlock), err: "")
     transcript: ByteSeq = @[]
     clear: ByteSeq = @[]
     finish: tuple[ok: bool, finish: AmeClientFinish, err: string] = (
@@ -447,7 +450,7 @@ proc finishAmeHandshakeCore(S: AmeClientHandshake, h: AmeServerHello,
 ## ╭⟢ step 4: the server opens the finish
 
 proc judgeClientBlock(S: AmeServerHandshake, a: AmeAuthentication,
-    B: AmeClientIdentityBlock, nowUnix: int64,
+    B: AmeIdentityBlock, nowUnix: int64,
     revokedSerials: openArray[uint64]): AmePeerTrustResult {.inline,
     role: orchestrator, tag: "cryptoBoundary|validation".} =
   ## S/a/B/nowUnix/revoked: the initiator's block, proved over the
@@ -456,21 +459,6 @@ proc judgeClientBlock(S: AmeServerHandshake, a: AmeAuthentication,
   result = peerVerdict(S.clientHello.layout, S.clientHello.initialTier, a,
     B.pskId, B.pskProofs, apdInitiator, B.certificate, B.proofs,
     B.transcriptHash, nowUnix, revokedSerials)
-
-proc readClientBlockFields(A: openArray[uint8], a: AmeAuthentication,
-    r: var WireReader): AmeClientIdentityBlock {.inline, role: parser,
-    tag: "validation".} =
-  ## A/a/r: read the halves this mode put in the block, in the order
-  ## `clientIdentityBlockBytes` wrote them.
-  if ameModeUsesPsk(a.mode):
-    result.pskId = readCertString(A, r)
-    result.pskProofs = readBlockProofs(A, r)
-  if ameModeUsesSignatures(a.mode):
-    result.certificate = decodeCertificateSubject(A, r)
-    result.certificate.authorityProofs = readBlockProofs(A, r)
-  result.transcriptHash = r.takeLarge(A, 1024'u32)
-  if ameModeUsesSignatures(a.mode):
-    result.proofs = readBlockProofs(A, r)
 
 type
   OpenedFinish {.role: preparedData.} = object
@@ -481,7 +469,7 @@ type
     ##   sealed bytes --open once--> OpenedFinish --judge--> one verdict per pin
     ok: bool
     err: string
-    body: AmeClientIdentityBlock
+    body: AmeIdentityBlock
     transcript: ByteSeq
 
 proc openClientFinish(S: AmeServerHandshake,
@@ -528,7 +516,7 @@ proc openClientFinish(S: AmeServerHandshake,
     return
   try:
     opened.payload = unpadAmeMessage(opened.payload, f.params.padding)
-    result.body = readClientBlockFields(opened.payload, a, r)
+    result.body = readIdentityBlock(opened.payload, a, r, fromClient = true)
     if not r.atEnd(opened.payload):
       result.err = "client finish block is malformed"
       return

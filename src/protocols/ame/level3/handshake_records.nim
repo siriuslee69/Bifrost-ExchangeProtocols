@@ -94,11 +94,17 @@ type
   ##   AM1P        : pskId + exactly one shared-secret proof
   ##   AM1P+S      : pskId + one shared-secret proof, THEN the certificate
   ##                 and one proof per signature slot -- both halves
-  AmeServerIdentityBlock* {.role: truthState.} = object
+  AmeIdentityBlock* {.role: preparedData.} = object
+    ## Who one side is, as it proves it inside the handshake. Both sides send
+    ## one; only the client's carries `transcriptHash`.
+    ##   bytes: [pskId, pskProofs]  [certificate, authorityProofs]
+    ##          [transcriptHash: client only]  [proofs]
     certificate*: AmeIdentityCertificate
     pskId*: string
     pskProofs*: seq[ByteSeq]
       ## The shared-secret proof (exactly one) in AM1P and AM1P+S.
+    transcriptHash*: ByteSeq
+      ## The client's view of the transcript; empty in the server's block.
     proofs*: seq[ByteSeq]
       ## One signature per active slot in AM1A, AM1S and AM1P+S.
 
@@ -109,14 +115,6 @@ type
 
   ## What the client's sealed block decrypts to. Split the same way as the
   ## server's block above, and always carrying the transcript hash.
-  AmeClientIdentityBlock* {.role: truthState.} = object
-    certificate*: AmeIdentityCertificate
-    pskId*: string
-    pskProofs*: seq[ByteSeq]
-      ## The shared-secret proof (exactly one) in AM1P and AM1P+S.
-    transcriptHash*: ByteSeq
-    proofs*: seq[ByteSeq]
-
   AmeClientHandshake* {.role: truthState.} = object
     hello*: AmeClientHello
     secretKeys*: seq[ByteSeq]
