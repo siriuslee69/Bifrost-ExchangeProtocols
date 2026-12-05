@@ -88,7 +88,7 @@ proc serveExchange(S: ptr HostExchangeState) {.thread, role: orchestrator, tag: 
     callback: Socket
     callbackFrame: TcpFrameResult
   try:
-    server = listenTcp(initTcpAddress("0.0.0.0", HostPort))
+    server = listenTcp(initTransportAddress("0.0.0.0", HostPort))
     server.getFd().setBlocking(false)
     var
       deadline: MonoTime = getMonoTime() + initDuration(seconds = 30)
@@ -96,7 +96,7 @@ proc serveExchange(S: ptr HostExchangeState) {.thread, role: orchestrator, tag: 
       connected: bool = false
     while getMonoTime() < deadline and not connected:
       try:
-        callback = connectTcp(initTcpAddress(S.phoneHost, PhonePort), 500)
+        callback = connectTcp(initTransportAddress(S.phoneHost, PhonePort), 500)
         connected = true
       except CatchableError:
         sleep(100)

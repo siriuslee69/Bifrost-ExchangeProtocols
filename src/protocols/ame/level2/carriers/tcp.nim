@@ -20,7 +20,7 @@ type
     ## One connected AME session and the stream socket carrying it.
     connection*: AmeSession
     socket*: Socket
-    remote*: transport_types.TcpAddress
+    remote*: transport_types.TransportAddress
     tls*: transport_types.TlsConfig
 
 proc loseAmeTcpConnection(sock: Socket, S: var AmeSession, err: string) {.
@@ -62,7 +62,7 @@ proc recvAmeTcp*(sock: Socket, S: var AmeSession, timeoutMs: int = 4000,
   result = openAmeFrame(S, acrTcp, frame.payload)
 
 proc wrapAmeTcpClient*(sock: Socket, S: AmeSession,
-    remote: transport_types.TcpAddress = default(transport_types.TcpAddress),
+    remote: transport_types.TransportAddress = default(transport_types.TransportAddress),
     tls: transport_types.TlsConfig = default(transport_types.TlsConfig)):
     AmeTcpClient {.role: truthBuilder.} =
   ## sock/S/remote/tls: caller-owned connected socket and validated AME state.
@@ -74,7 +74,7 @@ proc wrapAmeTcpClient*(sock: Socket, S: AmeSession,
   result.remote = remote
   result.tls = tls
 
-proc connectAmeTcpClient*(remote: transport_types.TcpAddress,
+proc connectAmeTcpClient*(remote: transport_types.TransportAddress,
     S: AmeSession, timeoutMs: int = 4000,
     tls: transport_types.TlsConfig = default(transport_types.TlsConfig)):
     AmeTcpClient {.role: orchestrator.} =

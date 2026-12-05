@@ -442,15 +442,15 @@ suite "attacks through the relay":
     ## and 5 seconds here is deliberately far too short to force the case.
     var
       F: RelaySuperFastUdp = initRelaySuperFastUdp(
-        initUdpAddress("10.0.0.2", 9000'u16),
+        initTransportAddress("10.0.0.2", 9000'u16),
         initUdpForwardConfig(maxClients = 1, clientIdleMs = 5_000'u64))
       first: UdpForwardStep = fromClient(F,
-        initUdpAddress("203.0.113.7", 40000'u16), @[byte 1], 1_000'u64)
+        initTransportAddress("203.0.113.7", 40000'u16), @[byte 1], 1_000'u64)
       tag: uint32 = first.send[0].tag
       second: UdpForwardStep = default(UdpForwardStep)
       late: UdpForwardStep = default(UdpForwardStep)
     ## The first client goes quiet and a second takes the freed tag.
-    second = fromClient(F, initUdpAddress("203.0.113.8", 40000'u16),
+    second = fromClient(F, initTransportAddress("203.0.113.8", 40000'u16),
       @[byte 2], 50_000'u64)
     check second.send[0].tag == tag
     ## An answer meant for the FIRST client arrives now. It must not be
@@ -458,7 +458,7 @@ suite "attacks through the relay":
     ## gone, so the datagram dies here.
     late = fromNas(F, F.nas, tag, @[byte 9, 9], 50_100'u64)
     check late.event == ufeForwarded
-    check late.send[0].peer == initUdpAddress("203.0.113.8", 40000'u16)
+    check late.send[0].peer == initTransportAddress("203.0.113.8", 40000'u16)
     ## NOTE what that just said: the tag WAS reused, so this answer did reach
     ## the wrong client. The protection is the endpoint's, not the relay's --
     ## the bytes will not open, because they were sealed for somebody else.
@@ -472,15 +472,15 @@ suite "attacks through the relay":
     ##        keep their slots.
     var
       F: RelaySuperFastUdp = initRelaySuperFastUdp(
-        initUdpAddress("10.0.0.2", 9000'u16),
+        initTransportAddress("10.0.0.2", 9000'u16),
         initUdpForwardConfig(maxClients = 8))
       real: UdpForwardStep = fromClient(F,
-        initUdpAddress("203.0.113.1", 40000'u16), @[byte 1], 1_000'u64)
+        initTransportAddress("203.0.113.1", 40000'u16), @[byte 1], 1_000'u64)
       step: UdpForwardStep = default(UdpForwardStep)
       refused: int = 0
       i: int = 0
     while i < 200:
-      step = fromClient(F, initUdpAddress("198.51.100." & $(i mod 254),
+      step = fromClient(F, initTransportAddress("198.51.100." & $(i mod 254),
         uint16(30000 + i)), @[byte 1], 1_000'u64)
       if step.event == ufeDropped:
         refused = refused + 1
@@ -488,7 +488,7 @@ suite "attacks through the relay":
     check refused > 0
     check udpForwardClients(F) == 8
     ## The client that was already there still works.
-    step = fromClient(F, initUdpAddress("203.0.113.1", 40000'u16),
+    step = fromClient(F, initTransportAddress("203.0.113.1", 40000'u16),
       @[byte 2], 1_100'u64)
     check step.event == ufeForwarded
     check step.send[0].tag == real.send[0].tag
@@ -502,10 +502,10 @@ suite "attacks through the relay":
     ##        failed tag check, which is where that decision belongs.
     var
       F: RelaySuperFastUdp = initRelaySuperFastUdp(
-        initUdpAddress("10.0.0.2", 9000'u16))
+        initTransportAddress("10.0.0.2", 9000'u16))
       junk: ByteSeq = @[byte 0xFF, 0x00, 0xFF, 0x00, 0x41, 0x4D, 0x45]
       step: UdpForwardStep = fromClient(F,
-        initUdpAddress("203.0.113.7", 40000'u16), junk, 1_000'u64)
+        initTransportAddress("203.0.113.7", 40000'u16), junk, 1_000'u64)
     check step.event == ufeForwarded
     check step.send[0].payload == junk
 
@@ -528,10 +528,10 @@ suite "what the relay does NOT hide":
     var
       sender: AmeSession = atSession(aerInitiator)
       F: RelaySuperFastUdp = initRelaySuperFastUdp(
-        initUdpAddress("10.0.0.2", 9000'u16))
+        initTransportAddress("10.0.0.2", 9000'u16))
       frame: ByteSeq = sealAmeFrame(sender, acrDac, secretBytes())
       step: UdpForwardStep = fromClient(F,
-        initUdpAddress("203.0.113.7", 40000'u16), frame, 1_000'u64)
+        initTransportAddress("203.0.113.7", 40000'u16), frame, 1_000'u64)
     check step.send[0].payload == frame
 
   # {.testKind: tkUnit.}

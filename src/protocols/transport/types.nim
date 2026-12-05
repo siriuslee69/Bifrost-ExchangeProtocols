@@ -13,12 +13,6 @@ type
     host*: string
     port*: uint16
 
-  ## TcpAddress: plain host + port endpoint.
-  TcpAddress* = TransportAddress
-
-  ## UdpAddress: plain host + port endpoint for datagram usage.
-  UdpAddress* = TransportAddress
-
   ## TlsVerifyMode: peer certificate validation policy.
   TlsVerifyMode* = enum
     tvmDisabled,
@@ -49,7 +43,7 @@ type
 
   ## TcpEndpoint: address plus optional TLS policy.
   TcpEndpoint* {.role: configurator.} = object
-    address*: TcpAddress
+    address*: TransportAddress
     tls*: TlsConfig
 
   ## TcpFrameResult: generic framed receive result.
@@ -92,7 +86,7 @@ type
   UdpDatagramResult* {.role: truthState.} = object
     ok*: bool
     payload*: ByteSeq
-    remote*: UdpAddress
+    remote*: TransportAddress
     err*: string
 
 proc defaultTlsConfig*(): TlsConfig {.role: configurator.} =
@@ -153,16 +147,8 @@ proc hash*(a: TransportAddress): Hash {.role: helper.} =
   ## keeps the hot path free of allocation.
   result = !$(hash(a.host) !& hash(a.port))
 
-proc initTcpAddress*(h: string, p: uint16): TcpAddress {.role: configurator.} =
-  ## initTcpAddress: initialize TCP address.
-  result = initTransportAddress(h, p)
-
-proc initUdpAddress*(h: string, p: uint16): UdpAddress {.role: configurator.} =
-  ## initUdpAddress: initialize UDP address.
-  result = initTransportAddress(h, p)
-
 proc initTcpEndpoint*(h: string, p: uint16, t: TlsConfig = defaultTlsConfig()):
     TcpEndpoint {.role: configurator.} =
   ## initTcpEndpoint: initialize TCP endpoint.
-  result.address = initTcpAddress(h, p)
+  result.address = initTransportAddress(h, p)
   result.tls = t

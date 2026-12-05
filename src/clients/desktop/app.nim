@@ -57,7 +57,7 @@ proc localLanAddress(): string {.role: dataFetcher, tag: "networkSurface".} =
 
 proc openListener() {.role: orchestrator, tag: "networkSurface".} =
   ## Opens the nonblocking desktop BMSG listener on all LAN interfaces.
-  gListener = listenTcp(initTcpAddress("0.0.0.0", DesktopPort))
+  gListener = listenTcp(initTransportAddress("0.0.0.0", DesktopPort))
   gListener.getFd().setBlocking(false)
   addEvent("info", "local", "listening on " & localLanAddress() & ":" & $DesktopPort)
 
@@ -120,7 +120,7 @@ proc sendMessage(host, body: string): JsonNode {.role: orchestrator, tag: "netwo
       raise newException(ValueError, "message is empty")
     m = initLanMessage(lpTcp, DesktopNodeId, DesktopNodeName, cleanBody,
       nextSequence())
-    c = connectTcp(initTcpAddress(cleanHost, DesktopPort), 3500)
+    c = connectTcp(initTransportAddress(cleanHost, DesktopPort), 3500)
     sendTcpFrame(c, encodeLanMessage(m), uint32(LanMessageMaxBodyBytes))
     addEvent("out", cleanHost, cleanBody)
     frame = recvTcpFrame(c, 3500, uint32(LanMessageMaxBodyBytes))

@@ -41,7 +41,7 @@ proc newChain(serverFollows: bool = true, clientFollows: bool = true,
     p1: RtPair = rtPair(10'u8)
     p2: RtPair = rtPair(11'u8)
     d: DacScenarioDefaults = dacDefaultsFor(dscCleanLan)
-  result.F = initRelaySuperFastUdp(initUdpAddress("10.0.0.2", 9000'u16))
+  result.F = initRelaySuperFastUdp(initTransportAddress("10.0.0.2", 9000'u16))
   result.ctl = initSuperFastControl(p1.left, capacity)
   result.fwdKey = initDacLinkKey("10.0.0.9", 7000'u16)
   result.clientKey = initDacLinkKey("10.0.0.9", 7001'u16)
@@ -114,7 +114,7 @@ suite "super-fast control link":
       i: int = 0
     check pass(H, 0'u32) == 0
     while i < 95:
-      discard fromClient(H.F, initUdpAddress("203.0.113.1", 40000'u16),
+      discard fromClient(H.F, initTransportAddress("203.0.113.1", 40000'u16),
         @[byte 1], 500'u64)
       i = i + 1
     check pass(H, 1_000'u32) == 1
@@ -249,7 +249,7 @@ suite "super-fast control link with several forwarders":
     var
       H: Chain = newChain(capacity = 100)
       out1: seq[UdpForwardOut] = @[]
-      srv: transport_types.UdpAddress = initUdpAddress("10.0.0.2", 9000'u16)
+      srv: transport_types.TransportAddress = initTransportAddress("10.0.0.2", 9000'u16)
     discard H.ctl.tickSuperFastControl(0'u64, 0'u8, srv, 0'u64)
     ## two routes pass 50 each in a second: together 100 = full load
     out1 = H.ctl.tickSuperFastControl(100'u64, 0'u8, srv, 1_000'u64)
@@ -263,7 +263,7 @@ suite "super-fast control link with several forwarders":
   test "a total that goes down (a route was closed) is no load, not a wrap-around":
     var
       H: Chain = newChain(capacity = 100)
-      srv: transport_types.UdpAddress = initUdpAddress("10.0.0.2", 9000'u16)
+      srv: transport_types.TransportAddress = initTransportAddress("10.0.0.2", 9000'u16)
     discard H.ctl.tickSuperFastControl(5000'u64, 0'u8, srv, 0'u64)
     discard H.ctl.tickSuperFastControl(40'u64, 0'u8, srv, 1_000'u64)
     check H.ctl.loadLevel == 0'u8

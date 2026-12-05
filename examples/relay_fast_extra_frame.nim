@@ -40,9 +40,9 @@ when isMainModule:
   var
     a: tuple[left, right: AmeSession] = linkPair()   # phone <-> router
     b: tuple[left, right: AmeSession] = linkPair()   # nas   <-> router
-    phoneAt: UdpAddress = initTransportAddress("192.0.2.30", 40030'u16)
-    nasAt: UdpAddress = initTransportAddress("192.0.2.20", 40020'u16)
-    routerAt: UdpAddress = initTransportAddress("198.51.100.10", 47656'u16)
+    phoneAt: TransportAddress = initTransportAddress("192.0.2.30", 40030'u16)
+    nasAt: TransportAddress = initTransportAddress("192.0.2.20", 40020'u16)
+    routerAt: TransportAddress = initTransportAddress("198.51.100.10", 47656'u16)
     router: RelayFastExtraFrame = initRelayFastExtraFrame(idRouter)
     phoneNode: RelayFastExtraFrame = initRelayFastExtraFrame(idPhone, 1)
     nasNode: RelayFastExtraFrame = initRelayFastExtraFrame(idNas, 1)

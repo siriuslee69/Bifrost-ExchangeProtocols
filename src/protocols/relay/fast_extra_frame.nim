@@ -76,7 +76,7 @@ proc feedRelayFastExtraFrame*(R: var RelayFastExtraFrame, slot: int,
     openAmeRouteFrame(R.neighbours[slot].session, frame), nowMs)
 
 proc feedRelayFastExtraFrame*(R: var RelayFastExtraFrame,
-    source: transport_types.UdpAddress, frame: openArray[uint8],
+    source: transport_types.TransportAddress, frame: openArray[uint8],
     nowMs: uint32): RelayStep {.role: orchestrator, tag: "appApi".} =
   ## R: the node. source: the address the datagram came from; it names the
   ## neighbour, and with it the keys. A stranger's datagram is dropped.

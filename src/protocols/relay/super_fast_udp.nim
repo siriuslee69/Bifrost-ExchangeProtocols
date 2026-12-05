@@ -132,7 +132,7 @@ type
   UdpForwardOut* {.role: preparedData,
     expectedCount: [0, 64], lifeCycle: lcJob.} = object
     tag*: uint32
-    peer*: transport_types.UdpAddress
+    peer*: transport_types.TransportAddress
     payload*: ByteSeq
 
   ## UdpForwardSlot: one client's place in the table.
@@ -140,7 +140,7 @@ type
   ## lastSeenMs: last traffic in either direction, used to expire the slot.
   UdpForwardSlot* {.role: truthState,
     expectedCount: [0, udpForwardMaxClients], lifeCycle: lcSession.} = object
-    client*: transport_types.UdpAddress
+    client*: transport_types.TransportAddress
     hostKey*: string
       ## `hostGroupKey` of the client's address: what the per-address cap counts
     tag*: uint32
@@ -182,7 +182,7 @@ type
   RelaySuperFastUdp* {.role: truthState,
     expectedCount: 1, lifeCycle: lcForever.} = object
     cfg*: UdpForwardConfig
-    nas*: transport_types.UdpAddress
+    nas*: transport_types.TransportAddress
     nasSeenMs*: uint64
     nasPokedMs*: uint64
     nasPoked*: bool
@@ -191,7 +191,7 @@ type
       ## than on every tick, which is what this separates.
     nasStarted*: bool
     slots*: seq[UdpForwardSlot]
-    index*: Table[transport_types.UdpAddress, int]
+    index*: Table[transport_types.TransportAddress, int]
     buffer*: OverflowRing[UdpForwardOut]
     bufferBytes*: int
     droppedTotal*: uint64
@@ -213,7 +213,7 @@ type
     brakeCount: int
     braked*: uint64
       ## Datagrams dropped by the brake, never answered.
-    vips: seq[transport_types.UdpAddress]
+    vips: seq[transport_types.TransportAddress]
       ## The VIP clients (see `addSuperFastVip`): a fixed list, `cfg.vipSlots`
       ## long, filled from the front.
     vipBuffer: OverflowRing[UdpForwardOut]
@@ -273,7 +273,7 @@ proc initUdpForwardConfig*(maxClients: int = udpForwardMaxClients,
   result.vipBufferDatagrams = vipBufferDatagrams
   result.maxDatagramBytes = maxDatagramBytes
 
-proc initRelaySuperFastUdp*(nas: transport_types.UdpAddress,
+proc initRelaySuperFastUdp*(nas: transport_types.TransportAddress,
     cfg: UdpForwardConfig = initUdpForwardConfig()): RelaySuperFastUdp {.
     role: configurator, tag: "relay|udp".} =
   ## nas/cfg: where the NAS is expected and how the relay should behave.
@@ -282,9 +282,9 @@ proc initRelaySuperFastUdp*(nas: transport_types.UdpAddress,
   result.cfg = cfg
   result.nas = nas
   result.slots = @[]
-  result.index = initTable[transport_types.UdpAddress, int]()
+  result.index = initTable[transport_types.TransportAddress, int]()
   result.buffer = initOverflowRing[UdpForwardOut](cfg.bufferDatagrams)
-  result.vips = newSeq[transport_types.UdpAddress](cfg.vipSlots)
+  result.vips = newSeq[transport_types.TransportAddress](cfg.vipSlots)
   result.vipBuffer = initOverflowRing[UdpForwardOut](cfg.vipBufferDatagrams)
 
 proc dropOldestBuffered(F: var RelaySuperFastUdp): int {.role: actor,
@@ -329,7 +329,7 @@ proc releaseSlot(F: var RelaySuperFastUdp, i: int) {.role: actor,
   F.index.del(F.slots[i].client)
   F.slots[i].inUse = false
   F.usedSlots = F.usedSlots - 1
-  F.slots[i].client = default(transport_types.UdpAddress)
+  F.slots[i].client = default(transport_types.TransportAddress)
   F.slots[i].hostKey = ""
 
 proc freeSlotIndex(F: var RelaySuperFastUdp): int {.role: parser,
@@ -359,7 +359,7 @@ proc reapIdleSlots(F: var RelaySuperFastUdp, nowMs: uint64): int {.role: actor,
     i = i + 1
 
 proc addSuperFastVip*(F: var RelaySuperFastUdp,
-    client: transport_types.UdpAddress): tuple[ok: bool, err: string] {.
+    client: transport_types.TransportAddress): tuple[ok: bool, err: string] {.
     role: actor, tag: "appApi|relay|udp".} =
   ## F/client: name a client address VIP. ok when added (or already there),
   ## else err says why not. Port 0 means every port of that host (a phone
@@ -391,9 +391,9 @@ proc addSuperFastVip*(F: var RelaySuperFastUdp,
 proc clearSuperFastVips*(F: var RelaySuperFastUdp) {.role: actor,
     tag: "appApi|relay|udp".} =
   ## F: the VIP list emptied; the width stays.
-  F.vips = newSeq[transport_types.UdpAddress](F.cfg.vipSlots)
+  F.vips = newSeq[transport_types.TransportAddress](F.cfg.vipSlots)
 
-proc isVip(F: RelaySuperFastUdp, client: transport_types.UdpAddress): bool {.
+proc isVip(F: RelaySuperFastUdp, client: transport_types.TransportAddress): bool {.
     role: parser, tag: "relay|udp".} =
   ## F/client: whether this address is on the VIP list. Only called while the
   ## relay is congested (see `congested`); a list of 8 compares two strings
@@ -455,7 +455,7 @@ proc hostIsFull(F: RelaySuperFastUdp, host: string): bool {.role: parser,
     i = i + 1
   result = n >= F.cfg.maxClientsPerHost
 
-proc slotForClient(F: var RelaySuperFastUdp, client: transport_types.UdpAddress,
+proc slotForClient(F: var RelaySuperFastUdp, client: transport_types.TransportAddress,
     nowMs: uint64, vip: bool = false): int {.role: actor, tag: "relay|udp".} =
   ## F/client/nowMs: the client's slot, opening one if this is the first time
   ## it has been seen. -1 means the table is full and the datagram is dropped.
@@ -505,7 +505,7 @@ proc drainBuffer(F: var RelaySuperFastUdp, S: var UdpForwardStep) {.role: actor,
     S.send[first].peer = F.nas
     first = first + 1
 
-proc noteNasSeen*(F: var RelaySuperFastUdp, nas: transport_types.UdpAddress,
+proc noteNasSeen*(F: var RelaySuperFastUdp, nas: transport_types.TransportAddress,
     nowMs: uint64): UdpForwardStep {.role: actor, tag: "appApi|relay|udp".} =
   ## F/nas/nowMs: the NAS answered, possibly from somewhere new.
   ##
@@ -568,7 +568,7 @@ proc congested(F: RelaySuperFastUdp, nowMs: uint64): bool {.role: parser,
   result = F.brake != 0'u8 or F.usedSlots >= F.cfg.maxClients or
     nasIsAway(F, nowMs)
 
-proc vipsMatter(F: RelaySuperFastUdp, client: transport_types.UdpAddress,
+proc vipsMatter(F: RelaySuperFastUdp, client: transport_types.TransportAddress,
     nowMs: uint64): bool {.role: parser, tag: "relay|udp", inline.} =
   ## F/client/nowMs: true when the relay is congested AND this client is VIP.
   ## The list is not looked at when nothing is congested, or when it is empty.
@@ -586,7 +586,7 @@ proc bufferVipForNas(F: var RelaySuperFastUdp, item: UdpForwardOut): int {.
     result = 1
   discard F.vipBuffer.addLast(item)
 
-proc clientMayReach(F: RelaySuperFastUdp, client: transport_types.UdpAddress): bool {.
+proc clientMayReach(F: RelaySuperFastUdp, client: transport_types.TransportAddress): bool {.
     role: parser.} =
   ## F/client: the operator's list decides for this client's address. Text
   ## is turned into the compact form per datagram, which is only paid while a
@@ -635,7 +635,7 @@ proc brakeAllows(F: var RelaySuperFastUdp, nowMs: uint64): bool {.role: parser,
   F.brakeCount = F.brakeCount + 1
   result = true
 
-proc fromClient*(F: var RelaySuperFastUdp, client: transport_types.UdpAddress,
+proc fromClient*(F: var RelaySuperFastUdp, client: transport_types.TransportAddress,
     payload: openArray[uint8], nowMs: uint64): UdpForwardStep {.
     role: orchestrator, tag: "appApi|relay|udp".} =
   ## F/client/payload/nowMs: one datagram off the public socket.
@@ -697,7 +697,7 @@ proc slotForTag(F: RelaySuperFastUdp, tag: uint32): int {.role: parser,
       return i
     i = i + 1
 
-proc fromNas*(F: var RelaySuperFastUdp, source: transport_types.UdpAddress,
+proc fromNas*(F: var RelaySuperFastUdp, source: transport_types.TransportAddress,
     tag: uint32, payload: openArray[uint8], nowMs: uint64): UdpForwardStep {.
     role: orchestrator, tag: "appApi|relay|udp".} =
   ## F/source/tag/payload/nowMs: one datagram that arrived on the socket that

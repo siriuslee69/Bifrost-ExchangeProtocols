@@ -25,10 +25,10 @@ import ../../src/protocols/relay/super_fast_udp
 import ../../src/protocols/relay/restriction
 import runePragmas
 
-proc ep(h: string, p: uint16): transport_types.UdpAddress {.role: configurator.} =
-  result = initUdpAddress(h, p)
+proc ep(h: string, p: uint16): transport_types.TransportAddress {.role: configurator.} =
+  result = initTransportAddress(h, p)
 
-proc nasAddr(): transport_types.UdpAddress {.role: configurator.} =
+proc nasAddr(): transport_types.TransportAddress {.role: configurator.} =
   result = ep("10.0.0.2", 9000'u16)
 
 proc freshRelay(): RelaySuperFastUdp {.role: configurator.} =

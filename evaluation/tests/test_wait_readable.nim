@@ -27,16 +27,16 @@ const
 proc portOf(s: Socket): uint16 =
   result = uint16(s.getLocalAddr()[1])
 
-proc toward(s: Socket): UdpAddress =
+proc toward(s: Socket): TransportAddress =
   ## s: the loopback address a datagram must be sent to reach it.
-  result = initUdpAddress("127.0.0.1", portOf(s))
+  result = initTransportAddress("127.0.0.1", portOf(s))
 
 suite "waiting for sockets":
   # {.testKind: tkUnit, covers: "waitReadable".}
   test "only the sockets with something to read are left":
     var
-      quiet: Socket = bindUdp(initUdpAddress("127.0.0.1", 0'u16))
-      busy: Socket = bindUdp(initUdpAddress("127.0.0.1", 0'u16))
+      quiet: Socket = bindUdp(initTransportAddress("127.0.0.1", 0'u16))
+      busy: Socket = bindUdp(initTransportAddress("127.0.0.1", 0'u16))
       sender: Socket = connectUdp(toward(busy))
       fds: seq[SocketHandle] = @[]
     sendUdpDatagram(sender, @[1'u8, 2, 3])
@@ -50,7 +50,7 @@ suite "waiting for sockets":
   # {.testKind: tkEdgeCase, covers: "waitReadable".}
   test "a quiet list answers 0 after the time, and an empty list is no crash":
     var
-      quiet: Socket = bindUdp(initUdpAddress("127.0.0.1", 0'u16))
+      quiet: Socket = bindUdp(initTransportAddress("127.0.0.1", 0'u16))
       fds: seq[SocketHandle] = @[quiet.getFd()]
       none: seq[SocketHandle] = @[]
     check waitReadable(fds, 20) == 0
@@ -70,7 +70,7 @@ suite "a crowd of sockets":
       failed: bool = false
     try:
       while i < crowd:
-        socks.add bindUdp(initUdpAddress("127.0.0.1", 0'u16))
+        socks.add bindUdp(initTransportAddress("127.0.0.1", 0'u16))
         i = i + 1
     except CatchableError:
       failed = true

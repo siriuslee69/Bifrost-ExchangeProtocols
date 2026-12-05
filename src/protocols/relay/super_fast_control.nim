@@ -113,7 +113,7 @@ proc measureLoad(C: var SuperFastControl, total: uint64, nowMs: uint64) {.role: 
   C.totalAt = total
 
 proc tickSuperFastControl*(C: var SuperFastControl, forwarded: uint64,
-    brake: uint8, server: transport_types.UdpAddress, nowMs: uint64):
+    brake: uint8, server: transport_types.TransportAddress, nowMs: uint64):
     seq[UdpForwardOut] {.role: orchestrator, tag: "appApi|relay|udp".} =
   ## C/forwarded/brake/server/nowMs: the periodic call for a program that
   ## runs SEVERAL forwarders (routes): `forwarded` is the datagrams passed by all

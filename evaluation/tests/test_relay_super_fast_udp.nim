@@ -27,10 +27,10 @@ import ../../src/protocols/relay/restriction_address
 import protocols/intake/address
 import runePragmas
 
-proc ep(h: string, p: uint16): transport_types.UdpAddress {.role: configurator.} =
-  result = initUdpAddress(h, p)
+proc ep(h: string, p: uint16): transport_types.TransportAddress {.role: configurator.} =
+  result = initTransportAddress(h, p)
 
-proc nasAddr(): transport_types.UdpAddress {.role: configurator.} =
+proc nasAddr(): transport_types.TransportAddress {.role: configurator.} =
   result = ep("10.0.0.2", 9000'u16)
 
 proc relay(cfg: UdpForwardConfig = initUdpForwardConfig()): RelaySuperFastUdp {.
@@ -56,7 +56,7 @@ suite "UDP forward":
   test "the answer finds its way back by tag":
     var
       F: RelaySuperFastUdp = relay()
-      client: transport_types.UdpAddress = ep("203.0.113.7", 40000'u16)
+      client: transport_types.TransportAddress = ep("203.0.113.7", 40000'u16)
       out1: UdpForwardStep = fromClient(F, client, @[byte 9], 1000'u64)
       back: UdpForwardStep = default(UdpForwardStep)
     back = fromNas(F, F.nas, out1.send[0].tag, @[byte 8, 8], 1100'u64)
@@ -202,7 +202,7 @@ suite "UDP forward":
     ## on the configured one would mean a relay that never recovers.
     var
       F: RelaySuperFastUdp = relay()
-      moved: transport_types.UdpAddress = ep("10.0.0.55", 9000'u16)
+      moved: transport_types.TransportAddress = ep("10.0.0.55", 9000'u16)
       step: UdpForwardStep = noteNasSeen(F, moved, 5_000'u64)
     check step.event == ufeNasChanged
     check F.nas == moved
@@ -292,7 +292,7 @@ suite "UDP forward, hardening":
   test "what was held leaves for where the NAS is NOW":
     var
       F: RelaySuperFastUdp = relay()
-      moved: transport_types.UdpAddress = ep("10.0.0.99", 9100'u16)
+      moved: transport_types.TransportAddress = ep("10.0.0.99", 9100'u16)
       back: UdpForwardStep = default(UdpForwardStep)
     discard fromNas(F, F.nas, 0'u32, @[byte 1], 1000'u64)
     discard fromClient(F, ep("203.0.113.7", 40000'u16), @[byte 1], 200_000'u64)

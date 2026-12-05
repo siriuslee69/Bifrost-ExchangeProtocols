@@ -2750,7 +2750,7 @@ caller owns the sockets. Every rule above is testable without a network.
 
 ```nim
 var
-  F: RelaySuperFastUdp = initRelaySuperFastUdp(initUdpAddress("10.0.0.2", 9000'u16))
+  F: RelaySuperFastUdp = initRelaySuperFastUdp(initTransportAddress("10.0.0.2", 9000'u16))
   step: UdpForwardStep = fromClient(F, client, datagram, nowMs)
 ## step.send lists what to send, in order. step.send[i].tag names the
 ## local socket to send from; step.send[i].peer is where it goes.
@@ -2952,7 +2952,7 @@ Runnable: `nimble exampleRelayFast`.
 - `VIP` := a client address on a short, fixed list (`vipSlots`, default 8).
 
 ```nim
-discard F.addSuperFastVip(initUdpAddress("198.51.100.7", 0'u16))   # port 0 = every port
+discard F.addSuperFastVip(initTransportAddress("198.51.100.7", 0'u16))   # port 0 = every port
 ```
 
 Only while the relay is congested, a VIP client is treated differently:

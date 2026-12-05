@@ -84,7 +84,7 @@ proc feedRelaySlowExtractEncrypt*(R: var RelaySlowExtractEncrypt, slot: int,
     R.neighbours[slot].session, R.neighbours[slot].carrier, frame), nowMs)
 
 proc feedRelaySlowExtractEncrypt*(R: var RelaySlowExtractEncrypt,
-    source: transport_types.UdpAddress, frame: openArray[uint8],
+    source: transport_types.TransportAddress, frame: openArray[uint8],
     nowMs: uint32): RelayStep {.role: orchestrator, tag: "appApi".} =
   ## R: the node. source: the address the datagram came from; it names the
   ## neighbour, and with it the keys. A stranger's datagram is dropped.

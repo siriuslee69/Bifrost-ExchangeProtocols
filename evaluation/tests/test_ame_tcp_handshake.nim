@@ -162,7 +162,7 @@ proc runAmeTcpServer(a: AmeTcpServerArgs) {.thread.} =
   ## be refused outright, and the test would be measuring startup order
   ## rather than the handshake.
   var
-    listener: Socket = listenTcp(initTcpAddress("127.0.0.1", a.port))
+    listener: Socket = listenTcp(initTransportAddress("127.0.0.1", a.port))
     layout: AmeSuiteLayout = tcpLayout()
     tier: AmeMaskTier = tcpTier(layout)
     authority: AmeAuthorityKey = authorityFor(a.authorityTag)
@@ -202,7 +202,7 @@ proc runAmeTcpServer(a: AmeTcpServerArgs) {.thread.} =
   defer:
     peer.close()
   outcome = ameTcpServerHandshake(peer, config,
-    initTcpAddress("127.0.0.1", a.port), nowUnix, 20000)
+    initTransportAddress("127.0.0.1", a.port), nowUnix, 20000)
   serverReport.ok = outcome.ok
   serverReport.trusted = outcome.peerTrust.ok
   if not outcome.ok:
@@ -271,7 +271,7 @@ suite "AME handshake over a real TCP socket":
     serverReady.store(false)
     createThread(th, runAmeTcpServer, args)
     waitForServer()
-    sock = connectTcp(initTcpAddress("127.0.0.1", echoPort), 4000)
+    sock = connectTcp(initTransportAddress("127.0.0.1", echoPort), 4000)
     outcome = ameTcpClientHandshake(sock, clientConfig(atmAuthorityCertificate, 1),
       7'u64,
       nowUnix, 20000)
@@ -309,7 +309,7 @@ suite "AME handshake over a real TCP socket":
     serverReady.store(false)
     createThread(th, runAmeTcpServer, args)
     waitForServer()
-    sock = connectTcp(initTcpAddress("127.0.0.1", pskPort), 4000)
+    sock = connectTcp(initTransportAddress("127.0.0.1", pskPort), 4000)
     outcome = ameTcpClientHandshake(sock, clientConfig(atmPreSharedKey, 1),
       10'u64, nowUnix, 20000)
     check outcome.err == ""
@@ -349,7 +349,7 @@ suite "AME handshake over a real TCP socket":
     serverReady.store(false)
     createThread(th, runAmeTcpServer, args)
     waitForServer()
-    sock = connectTcp(initTcpAddress("127.0.0.1", pskPinnedPort), 4000)
+    sock = connectTcp(initTransportAddress("127.0.0.1", pskPinnedPort), 4000)
     outcome = ameTcpClientHandshake(sock, clientConfig(atmPreSharedPinned, 1),
       12'u64, nowUnix, 20000)
     check outcome.err == ""
@@ -383,7 +383,7 @@ suite "AME handshake over a real TCP socket":
     serverReady.store(false)
     createThread(th, runAmeTcpServer, args)
     waitForServer()
-    sock = connectTcp(initTcpAddress("127.0.0.1", pinnedPort), 4000)
+    sock = connectTcp(initTransportAddress("127.0.0.1", pinnedPort), 4000)
     outcome = ameTcpClientHandshake(sock, clientConfig(atmPinnedPeerKey, 1),
       8'u64,
       nowUnix, 20000)
@@ -415,7 +415,7 @@ suite "AME handshake over a real TCP socket":
     serverReady.store(false)
     createThread(th, runAmeTcpServer, args)
     waitForServer()
-    sock = connectTcp(initTcpAddress("127.0.0.1", rejectPort), 4000)
+    sock = connectTcp(initTransportAddress("127.0.0.1", rejectPort), 4000)
     ## Authority 4 never signed the server's certificate, so the client stops
     ## at the identity block and never sends a finish.
     outcome = ameTcpClientHandshake(sock, clientConfig(atmAuthorityCertificate, 4),
@@ -462,7 +462,7 @@ proc runCarrierServer(a: AmeTcpServerArgs) {.thread.} =
     listener: Socket
     peer: Socket
     got: Answer[AmePacket]
-  listener = listenTcp(initTcpAddress("127.0.0.1", a.port))
+  listener = listenTcp(initTransportAddress("127.0.0.1", a.port))
   defer:
     listener.close()
   serverReady.store(true)
@@ -501,7 +501,7 @@ suite "AME TCP carrier over a real socket":
     serverReady.store(false)
     createThread(th, runCarrierServer, args)
     waitForServer()
-    client = connectAmeTcpClient(initTcpAddress("127.0.0.1", carrierPort),
+    client = connectAmeTcpClient(initTransportAddress("127.0.0.1", carrierPort),
       initAmeSession(carrierAuth(aerInitiator), 5'u64,
         peerTrustRequired = false))
     check client.socket != nil

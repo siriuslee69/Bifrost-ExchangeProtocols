@@ -13,11 +13,11 @@ import ../../src/protocols/transport/types as transport_types
 import ../../src/protocols/relay/super_fast_udp
 
 proc relay(rates: array[4, int] = udpForwardBrakePerSecond): RelaySuperFastUdp =
-  result = initRelaySuperFastUdp(initUdpAddress("10.0.0.2", 9000'u16),
+  result = initRelaySuperFastUdp(initTransportAddress("10.0.0.2", 9000'u16),
     initUdpForwardConfig(brakePerSecond = rates))
 
-proc client(n: int): transport_types.UdpAddress =
-  result = initUdpAddress("203.0.113." & $n, 40000'u16)
+proc client(n: int): transport_types.TransportAddress =
+  result = initTransportAddress("203.0.113." & $n, 40000'u16)
 
 proc passed(F: var RelaySuperFastUdp, count: int, nowMs: uint64): int =
   ## How many of `count` datagrams (spread over clients) got through at nowMs.

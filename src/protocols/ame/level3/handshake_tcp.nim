@@ -40,7 +40,7 @@ import runePragmas
 
 export handshake_transport
 
-proc peerIdBytes(a: transport_types.TcpAddress): ByteSeq {.role: helper.} =
+proc peerIdBytes(a: transport_types.TransportAddress): ByteSeq {.role: helper.} =
   ## a: the remote address turned into stable bytes for the cookie.
   var
     text: string = formatTcpAddress(a)
@@ -67,7 +67,7 @@ proc readHandshakeFrame(sock: Socket, timeoutMs: int): tuple[ok: bool,
     result.err = e.msg
 
 proc ameTcpServerHandshake*(sock: Socket, c: AmeResponderPolicy,
-    remote: transport_types.TcpAddress, nowUnix: int64,
+    remote: transport_types.TransportAddress, nowUnix: int64,
     timeoutMs: int = 4000,
     sessionId: uint64 = 0'u64): AmeHandshakeOutcome {.role: orchestrator,
     tag: "appApi|networkSurface".} =

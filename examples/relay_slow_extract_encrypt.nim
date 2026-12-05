@@ -44,9 +44,9 @@ when isMainModule:
   var
     a: tuple[left, right: AmeSession] = linkPair()   # phone <-> relay
     b: tuple[left, right: AmeSession] = linkPair()   # nas   <-> relay
-    phoneAt: UdpAddress = initTransportAddress("192.0.2.30", 40030'u16)
-    nasAt: UdpAddress = initTransportAddress("192.0.2.20", 40020'u16)
-    relayAt: UdpAddress = initTransportAddress("198.51.100.10", 47656'u16)
+    phoneAt: TransportAddress = initTransportAddress("192.0.2.30", 40030'u16)
+    nasAt: TransportAddress = initTransportAddress("192.0.2.20", 40020'u16)
+    relayAt: TransportAddress = initTransportAddress("198.51.100.10", 47656'u16)
     relay: RelaySlowExtractEncrypt = initRelaySlowExtractEncrypt(idRelay,
       inspect = noWrites)
     nasNode: RelaySlowExtractEncrypt = initRelaySlowExtractEncrypt(idNas, 1)

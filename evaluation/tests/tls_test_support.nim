@@ -11,15 +11,15 @@ import ../../src/protocols/transport/types
 import ../../src/protocols/transport/tcp_ops
 import runePragmas
 
-proc nextUnusedTcpAddress*(host: string): TcpAddress {.role: dataFetcher.} =
+proc nextUnusedTcpAddress*(host: string): TransportAddress {.role: dataFetcher.} =
   ## host: bind host used to reserve a likely-free TCP port for a test thread.
   var
     sock: Socket
     bound: tuple[host: string, port: Port]
-  sock = listenTcp(initTcpAddress(host, 0'u16))
+  sock = listenTcp(initTransportAddress(host, 0'u16))
   bound = sock.getLocalAddr()
   close(sock)
-  result = initTcpAddress(bound.host, uint16(bound.port))
+  result = initTransportAddress(bound.host, uint16(bound.port))
 
 when defined(ssl):
   import std/osproc

@@ -140,7 +140,7 @@ type
     used*: bool
     id*: uint64
     identity*: string
-    address*: transport_types.UdpAddress
+    address*: transport_types.TransportAddress
       ## where its datagrams come from, and where frames for it are sent
     source*: SourceAddr
       ## the same address in compact form, for the restriction checks
@@ -202,7 +202,7 @@ type
     kind*: RelayKind
     selfId*: uint64
     neighbours*: seq[RelayNeighbour]
-    bySource: Table[transport_types.UdpAddress, int]
+    bySource: Table[transport_types.TransportAddress, int]
       ## address -> slot: the first thing every arriving datagram needs
     targets*: seq[RelayTarget]
     returns: seq[RelayReturn]
@@ -250,7 +250,7 @@ type
   RelaySend* {.role: preparedData, expectedCount: [0, 512],
       lifeCycle: lcJob.} = object
     slot*: int
-    address*: transport_types.UdpAddress
+    address*: transport_types.TransportAddress
     frame*: ByteSeq
 
   ## RelayStep: outcome of one feed.
@@ -288,7 +288,7 @@ proc setupRelayNode*(R: var RelayNode, kind: RelayKind, selfId: uint64,
   R.kind = kind
   R.selfId = selfId
   R.neighbours = newSeq[RelayNeighbour](capacity)
-  R.bySource = initTable[transport_types.UdpAddress, int]()
+  R.bySource = initTable[transport_types.TransportAddress, int]()
   R.inspect = inspect
   R.overflow = initOverflowRing[RelaySend](overflowSlots)
   R.restrictionAnswerMs = restrictionAnswerDefaultMs
@@ -313,7 +313,7 @@ proc findRelayNeighbour*(R: RelayNode, id: uint64): int {.role: parser.} =
       return i
     i = i + 1
 
-proc relaySlotOf*(R: RelayNode, a: transport_types.UdpAddress): int {.
+proc relaySlotOf*(R: RelayNode, a: transport_types.TransportAddress): int {.
     role: parser, tag: "appApi".} =
   ## R/a: slot of the neighbour talking from that address, or -1.
   result = R.bySource.getOrDefault(a, -1)
@@ -344,7 +344,7 @@ proc freeRelaySlot(R: RelayNode): int {.role: parser.} =
     i = i + 1
 
 proc admitError(R: RelayNode, id: uint64,
-    a: transport_types.UdpAddress): string {.role: parser.} =
+    a: transport_types.TransportAddress): string {.role: parser.} =
   ## R/id/a: why this neighbour cannot join, or "".
   if id == 0'u64 or id == R.selfId:
     return "relay id is reserved or this node's own"
@@ -356,7 +356,7 @@ proc admitError(R: RelayNode, id: uint64,
     return "relay is full"
 
 proc admitRelayNeighbour*(R: var RelayNode, S: AmeSession, id: uint64,
-    identity: string, address: transport_types.UdpAddress,
+    identity: string, address: transport_types.TransportAddress,
     carrier: AmeCarrier, router: bool = false): tuple[ok: bool, slot: int,
     err: string] {.role: orchestrator, tag: "appApi".} =
   ## R: node the neighbour joins.

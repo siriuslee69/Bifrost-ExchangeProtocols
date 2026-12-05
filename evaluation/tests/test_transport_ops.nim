@@ -19,10 +19,10 @@ import runePragmas
 
 type
   TransportServerArgs = object
-    a: TcpAddress
+    a: TransportAddress
 
   UdpServerArgs = object
-    a: UdpAddress
+    a: TransportAddress
 
 when defined(ssl):
   type
@@ -76,31 +76,31 @@ proc ipv6LoopbackAvailable(): bool =
   var
     sock: Socket
   try:
-    sock = bindUdp(initUdpAddress("::1", 0'u16))
+    sock = bindUdp(initTransportAddress("::1", 0'u16))
     close(sock)
     result = true
   except CatchableError:
     result = false
 
-proc nextUnusedTcpAddress(host: string): TcpAddress {.role: dataFetcher.} =
+proc nextUnusedTcpAddress(host: string): TransportAddress {.role: dataFetcher.} =
   ## nextUnusedTcpAddress: best-effort unused TCP endpoint on the requested host.
   var
     sock: Socket
     bound: tuple[host: string, port: Port]
-  sock = listenTcp(initTcpAddress(host, 0'u16))
+  sock = listenTcp(initTransportAddress(host, 0'u16))
   bound = sock.getLocalAddr()
   close(sock)
-  result = initTcpAddress(bound.host, uint16(bound.port))
+  result = initTransportAddress(bound.host, uint16(bound.port))
 
-proc nextUnusedUdpAddress(host: string): UdpAddress =
+proc nextUnusedUdpAddress(host: string): TransportAddress =
   ## nextUnusedUdpAddress: best-effort unused UDP endpoint on the requested host.
   var
     sock: Socket
     bound: tuple[host: string, port: Port]
-  sock = bindUdp(initUdpAddress(host, 0'u16))
+  sock = bindUdp(initTransportAddress(host, 0'u16))
   bound = sock.getLocalAddr()
   close(sock)
-  result = initUdpAddress(bound.host, uint16(bound.port))
+  result = initTransportAddress(bound.host, uint16(bound.port))
 
 proc reopenDacPeerUntilFd(remote: TransportAddress, wantedFd: int,
     attempts: int = 32): DacSocket {.role: orchestrator.} =
@@ -121,7 +121,7 @@ suite "transport ops":
   # {.testKind: tkIntegration.}
   test "parse and format tcp address":
     var
-      p: tuple[ok: bool, a: TcpAddress]
+      p: tuple[ok: bool, a: TransportAddress]
     p = parseTcpAddress("tcp://127.0.0.1:49001")
     check p.ok
     check p.a.host == "127.0.0.1"
@@ -131,7 +131,7 @@ suite "transport ops":
   # {.testKind: tkIntegration.}
   test "parse and format tcp ipv6 address":
     var
-      p: tuple[ok: bool, a: TcpAddress]
+      p: tuple[ok: bool, a: TransportAddress]
     p = parseTcpAddress("tcp://[::1]:49005")
     check p.ok
     check p.a.host == "::1"
@@ -141,7 +141,7 @@ suite "transport ops":
   # {.testKind: tkIntegration.}
   test "parse and format udp address":
     var
-      p: tuple[ok: bool, a: UdpAddress]
+      p: tuple[ok: bool, a: TransportAddress]
     p = parseUdpAddress("udp://127.0.0.1:49003")
     check p.ok
     check p.a.host == "127.0.0.1"
@@ -151,7 +151,7 @@ suite "transport ops":
   # {.testKind: tkIntegration.}
   test "parse and format udp ipv6 address":
     var
-      p: tuple[ok: bool, a: UdpAddress]
+      p: tuple[ok: bool, a: TransportAddress]
     p = parseUdpAddress("udp://[::1]:49006")
     check p.ok
     check p.a.host == "::1"
@@ -161,7 +161,7 @@ suite "transport ops":
   # {.testKind: tkEdgeCase.}
   test "tcp parser rejects mismatched scheme and ambiguous unbracketed ipv6 forms":
     var
-      p: tuple[ok: bool, a: TcpAddress]
+      p: tuple[ok: bool, a: TransportAddress]
     p = parseTcpAddress("udp://127.0.0.1:49001")
     check not p.ok
     p = parseTcpAddress("tcp://udp://127.0.0.1:49001")
@@ -174,7 +174,7 @@ suite "transport ops":
   # {.testKind: tkEdgeCase.}
   test "udp parser rejects mismatched scheme and ambiguous unbracketed ipv6 forms":
     var
-      p: tuple[ok: bool, a: UdpAddress]
+      p: tuple[ok: bool, a: TransportAddress]
     p = parseUdpAddress("tcp://127.0.0.1:49003")
     check not p.ok
     p = parseUdpAddress("udp://tcp://127.0.0.1:49003")
@@ -202,25 +202,25 @@ suite "transport ops":
   # {.testKind: tkEdgeCase.}
   test "separate host constructors reject schemes and embedded ports":
     expect ValueError:
-      discard initTcpAddress("tcp://127.0.0.1", 49001'u16)
+      discard initTransportAddress("tcp://127.0.0.1", 49001'u16)
     expect ValueError:
-      discard initTcpAddress("127.0.0.1:49001", 49001'u16)
+      discard initTransportAddress("127.0.0.1:49001", 49001'u16)
     expect ValueError:
-      discard initUdpAddress("udp://127.0.0.1", 49003'u16)
+      discard initTransportAddress("udp://127.0.0.1", 49003'u16)
     expect ValueError:
       discard initTransportAddress("dac://127.0.0.1", 49007'u16)
 
   # {.testKind: tkIntegration.}
   test "separate host constructors normalize bracketed ipv6":
-    check initTcpAddress("[::1]", 49005'u16).host == "::1"
-    check initUdpAddress("[::1]", 49006'u16).host == "::1"
+    check initTransportAddress("[::1]", 49005'u16).host == "::1"
+    check initTransportAddress("[::1]", 49006'u16).host == "::1"
     check initTransportAddress("[2001:db8::7]", 49007'u16).host == "2001:db8::7"
 
   # {.testKind: tkEdgeCase.}
   test "string parsers reject userinfo and path-like host junk":
     var
-      tcp: tuple[ok: bool, a: TcpAddress]
-      udp: tuple[ok: bool, a: UdpAddress]
+      tcp: tuple[ok: bool, a: TransportAddress]
+      udp: tuple[ok: bool, a: TransportAddress]
       dac: tuple[ok: bool, a: TransportAddress]
     tcp = parseTcpAddress("tcp://user@127.0.0.1:49001")
     check not tcp.ok
@@ -243,7 +243,7 @@ suite "transport ops":
       sock: Socket
       recvRes: TcpFrameResult
       payload: ByteSeq
-    args.a = initTcpAddress("127.0.0.1", 49002'u16)
+    args.a = initTransportAddress("127.0.0.1", 49002'u16)
     createThread(th, runTransportServer, args)
     sleep(250)
     sock = connectTcp(args.a, 4000)
@@ -265,11 +265,11 @@ suite "transport ops":
       bound: tuple[host: string, port: Port]
       recvRes: TcpFrameResult
       payload: ByteSeq = @[byte 8, 5, 3]
-    listener = listenTcp(initTcpAddress("127.0.0.1", 0'u16))
+    listener = listenTcp(initTransportAddress("127.0.0.1", 0'u16))
     defer:
       listener.close()
     bound = listener.getLocalAddr()
-    clientSock = connectTcp(initTcpAddress("127.0.0.1", uint16(bound.port)), 4000)
+    clientSock = connectTcp(initTransportAddress("127.0.0.1", uint16(bound.port)), 4000)
     defer:
       clientSock.close()
     serverSock = acceptTcpClient(listener)
@@ -292,7 +292,7 @@ suite "transport ops":
       gaveUp: bool = false
       started: float = 0.0
       took: float = 0.0
-    listener = listenTcp(initTcpAddress("127.0.0.1", 0'u16))
+    listener = listenTcp(initTransportAddress("127.0.0.1", 0'u16))
     defer:
       listener.close()
     started = epochTime()
@@ -319,7 +319,7 @@ suite "transport ops":
       args.a = nextUnusedTcpAddress("::1")
       createThread(th, runTransportServer, args)
       sleep(250)
-      sock = connectTcp(initTcpAddress("localhost", args.a.port), 4000)
+      sock = connectTcp(initTransportAddress("localhost", args.a.port), 4000)
       defer:
         sock.close()
       payload = @[byte 3, 1, 4, 1, 5]
@@ -341,11 +341,11 @@ suite "transport ops":
         bound: tuple[host: string, port: Port]
         recvRes: TcpFrameResult
         payload: ByteSeq
-      listener = listenTcp(initTcpAddress("::", 0'u16))
+      listener = listenTcp(initTransportAddress("::", 0'u16))
       defer:
         listener.close()
       bound = listener.getLocalAddr()
-      clientSock = connectTcp(initTcpAddress("127.0.0.1", uint16(bound.port)),
+      clientSock = connectTcp(initTransportAddress("127.0.0.1", uint16(bound.port)),
         4000)
       defer:
         clientSock.close()
@@ -507,7 +507,7 @@ suite "transport ops":
       sock: Socket
       recvRes: UdpDatagramResult
       payload: ByteSeq
-    args.a = initUdpAddress("127.0.0.1", 49004'u16)
+    args.a = initTransportAddress("127.0.0.1", 49004'u16)
     createThread(th, runUdpServer, args)
     sleep(250)
     sock = connectUdp(args.a, 4000)
@@ -534,7 +534,7 @@ suite "transport ops":
       args.a = nextUnusedUdpAddress("::1")
       createThread(th, runUdpServer, args)
       sleep(250)
-      sock = connectUdp(initUdpAddress("localhost", args.a.port), 4000)
+      sock = connectUdp(initTransportAddress("localhost", args.a.port), 4000)
       defer:
         sock.close()
       payload = @[byte 2, 7, 1, 8]
@@ -558,11 +558,11 @@ suite "transport ops":
       args.a = nextUnusedUdpAddress("::1")
       createThread(th, runUdpServer, args)
       sleep(250)
-      sock = bindUdp(initUdpAddress("::", 0'u16))
+      sock = bindUdp(initTransportAddress("::", 0'u16))
       defer:
         sock.close()
       payload = @[byte 5, 0, 5, 0]
-      sendUdpDatagram(sock, initUdpAddress("localhost", args.a.port), payload)
+      sendUdpDatagram(sock, initTransportAddress("localhost", args.a.port), payload)
       recvRes = recvUdpDatagram(sock, 4096, 4000)
       joinThread(th)
       check recvRes.ok
@@ -579,11 +579,11 @@ suite "transport ops":
         bound: tuple[host: string, port: Port]
         recvRes: UdpDatagramResult
         payload: ByteSeq
-      server = bindUdp(initUdpAddress("::", 0'u16))
+      server = bindUdp(initTransportAddress("::", 0'u16))
       defer:
         server.close()
       bound = server.getLocalAddr()
-      client = connectUdp(initUdpAddress("127.0.0.1", uint16(bound.port)), 4000)
+      client = connectUdp(initTransportAddress("127.0.0.1", uint16(bound.port)), 4000)
       defer:
         client.close()
       payload = @[byte 1, 6, 1, 8]

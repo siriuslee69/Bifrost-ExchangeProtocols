@@ -60,7 +60,7 @@ proc rtPair*(seed: byte): RtPair =
   result.right = initAmeSession(rtAuth(aerResponder, seed),
     peerTrustRequired = false)
 
-proc at*(id: uint64): transport_types.UdpAddress =
+proc at*(id: uint64): transport_types.TransportAddress =
   ## id: a node; its made-up address, one per id, so address -> slot is exact.
   result = initTransportAddress("10.0.0." & $(id and 0xff'u64), 47656'u16)
 

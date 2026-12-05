@@ -152,7 +152,7 @@ proc parseHostPort(rawInput: string, scheme: string):
   if hostPart.len == 0:
     return
   try:
-    hostPart = initTcpAddress(hostPart, 1'u16).host
+    hostPart = initTransportAddress(hostPart, 1'u16).host
   except ValueError:
     return
 
@@ -170,11 +170,11 @@ proc tcpDomainForHost(h: string): Domain {.role: helper.} =
   ## tcpDomainForHost: build TCP domain for host.
   result = resolvedTcpTargets(h)[0].domain
 
-proc formatTcpAddress*(a: TcpAddress): string {.role: truthBuilder.} =
+proc formatTcpAddress*(a: TransportAddress): string {.role: truthBuilder.} =
   ## formatTcpAddress: format TCP address.
   result = formatHostPort(a.host, a.port)
 
-proc parseTcpAddress*(s: string): tuple[ok: bool, a: TcpAddress] {.role: parser.} =
+proc parseTcpAddress*(s: string): tuple[ok: bool, a: TransportAddress] {.role: parser.} =
   ## parseTcpAddress: parse TCP address.
   var
     p: tuple[ok: bool, host: string, port: uint16] =
@@ -288,7 +288,7 @@ proc openTcpTarget(target: ResolvedTcpTarget, port: uint16, timeoutMs: int,
     closeSocketQuietly(result)
     raise
 
-proc connectTcp*(a: TcpAddress, timeoutMs: int,
+proc connectTcp*(a: TransportAddress, timeoutMs: int,
     t: TlsConfig = defaultTlsConfig()): Socket {.role: orchestrator.} =
   ## connectTcp: connect TCP.
   var
@@ -310,7 +310,7 @@ proc connectTcp*(e: TcpEndpoint, timeoutMs: int): Socket {.role: orchestrator.} 
   ## connectTcp: connect TCP.
   result = connectTcp(e.address, timeoutMs, e.tls)
 
-proc listenTcp*(a: TcpAddress): Socket {.role: orchestrator.} =
+proc listenTcp*(a: TransportAddress): Socket {.role: orchestrator.} =
   ## listenTcp: listen TCP.
   var
     host: string = ""

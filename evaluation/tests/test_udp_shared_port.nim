@@ -32,7 +32,7 @@ suite "UDP shared port":
       i: int = 0
     try:
       while i < 1500:
-        socks.add bindUdp(initUdpAddress("127.0.0.1", 0'u16))
+        socks.add bindUdp(initTransportAddress("127.0.0.1", 0'u16))
         ports.incl portOf(socks[i])
         i = i + 1
     except CatchableError:
@@ -45,31 +45,31 @@ suite "UDP shared port":
   # {.testKind: tkEdgeCase, covers: "bindUdp".}
   test "a second plain bind of a held port is refused, and leaves no socket open":
     var
-      a: Socket = bindUdp(initUdpAddress("127.0.0.1", 0'u16))
+      a: Socket = bindUdp(initTransportAddress("127.0.0.1", 0'u16))
       p: uint16 = portOf(a)
     expect OSError:
-      discard bindUdp(initUdpAddress("127.0.0.1", p))
+      discard bindUdp(initTransportAddress("127.0.0.1", p))
     closeSocketQuietly(a)
-    check not udpPortInUse(initUdpAddress("127.0.0.1", p))
+    check not udpPortInUse(initTransportAddress("127.0.0.1", p))
 
   # {.testKind: tkUnit, covers: "udpPortInUse".}
   test "a free port is not in use, a held one is":
     var
-      s: Socket = bindUdp(initUdpAddress("127.0.0.1", 0'u16))
+      s: Socket = bindUdp(initTransportAddress("127.0.0.1", 0'u16))
       p: uint16 = portOf(s)
-    check udpPortInUse(initUdpAddress("127.0.0.1", p))
+    check udpPortInUse(initTransportAddress("127.0.0.1", p))
     closeSocketQuietly(s)
-    check not udpPortInUse(initUdpAddress("127.0.0.1", p))
-    check not udpPortInUse(initUdpAddress("127.0.0.1", 0'u16))
+    check not udpPortInUse(initTransportAddress("127.0.0.1", p))
+    check not udpPortInUse(initTransportAddress("127.0.0.1", 0'u16))
 
   when defined(linux):
     # {.testKind: tkIntegration, covers: "bindUdpShared".}
     test "the second holder is allowed and warned about":
       var
-        a = bindUdpShared(initUdpAddress("127.0.0.1", 0'u16))
+        a = bindUdpShared(initTransportAddress("127.0.0.1", 0'u16))
         p: uint16 = portOf(a.sock)
-        b = bindUdpShared(initUdpAddress("127.0.0.1", p))
-        c = bindUdpShared(initUdpAddress("127.0.0.1", p))
+        b = bindUdpShared(initTransportAddress("127.0.0.1", p))
+        c = bindUdpShared(initTransportAddress("127.0.0.1", p))
       check a.warning == ""
       check b.warning != ""
       check c.warning != ""
@@ -80,10 +80,10 @@ suite "UDP shared port":
     # {.testKind: tkIntegration, covers: "bindUdpShared".}
     test "one client always lands on the same holder":
       var
-        a = bindUdpShared(initUdpAddress("127.0.0.1", 0'u16))
+        a = bindUdpShared(initTransportAddress("127.0.0.1", 0'u16))
         p: uint16 = portOf(a.sock)
-        b = bindUdpShared(initUdpAddress("127.0.0.1", p))
-        client: Socket = connectUdp(initUdpAddress("127.0.0.1", p))
+        b = bindUdpShared(initTransportAddress("127.0.0.1", p))
+        client: Socket = connectUdp(initTransportAddress("127.0.0.1", p))
         i: int = 0
         na: int = 0
         nb: int = 0
@@ -101,15 +101,15 @@ suite "UDP shared port":
     # {.testKind: tkIntegration, covers: "bindUdpShared".}
     test "many clients are spread over the holders":
       var
-        a = bindUdpShared(initUdpAddress("127.0.0.1", 0'u16))
+        a = bindUdpShared(initTransportAddress("127.0.0.1", 0'u16))
         p: uint16 = portOf(a.sock)
-        b = bindUdpShared(initUdpAddress("127.0.0.1", p))
+        b = bindUdpShared(initTransportAddress("127.0.0.1", p))
         clients: seq[Socket] = @[]
         i: int = 0
         na: int = 0
         nb: int = 0
       while i < 24:
-        clients.add(connectUdp(initUdpAddress("127.0.0.1", p)))
+        clients.add(connectUdp(initTransportAddress("127.0.0.1", p)))
         sendUdpDatagram(clients[i], @[byte i])
         i = i + 1
       na = tryRead(a.sock)

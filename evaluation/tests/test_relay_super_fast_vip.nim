@@ -14,11 +14,11 @@ import ../../src/protocols/types
 import ../../src/protocols/transport/types as transport_types
 import ../../src/protocols/relay/super_fast_udp
 
-proc ep(h: string, p: uint16 = 40000'u16): transport_types.UdpAddress =
-  result = initUdpAddress(h, p)
+proc ep(h: string, p: uint16 = 40000'u16): transport_types.TransportAddress =
+  result = initTransportAddress(h, p)
 
-proc nas(): transport_types.UdpAddress =
-  result = initUdpAddress("10.0.0.2", 9000'u16)
+proc nas(): transport_types.TransportAddress =
+  result = initTransportAddress("10.0.0.2", 9000'u16)
 
 proc away(cfg: UdpForwardConfig): RelaySuperFastUdp =
   ## A relay whose NAS was heard at 0 and has been silent for a long time.
@@ -35,7 +35,7 @@ suite "VIP list":
     check F.addSuperFastVip(ep("198.51.100.1", 0'u16)).ok
     check F.addSuperFastVip(ep("198.51.100.2", 5000'u16)).ok
     check not F.addSuperFastVip(ep("198.51.100.3", 1'u16)).ok
-    check not F.addSuperFastVip(default(transport_types.UdpAddress)).ok
+    check not F.addSuperFastVip(default(transport_types.TransportAddress)).ok
     F.clearSuperFastVips()
     check F.addSuperFastVip(ep("198.51.100.3", 1'u16)).ok
 

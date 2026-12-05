@@ -111,11 +111,11 @@ proc benchSuperFast(payload: int, n: int, vips: int = 0,
   ## that nothing is dropped -- only the VIP lookup is switched on.
   var
     F: RelaySuperFastUdp = initRelaySuperFastUdp(
-      initUdpAddress("10.0.0.2", 9000'u16),
+      initTransportAddress("10.0.0.2", 9000'u16),
       initUdpForwardConfig(brakePerSecond = [0, 100_000_000, 100_000_000,
         100_000_000]))
     D: ByteSeq = newSeq[uint8](payload)
-    C: seq[transport_types.UdpAddress] = @[]
+    C: seq[transport_types.TransportAddress] = @[]
     s: UdpForwardStep = default(UdpForwardStep)
     a: MonoTime = getMonoTime()
     b: MonoTime = getMonoTime()
@@ -125,13 +125,13 @@ proc benchSuperFast(payload: int, n: int, vips: int = 0,
     (if congested: ", congested" else: "")
   result.samples = newSeq[int64](n)
   while i < vips:
-    discard F.addSuperFastVip(initUdpAddress("198.51.100." & $(i + 1), 0'u16))
+    discard F.addSuperFastVip(initTransportAddress("198.51.100." & $(i + 1), 0'u16))
     i = i + 1
   if congested:
     discard F.setSuperFastBrake(1'u8)
   i = 0
   while i < 50:
-    C.add(initUdpAddress("203.0.113." & $(i + 1), 40000'u16))
+    C.add(initTransportAddress("203.0.113." & $(i + 1), 40000'u16))
     discard fromClient(F, C[i], D, 1000'u64)
     i = i + 1
   i = 0

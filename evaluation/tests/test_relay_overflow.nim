@@ -138,12 +138,12 @@ suite "super-fast relay overflow":
   test "the width is the setting: 3 held, the rest counted as dropped":
     var
       F: RelaySuperFastUdp = initRelaySuperFastUdp(
-        initUdpAddress("10.0.0.2", 9000'u16),
+        initTransportAddress("10.0.0.2", 9000'u16),
         initUdpForwardConfig(nasKeepaliveMs = 1000'u64, nasSilentMs = 2000'u64,
           bufferDatagrams = 3))
-      c: transport_types.UdpAddress = initUdpAddress("203.0.113.1", 4000'u16)
+      c: transport_types.TransportAddress = initTransportAddress("203.0.113.1", 4000'u16)
       i: int = 0
-    discard noteNasSeen(F, initUdpAddress("10.0.0.2", 9000'u16), 0'u64)
+    discard noteNasSeen(F, initTransportAddress("10.0.0.2", 9000'u16), 0'u64)
     while i < 5:
       discard fromClient(F, c, @[byte i], 10_000'u64)
       i = i + 1

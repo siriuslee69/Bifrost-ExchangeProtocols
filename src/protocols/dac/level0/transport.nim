@@ -179,7 +179,7 @@ proc parseDacAddress*(s: string): tuple[ok: bool, a: TransportAddress] {.
   ## s: `dac://host:port` or `host:port`.
   var
     raw: string = ""
-    parsed: tuple[ok: bool, a: transport_types.UdpAddress] = (false, default(transport_types.UdpAddress))
+    parsed: tuple[ok: bool, a: transport_types.TransportAddress] = (false, default(transport_types.TransportAddress))
   raw = s.strip()
   if raw.find("://") >= 0 and not raw.startsWith("dac://"):
     return

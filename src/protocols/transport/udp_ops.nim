@@ -14,7 +14,7 @@ import ./host_literal
 import ./wait_readable
 import runePragmas
 
-proc formatUdpAddress*(a: UdpAddress): string {.role: truthBuilder.} =
+proc formatUdpAddress*(a: TransportAddress): string {.role: truthBuilder.} =
   ## formatUdpAddress: format UDP address.
   var
     host: string = ""
@@ -121,7 +121,7 @@ proc parseUdpHostPort(rawInput: string): tuple[ok: bool, host: string, port: uin
   if hostPart.len == 0:
     return
   try:
-    hostPart = initUdpAddress(hostPart, 1'u16).host
+    hostPart = initTransportAddress(hostPart, 1'u16).host
   except ValueError:
     return
 
@@ -146,7 +146,7 @@ proc wildcardUdpBindHost*(h: string): string {.role: helper.} =
   else:
     result = "0.0.0.0"
 
-proc parseUdpAddress*(s: string): tuple[ok: bool, a: UdpAddress] {.role: parser.} =
+proc parseUdpAddress*(s: string): tuple[ok: bool, a: TransportAddress] {.role: parser.} =
   ## parseUdpAddress: parse UDP address.
   var
     p: tuple[ok: bool, host: string, port: uint16] = (false, "", 0'u16)
@@ -192,7 +192,7 @@ proc setUdpReceiveBuffer*(sock: Socket, bytes: int): bool {.role: actor.} =
     result = true
   except CatchableError:
     result = false
-proc bindUdp*(a: UdpAddress, recvBufferBytes: int = 0): Socket {.
+proc bindUdp*(a: TransportAddress, recvBufferBytes: int = 0): Socket {.
     role: truthBuilder.} =
   ## a: local address to bind.
   ## recvBufferBytes: how much the kernel should queue for this socket, or 0
@@ -222,7 +222,7 @@ proc bindUdp*(a: UdpAddress, recvBufferBytes: int = 0): Socket {.
     closeSocketQuietly(result)
     raise
 
-proc udpPortInUse*(a: UdpAddress): bool {.role: parser.} =
+proc udpPortInUse*(a: TransportAddress): bool {.role: parser.} =
   ## a: the address to test. True only when somebody already holds that exact
   ## port ("address in use"); a refusal for any other reason (a port below
   ## 1024 without permission, say) is not "in use" and is left for the real
@@ -246,7 +246,7 @@ proc udpPortInUse*(a: UdpAddress): bool {.role: parser.} =
   finally:
     closeSocketQuietly(probe)
 
-proc bindUdpShared*(a: UdpAddress, recvBufferBytes: int = 0): tuple[
+proc bindUdpShared*(a: TransportAddress, recvBufferBytes: int = 0): tuple[
     sock: Socket, warning: string] {.role: truthBuilder.} =
   ## a/recvBufferBytes: as `bindUdp`.
   ## Binds a port that other sockets may hold at the same time, for several
@@ -290,7 +290,7 @@ proc bindUdpShared*(a: UdpAddress, recvBufferBytes: int = 0): tuple[
       result.warning.add(" Each client goes to one holder, so every holder" &
         " must lead to the same place.")
 
-proc connectUdp*(a: UdpAddress, timeoutMs: int = 4000): Socket {.role: orchestrator.} =
+proc connectUdp*(a: TransportAddress, timeoutMs: int = 4000): Socket {.role: orchestrator.} =
   ## connectUdp: connect UDP.
   var
     host: string = ""
@@ -320,7 +320,7 @@ proc sendUdpDatagram*(sock: Socket, bs: ByteSeq) {.role: orchestrator.} =
     return
   writeAllSocket(sock, body)
 
-proc sendUdpDatagram*(sock: Socket, a: UdpAddress, bs: ByteSeq) {.role: orchestrator.} =
+proc sendUdpDatagram*(sock: Socket, a: TransportAddress, bs: ByteSeq) {.role: orchestrator.} =
   ## sendUdpDatagram: send UDP datagram.
   var
     body: string = ""
@@ -376,5 +376,5 @@ proc recvUdpDatagram*(sock: Socket, maxBytes: int,
   body.setLen(n)
   result.ok = true
   result.payload = stringToBytes(body)
-  result.remote = initUdpAddress(host, uint16(port))
+  result.remote = initTransportAddress(host, uint16(port))
   result.err = ""
