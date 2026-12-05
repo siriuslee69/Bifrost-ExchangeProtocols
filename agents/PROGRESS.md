@@ -1,5 +1,35 @@
 Commit Message: AME and DAC compressed: one byte reader, generic algorithm lists, DacShard, carrier as a value, Answer[T], roles by what a type is
 
+## 2026-12-05 PLAN: the rest of the TCP/DAC twins (the three TODO items left below)
+
+```text
+  step  what                                                      where
+  ────  ────────────────────────────────────────────────────────  ──────────────────────────
+  1     TcpAddress, UdpAddress, initTcpAddress, initUdpAddress     transport/, all callers
+          go; TransportAddress / initTransportAddress remain.
+          format*/parse* stay: they differ (scheme, brackets)
+  2     Datagram {payload, remote} (rawData) in transport/types;   transport/, dac/level0
+          recvUdpDatagram and recvDacFrameBytes answer
+          Answer[Datagram]; UdpDatagramResult and
+          DacFrameBytesResult go
+  3     one handshake driver (level3/handshake_driver.nim) walks   ame/level3
+          hello -> retry -> answer -> finish -> accept against a
+          link of two hooks (send one record; await one of the
+          wanted records). TCP link: one read, no resend. DAC
+          link: source + session filter, stray bound, resend.
+          Admission (who may start) stays per carrier: TCP has one
+          peer, DAC answers probes from anyone without state
+  4     one AmeClient {carrier, connection, remote, case carrier:  ame/level2/carriers.nim
+          tcp socket + tls | dac socket}; a dac-only build still
+          compiles no std/net stream socket
+  5     Nebel: pin, Answer[Datagram] readers, AmeClient fields,    Nebel
+          value results of Outcome -> Answer[T], outcomeOf goes
+  6     Eris: DacAddress -> TransportAddress; Fjord: TcpAddress    Eris, Fjord
+```
+
+No byte on the wire changes: the TCP client still opens with a hello, the DAC client with a
+probe. Checked by the unchanged handshake tests and the full suite after each step.
+
 ## 2026-12-05 DONE: AME and DAC compressed (the plan below)
 
 ```text
