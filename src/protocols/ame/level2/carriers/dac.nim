@@ -69,7 +69,7 @@ proc recvAmeDac*(sock: dac_transport.DacSocket, S: var AmeSession,
     result.err = received.err
     S.lastErr = result.err
     return
-  result = openAmeFrame(S, acrDac, received.payload, received.remote)
+  result = openAmeFrame(S, acrDac, received.value.payload, received.value.remote)
 
 proc connectAmeDacClient*(remote: dac_transport.TransportAddress,
     S: AmeSession, timeoutMs: int = 4000): AmeDacClient {.

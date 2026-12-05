@@ -15,7 +15,7 @@ proc portOf(s: Socket): uint16 =
 proc tryRead(s: Socket): int =
   ## How many datagrams are waiting on s.
   var
-    got: UdpDatagramResult = recvUdpDatagram(s, 64, 100)
+    got: Answer[Datagram] = recvUdpDatagram(s, 64, 100)
   while got.ok:
     result = result + 1
     got = recvUdpDatagram(s, 64, 100)

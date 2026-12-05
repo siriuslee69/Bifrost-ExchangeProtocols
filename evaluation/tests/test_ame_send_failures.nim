@@ -58,9 +58,9 @@ proc listener(): tuple[sock: DacSocket, a: TransportAddress] {.
 proc nextDatagram(sock: DacSocket): ByteSeq {.role: dataFetcher.} =
   ## sock: the next datagram's bytes (empty on timeout).
   var
-    r: DacFrameBytesResult = recvDacFrameBytes(sock, 65536, 2000)
+    r: Answer[Datagram] = recvDacFrameBytes(sock, 65536, 2000)
   if r.ok:
-    result = r.payload
+    result = r.value.payload
 
 suite "AME send failures":
   # {.testKind: tkEdgeCase, covers: "ameSealTransaction".}

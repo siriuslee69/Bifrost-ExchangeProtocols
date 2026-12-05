@@ -65,7 +65,7 @@ suite "a crowd of sockets":
       socks: seq[Socket] = @[]
       sender: Socket = nil
       fds: seq[SocketHandle] = @[]
-      got: UdpDatagramResult = default(UdpDatagramResult)
+      got: Answer[Datagram] = default(Answer[Datagram])
       i: int = 0
       failed: bool = false
     try:

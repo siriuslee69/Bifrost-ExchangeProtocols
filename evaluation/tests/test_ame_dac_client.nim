@@ -54,15 +54,15 @@ suite "AME DAC client":
       rx: tuple[sock: DacSocket, a: TransportAddress] = listener()
       client: AmeDacClient = connectAmeDacClient(rx.a, initAmeSession(
         pairAuth(aerInitiator), peerTrustRequired = false))
-      got: DacFrameBytesResult = DacFrameBytesResult()
+      got: Answer[Datagram] = default(Answer[Datagram])
       opened: Answer[AmePacket] = Answer[AmePacket]()
     send(client, [byte 1, 2, 3])
     got = recvDacFrameBytes(rx.sock, 65536, 2000)
     check got.ok
-    opened = openAmeFrame(server, acrDac, got.payload)
+    opened = openAmeFrame(server, acrDac, got.value.payload)
     check opened.ok
     check opened.value.payload == @[byte 1, 2, 3]
-    sendAmeDac(rx.sock, got.remote, server, [byte 9])
+    sendAmeDac(rx.sock, got.value.remote, server, [byte 9])
     opened = receive(client, 2000)
     check opened.ok
     check opened.value.payload == @[byte 9]
@@ -76,7 +76,7 @@ suite "DAC localhost pinning":
     var
       rx: tuple[sock: DacSocket, a: TransportAddress] = listener()
       sock: DacSocket = openDacPeer(initTransportAddress("localhost", rx.a.port))
-      got: DacFrameBytesResult = DacFrameBytesResult()
+      got: Answer[Datagram] = default(Answer[Datagram])
     check not peerOf(sock)
     sendDacFrameBytes(sock, @[byte 7])
     got = recvDacFrameBytes(rx.sock, 64, 2000)
@@ -85,7 +85,7 @@ suite "DAC localhost pinning":
     check peerOf(sock)
     sendDacFrameBytes(sock, @[byte 8])
     got = recvDacFrameBytes(rx.sock, 64, 2000)
-    check got.payload == @[byte 8]
+    check got.value.payload == @[byte 8]
     closeDac(sock)
     rx.sock.close()
 

@@ -5,7 +5,10 @@
 import std/[strutils, hashes]
 
 import ../types
+import protocols/containers/answer
 import runePragmas
+
+export answer
 
 type
   ## TransportAddress: plain host + port endpoint for generic transport usage.
@@ -78,16 +81,14 @@ type
     frames*: seq[ByteSeq]
     err*: string
 
-  ## UdpDatagramResult: generic datagram receive result.
-  ## ok: receive status.
-  ## payload: datagram bytes.
-  ## remote: source endpoint for the datagram.
-  ## err: human-readable failure detail.
-  UdpDatagramResult* {.role: truthState.} = object
-    ok*: bool
+  ## Datagram: one received datagram, as it came off the socket.
+  ##   payload: its bytes, unchecked.
+  ##   remote:  who sent it.
+  ## A receive answers Answer[Datagram]: `ok` false and `err` set when
+  ## nothing came (time-out, closed socket, a size of 0 asked for).
+  Datagram* {.role: rawData.} = object
     payload*: ByteSeq
     remote*: TransportAddress
-    err*: string
 
 proc defaultTlsConfig*(): TlsConfig {.role: configurator.} =
   ## defaultTlsConfig: build the default TLS config.

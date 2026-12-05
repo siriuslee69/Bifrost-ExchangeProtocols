@@ -47,13 +47,13 @@ proc runTransportServer(a: TransportServerArgs) {.thread.} =
 proc runUdpServer(a: UdpServerArgs) {.thread, role: orchestrator.} =
   var
     server: Socket
-    recvRes: UdpDatagramResult
+    recvRes: Answer[Datagram] = default(Answer[Datagram])
   server = bindUdp(a.a)
   defer:
     server.close()
   recvRes = recvUdpDatagram(server, 4096, 4000)
   if recvRes.ok:
-    sendUdpDatagram(server, recvRes.remote, recvRes.payload)
+    sendUdpDatagram(server, recvRes.value.remote, recvRes.value.payload)
 
 when defined(ssl):
   proc runTlsTransportServer(a: TlsTransportServerArgs) {.thread.} =
@@ -505,7 +505,7 @@ suite "transport ops":
       th: Thread[UdpServerArgs]
       args: UdpServerArgs
       sock: Socket
-      recvRes: UdpDatagramResult
+      recvRes: Answer[Datagram] = default(Answer[Datagram])
       payload: ByteSeq
     args.a = initTransportAddress("127.0.0.1", 49004'u16)
     createThread(th, runUdpServer, args)
@@ -518,7 +518,7 @@ suite "transport ops":
     recvRes = recvUdpDatagram(sock, 4096, 4000)
     joinThread(th)
     check recvRes.ok
-    check recvRes.payload == payload
+    check recvRes.value.payload == payload
 
   # {.testKind: tkIntegration.}
   test "udp localhost reaches an ipv6-only listener":
@@ -529,7 +529,7 @@ suite "transport ops":
         th: Thread[UdpServerArgs]
         args: UdpServerArgs
         sock: Socket
-        recvRes: UdpDatagramResult
+        recvRes: Answer[Datagram] = default(Answer[Datagram])
         payload: ByteSeq
       args.a = nextUnusedUdpAddress("::1")
       createThread(th, runUdpServer, args)
@@ -542,7 +542,7 @@ suite "transport ops":
       recvRes = recvUdpDatagram(sock, 4096, 4000)
       joinThread(th)
       check recvRes.ok
-      check recvRes.payload == payload
+      check recvRes.value.payload == payload
 
   # {.testKind: tkIntegration.}
   test "udp explicit localhost sendTo reaches an ipv6-only listener":
@@ -553,7 +553,7 @@ suite "transport ops":
         th: Thread[UdpServerArgs]
         args: UdpServerArgs
         sock: Socket
-        recvRes: UdpDatagramResult
+        recvRes: Answer[Datagram] = default(Answer[Datagram])
         payload: ByteSeq
       args.a = nextUnusedUdpAddress("::1")
       createThread(th, runUdpServer, args)
@@ -566,7 +566,7 @@ suite "transport ops":
       recvRes = recvUdpDatagram(sock, 4096, 4000)
       joinThread(th)
       check recvRes.ok
-      check recvRes.payload == payload
+      check recvRes.value.payload == payload
 
   # {.testKind: tkIntegration.}
   test "udp ipv6 wildcard listener accepts an ipv4 client":
@@ -577,7 +577,7 @@ suite "transport ops":
         server: Socket
         client: Socket
         bound: tuple[host: string, port: Port]
-        recvRes: UdpDatagramResult
+        recvRes: Answer[Datagram] = default(Answer[Datagram])
         payload: ByteSeq
       server = bindUdp(initTransportAddress("::", 0'u16))
       defer:
@@ -590,7 +590,7 @@ suite "transport ops":
       sendUdpDatagram(client, payload)
       recvRes = recvUdpDatagram(server, 4096, 4000)
       check recvRes.ok
-      check recvRes.payload == payload
+      check recvRes.value.payload == payload
 
   # {.testKind: tkIntegration.}
   test "raw close on localhost DAC peer does not poison a later reused fd":
@@ -603,8 +603,8 @@ suite "transport ops":
       candidate: DacSocket
       staleFd: int = -1
       payload: ByteSeq = @[byte 0xD0, byte 0xAC, byte 0x7F]
-      staleRecv: DacFrameBytesResult
-      targetRecv: DacFrameBytesResult
+      staleRecv: Answer[Datagram] = default(Answer[Datagram])
+      targetRecv: Answer[Datagram] = default(Answer[Datagram])
     staleListener = openDacListener(initTransportAddress("127.0.0.1", 0'u16))
     defer:
       closeDac(staleListener)
@@ -629,4 +629,4 @@ suite "transport ops":
     check not staleRecv.ok
     check targetRecv.ok
     if targetRecv.ok:
-      check targetRecv.payload == payload
+      check targetRecv.value.payload == payload

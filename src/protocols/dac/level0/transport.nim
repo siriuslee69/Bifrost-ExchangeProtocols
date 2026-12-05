@@ -8,23 +8,16 @@ import ../../types
 import ../types as dac_types
 import ../../transport/types as transport_types
 import ../../transport/udp_ops as udp_ops
+import protocols/containers/answer
 import runePragmas
 
-export TransportAddress, initTransportAddress
+export TransportAddress, initTransportAddress, Datagram, answer
 
 type
   ## DacSocket: DAC endpoint handle. The concrete socket type remains hidden
   ## behind DAC-named send/receive helpers at higher layers.
   DacSocket* = Socket
 
-  ## DacFrameBytesResult: one received encoded DAC frame and its remote peer.
-  DacFrameBytesResult* {.role: rawData.} = object
-    ok*: bool
-    payload*: ByteSeq
-    remote*: TransportAddress
-    err*: string
-
-type
   LocalhostDacPeerEntry = object
     key: int
     port: uint16
@@ -288,14 +281,8 @@ proc sendDacFrameBytes*(sock: DacSocket, a: TransportAddress,
   udp_ops.sendUdpDatagram(sock, a, bs)
 
 proc recvDacFrameBytes*(sock: DacSocket, maxBytes: int,
-    timeoutMs: int = 4000): DacFrameBytesResult {.role: orchestrator.} =
+    timeoutMs: int = 4000): Answer[Datagram] {.role: orchestrator.} =
   ## sock: DAC endpoint handle.
   ## maxBytes: maximum encoded DAC frame size to receive.
   ## timeoutMs: receive timeout.
-  var
-    r: transport_types.UdpDatagramResult = default(transport_types.UdpDatagramResult)
-  r = udp_ops.recvUdpDatagram(sock, maxBytes, timeoutMs)
-  result.ok = r.ok
-  result.payload = r.payload
-  result.remote = r.remote
-  result.err = r.err
+  result = udp_ops.recvUdpDatagram(sock, maxBytes, timeoutMs)

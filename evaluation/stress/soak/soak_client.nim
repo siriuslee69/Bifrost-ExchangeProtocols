@@ -157,7 +157,7 @@ proc pumpLossy(P: var SoakPeer, nowMs: uint32,
   ## to the relay and transmit whatever the relay answers. Returns false when
   ## nothing was waiting, so the caller knows to stop draining.
   var
-    got: DacFrameBytesResult = recvDacFrameBytes(P.sock,
+    got: Answer[Datagram] = recvDacFrameBytes(P.sock,
       ameDacEndpointMaxDatagram, waitMs)
     step: AmeDacRelayStep = default(AmeDacRelayStep)
   if not got.ok:
@@ -167,8 +167,8 @@ proc pumpLossy(P: var SoakPeer, nowMs: uint32,
   if soakChance(P.rng, P.lossPpm):
     bumpSoak(scDatagramsDropped)
     return
-  step = feedAmeDacDatagram(P.relay, dacKeyFromAddress(got.remote),
-    got.payload, nowMs)
+  step = feedAmeDacDatagram(P.relay, dacKeyFromAddress(got.value.remote),
+    got.value.payload, nowMs)
   if step.kind == adrPackageComplete:
     absorbEcho(step)
   elif step.kind == adrDropped:

@@ -344,8 +344,9 @@ proc sendUdpDatagram*(sock: Socket, a: TransportAddress, bs: ByteSeq) {.role: or
   raise newException(IOError, lastErr)
 
 proc recvUdpDatagram*(sock: Socket, maxBytes: int,
-    timeoutMs: int = 4000): UdpDatagramResult {.role: orchestrator.} =
-  ## recvUdpDatagram: receive UDP datagram.
+    timeoutMs: int = 4000): Answer[Datagram] {.role: orchestrator.} =
+  ## sock/maxBytes/timeoutMs: wait up to `timeoutMs` for one datagram of at
+  ## most `maxBytes` bytes (a longer one is cut there by the system).
   var
     fds: seq[SocketHandle] = @[]
     body: string = ""
@@ -353,28 +354,18 @@ proc recvUdpDatagram*(sock: Socket, maxBytes: int,
     port: Port = Port(0)
     n: int = 0
   if maxBytes <= 0:
-    result.ok = false
-    result.err = "invalid max datagram size"
-    return
+    return refuse[Datagram]("invalid max datagram size")
   fds = @[sock.getFd()]
   if waitReadable(fds, timeoutMs) <= 0:
-    result.ok = false
-    result.err = "timed out waiting for datagram"
-    return
+    return refuse[Datagram]("timed out waiting for datagram")
   body = newString(maxBytes)
   try:
     # otter: door deadline waitReadable(fds, timeoutMs) answered just above: a datagram is waiting, recvFrom returns at once
     n = sock.recvFrom(body, maxBytes, host, port)
   except CatchableError as e:
-    result.ok = false
-    result.err = e.msg
-    return
+    return refuse[Datagram](e.msg)
   if n < 0:
-    result.ok = false
-    result.err = "failed to receive datagram"
-    return
+    return refuse[Datagram]("failed to receive datagram")
   body.setLen(n)
-  result.ok = true
-  result.payload = stringToBytes(body)
-  result.remote = initTransportAddress(host, uint16(port))
-  result.err = ""
+  result = answer(Datagram(payload: stringToBytes(body),
+    remote: initTransportAddress(host, uint16(port))))

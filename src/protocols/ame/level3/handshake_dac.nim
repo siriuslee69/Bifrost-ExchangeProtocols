@@ -120,9 +120,9 @@ proc readHandshakeFrame(sock: DacSocket, timeoutMs: int,
     if result.err.len == 0:
       result.err = "AME handshake datagram did not arrive"
     return
-  result.remote = got.remote
+  result.remote = got.value.remote
   try:
-    result.frame = decodeAmeHandshakeFrame(got.payload)
+    result.frame = decodeAmeHandshakeFrame(got.value.payload)
     result.ok = true
   except CatchableError as e:
     result.err = e.msg

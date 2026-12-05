@@ -132,7 +132,7 @@ proc runDacServer(a: DacServerArgs) {.thread.} =
     config: AmeResponderPolicy = default(AmeResponderPolicy)
     done: tuple[outcome: AmeHandshakeOutcome, remote: TransportAddress] =
       (default(AmeHandshakeOutcome), default(TransportAddress))
-    got: DacFrameBytesResult = default(DacFrameBytesResult)
+    got: Answer[Datagram] = default(Answer[Datagram])
     session: AmeSession = default(AmeSession)
     opened: Answer[AmePacket] = default(Answer[AmePacket])
   defer:
@@ -166,7 +166,7 @@ proc runDacServer(a: DacServerArgs) {.thread.} =
     reportErr("responder receive failed: " & got.err)
     clearAmeSession(session)
     return
-  opened = openAmeFrame(session, acrDac, got.payload)
+  opened = openAmeFrame(session, acrDac, got.value.payload)
   if not opened.ok:
     reportErr("responder open failed: " & opened.err)
     clearAmeSession(session)
@@ -205,7 +205,7 @@ proc runClientAgainst(args: DacServerArgs, payload: ByteSeq):
     th: Thread[DacServerArgs] = default(Thread[DacServerArgs])
     sock: DacSocket = default(DacSocket)
     peer: TransportAddress = default(TransportAddress)
-    got: DacFrameBytesResult = default(DacFrameBytesResult)
+    got: Answer[Datagram] = default(Answer[Datagram])
   serverReport = default(DacServerReport)
   serverReady.store(false)
   serverPort.store(0)
@@ -219,7 +219,7 @@ proc runClientAgainst(args: DacServerArgs, payload: ByteSeq):
       sealAmeFrame(result.outcome.connection, acrDac, payload))
     got = recvDacFrameBytes(sock, 65535, handshakeTimeoutMs)
     if got.ok:
-      result.echoed = openAmeFrame(result.outcome.connection, acrDac, got.payload)
+      result.echoed = openAmeFrame(result.outcome.connection, acrDac, got.value.payload)
   joinThread(th)
   closeDac(sock)
 

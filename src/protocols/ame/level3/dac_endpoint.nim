@@ -86,14 +86,14 @@ proc pumpAmeDacEndpoint*(E: var AmeDacEndpoint, nowMs: uint32,
   ## Reads at most one datagram, feeds it to the relay, and transmits whatever
   ## the relay wants to say back. A timeout returns `adrNone`, not an error.
   var
-    got: dac_transport.DacFrameBytesResult = recvDacFrameBytes(E.socket,
+    got: Answer[Datagram] = recvDacFrameBytes(E.socket,
       ameDacEndpointMaxDatagram, timeoutMs)
   if not got.ok:
     result.kind = adrNone
     return
   E.received = E.received + 1'u64
-  result = feedAmeDacDatagram(E.relay, dacKeyFromAddress(got.remote),
-    got.payload, nowMs)
+  result = feedAmeDacDatagram(E.relay, dacKeyFromAddress(got.value.remote),
+    got.value.payload, nowMs)
   discard flushRelayStep(E, result)
 
 proc tickAmeDacEndpoint*(E: var AmeDacEndpoint,

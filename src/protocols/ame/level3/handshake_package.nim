@@ -252,11 +252,11 @@ proc feedAmeHandshakeDatagram*(S: var AmeHandshakePackages,
     result = AmeHandshakeFeed(err: exc.msg)
 
 proc recvAmeHandshakeDac*(sock: DacSocket, remote: TransportAddress,
-    timeoutMs: int): DacFrameBytesResult {.role: dataFetcher, tag: "appApi".} =
+    timeoutMs: int): Answer[Datagram] {.role: dataFetcher, tag: "appApi".} =
   ## sock/remote/timeoutMs: one complete handshake from exactly the pinned endpoint.
   var
     inbox: AmeHandshakePackages = default(AmeHandshakePackages)
-    got: DacFrameBytesResult = default(DacFrameBytesResult)
+    got: Answer[Datagram] = default(Answer[Datagram])
     fed: AmeHandshakeFeed = default(AmeHandshakeFeed)
     deadline: float = epochTime() + float(timeoutMs) / 1000.0
     remaining: int = 0
@@ -264,12 +264,12 @@ proc recvAmeHandshakeDac*(sock: DacSocket, remote: TransportAddress,
   while frames < 2048:
     remaining = int((deadline - epochTime()) * 1000)
     if remaining <= 0:
-      return DacFrameBytesResult(err: "AME handshake deadline expired")
+      return refuse[Datagram]("AME handshake deadline expired")
     got = recvDacFrameBytes(sock, 65507, remaining)
     if not got.ok: return got
     frames = frames + 1
-    if formatDacAddress(got.remote) != formatDacAddress(remote): continue
-    fed = inbox.feedAmeHandshakeDatagram(got.payload, formatDacAddress(remote))
-    if not fed.ok: return DacFrameBytesResult(err: fed.err)
-    if fed.done: return DacFrameBytesResult(ok: true, remote: got.remote, payload: fed.payload)
-  result = DacFrameBytesResult(err: "too many AME handshake datagrams")
+    if formatDacAddress(got.value.remote) != formatDacAddress(remote): continue
+    fed = inbox.feedAmeHandshakeDatagram(got.value.payload, formatDacAddress(remote))
+    if not fed.ok: return refuse[Datagram](fed.err)
+    if fed.done: return answer(Datagram(payload: fed.payload, remote: got.value.remote))
+  result = refuse[Datagram]("too many AME handshake datagrams")
