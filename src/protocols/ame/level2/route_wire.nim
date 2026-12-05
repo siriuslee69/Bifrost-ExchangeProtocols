@@ -66,7 +66,6 @@
 
 import ../../types
 import ../types
-import ../level0/bytes
 import ../level1/route_block
 import ./seal_open
 import ../../byte_codec
@@ -128,15 +127,15 @@ proc sealRouteWire(S: var AmeSession, kind: AmeRouteKind, fifth: uint8,
     raise newException(ValueError, "AME route counter is exhausted")
   if uint64(payload.len) > uint64(high(int32)):
     raise newException(ValueError, "AME route payload is too long")
-  appendAmeBytes(result, ameRouteMagic)
+  appendBytes(result, ameRouteMagic)
   result.add(ameRouteVersion)
   result.add(uint8(ord(kind)))
   result.add(fifth)
   appendU64Le(result, S.sessionId)
   appendU32Le(result, counter)
-  appendAmeBytes(result, sealAmeRouteBlock(S.routeKeySend, nonce, target,
+  appendBytes(result, sealAmeRouteBlock(S.routeKeySend, nonce, target,
     origin))
-  appendAmeBytes(result, payload)
+  appendBytes(result, payload)
   S.nextRouteCounter = counter + 1'u32
 
 proc sealAmeRouteForward*(S: var AmeSession, target: uint64,
@@ -191,7 +190,7 @@ proc openAmeRouteFrame*(S: var AmeSession,
     result.err = routeHeaderError(S, A)
   if result.err.len > 0:
     return
-  counter = readU32(A, 14)
+  counter = readU32Le(A, 14)
   nonce = routeNonce(A[4], A[5], counter, A.len - ameRouteOverhead)
   try:
     ids = openAmeRouteBlock(S.routeKeyRecv, nonce,

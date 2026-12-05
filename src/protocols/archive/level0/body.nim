@@ -84,7 +84,7 @@ proc appendSizedText(A: var ByteSeq, s: string) {.role: dataWriter, inline.} =
   ## A/s: s with its u16 length in front.
   requireAmeU16Len(s.len, "archive text field")
   appendU16Le(A, uint16(s.len))
-  appendAmeBytes(A, textBytesOf(s))
+  appendBytes(A, textBytesOf(s))
 
 proc takeSizedText(A: openArray[uint8], o: var int): string {.role: parser.} =
   ## A/o: a u16-sized text at o; o moves past it. Raises when it runs out.
@@ -102,26 +102,26 @@ proc appendBodyContent(A: var ByteSeq, B: ArchiveBody) {.role: dataWriter.} =
   ## A/B: Def. 2, the content of this kind.
   case B.kind
   of abkText:
-    appendAmeBytes(A, textBytesOf(B.text))
+    appendBytes(A, textBytesOf(B.text))
   of abkAttachment:
     if B.file.fileId.len != archiveFileIdBytes or
         B.file.fileKey.len != archiveKeyBytes:
       raise newException(ValueError, "archive attachment needs a file id and key")
-    appendAmeBytes(A, B.file.fileId)
-    appendAmeBytes(A, B.file.fileKey)
+    appendBytes(A, B.file.fileId)
+    appendBytes(A, B.file.fileKey)
     appendU64Le(A, B.file.size)
     appendSizedText(A, B.file.name)
     appendSizedText(A, B.file.media)
   of abkEdit:
-    appendAmeBytes(A, encodeArchivePosition(B.target))
-    appendAmeBytes(A, textBytesOf(B.text))
+    appendBytes(A, encodeArchivePosition(B.target))
+    appendBytes(A, textBytesOf(B.text))
   of abkDelete:
-    appendAmeBytes(A, encodeArchivePosition(B.target))
+    appendBytes(A, encodeArchivePosition(B.target))
   of abkSeen:
     if B.seen.len > 255:
       raise newException(ValueError, "archive seen list holds at most 255")
     A.add(uint8(B.seen.len))
-    for p in B.seen: appendAmeBytes(A, encodeArchivePosition(p))
+    for p in B.seen: appendBytes(A, encodeArchivePosition(p))
   of abkLanes:
     if B.lanes.len > 255:
       raise newException(ValueError, "archive lane list holds at most 255")

@@ -65,11 +65,6 @@ import ../level0/bytes
 import ../../byte_codec
 import runePragmas
 
-proc readU32(A: openArray[uint8], o: int): uint32 {.role: parser.} =
-  ## A/o: source bytes and little-endian offset.
-  result = uint32(A[o]) or (uint32(A[o + 1]) shl 8) or
-    (uint32(A[o + 2]) shl 16) or (uint32(A[o + 3]) shl 24)
-
 proc packetKindValid(id: uint8): bool {.role: parser.} =
   ## id: AME2 packet kind wire value.
   result = id <= uint8(ord(high(AmePacketKind)))
@@ -148,16 +143,16 @@ proc decodeAmeFrameHeader*(A: openArray[uint8]): AmeFrameHeader {.
   result.messageClass = AmeMessageClass(A[5] and ameFrameClassMask)
   result.flags = A[5] and not ameFrameClassMask
   result.sessionId = readU64Le(A, 6)
-  result.rootLaneId = readU32(A, 14)
-  result.laneId = readU32(A, 18)
-  result.sequence = readU32(A, 22)
+  result.rootLaneId = readU32Le(A, 14)
+  result.laneId = readU32Le(A, 18)
+  result.sequence = readU32Le(A, 22)
 
 proc encodeAmeFrame*(h: AmeFrameHeader,
     payload: openArray[uint8]): ByteSeq {.role: dataWriter.} =
   ## h/payload: header and exact payload bytes.
   requireAmeU32Len(payload.len, "frame payload")
   result = encodeAmeFrameHeader(h)
-  appendAmeBytes(result, payload)
+  appendBytes(result, payload)
 
 proc encodeAmeFrame*(kind: AmePacketKind, messageClass: AmeMessageClass,
     flags: uint8, sessionId: uint64, rootLaneId, laneId,

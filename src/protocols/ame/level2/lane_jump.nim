@@ -53,7 +53,6 @@
 
 import ../../types
 import ../types
-import ../level0/bytes
 import ../../fomke/types
 import ../../fomke/level1/chain
 import ../../fomke/level1/jump
@@ -93,7 +92,7 @@ proc encodeJumpBody(J: FomkeJump): ByteSeq {.role: dataWriter.} =
   result.add(uint8(ord(J.lane)))
   appendU32Le(result, J.number)
   appendU64Le(result, J.index)
-  appendAmeBytes(result, J.tag)
+  appendBytes(result, J.tag)
 
 proc decodeJumpBody(A: openArray[uint8]): FomkeJump {.role: parser.} =
   ## A: exactly 49 bytes (Def. 2).
@@ -101,9 +100,9 @@ proc decodeJumpBody(A: openArray[uint8]): FomkeJump {.role: parser.} =
     raise newException(ValueError, "AME jump has the wrong length")
   if A[4] != uint8(ord(flLane1)) and A[4] != uint8(ord(flLane2)):
     raise newException(ValueError, "AME jump names no lane")
-  result.epoch = readU32(A, 0)
+  result.epoch = readU32Le(A, 0)
   result.lane = FomkeLane(A[4])
-  result.number = readU32(A, 5)
+  result.number = readU32Le(A, 5)
   result.index = readU64Le(A, 9)
   result.tag = @(A.toOpenArray(17, ameJumpBodyLen - 1))
 

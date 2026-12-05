@@ -217,7 +217,7 @@ proc sealArchiveLetter*(P: ArchivePrekeyPublic, fromName, toName: string,
   for x in E:
     appendSizedArchive(result.letter, x.ciphertext)
     appendSizedArchive(result.letter, x.senderPublicKey)
-  appendAmeBytes(result.letter, sealArchiveRecord(key, archiveLetterLabel,
+  appendBytes(result.letter, sealArchiveRecord(key, archiveLetterLabel,
     toBytesArchive(toName), 0'u16, body))
   secureClearAmeBytes(key)
 

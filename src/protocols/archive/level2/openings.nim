@@ -42,7 +42,7 @@ proc encodeArchiveOpening*(S: ArchiveSpace, carrySecret: bool): ByteSeq {.
     role: dataWriter, tag: "archive|wire".} =
   ## S: the space. carrySecret: Def. 1, true for a group.
   result.add(archiveRecordVersion)
-  appendAmeBytes(result, S.spaceId)
+  appendBytes(result, S.spaceId)
   appendU16Le(result, S.gen)
   appendU16Le(result, S.epochSize)
   appendSizedArchive(result, encodeAmeSuiteLayout(S.layout))
@@ -50,7 +50,7 @@ proc encodeArchiveOpening*(S: ArchiveSpace, carrySecret: bool): ByteSeq {.
   result.add(uint8(ord(S.tagLen)))
   result.add(if carrySecret: uint8(archiveKeyBytes) else: 0'u8)
   if carrySecret:
-    appendAmeBytes(result, S.secret)
+    appendBytes(result, S.secret)
 
 proc openingTagLen(b: uint8): AmeAuthTagLen {.role: parser.} =
   ## b: 16, 24 or 32. Raises on anything else.
@@ -91,7 +91,7 @@ proc encodeArchiveAnswer*(spaceId: openArray[uint8], gen: uint16,
     accept: bool): ByteSeq {.role: dataWriter, tag: "archive|wire".} =
   ## spaceId/gen/accept: Def. 2, 20 bytes.
   result.add(archiveRecordVersion)
-  appendAmeBytes(result, spaceId)
+  appendBytes(result, spaceId)
   appendU16Le(result, gen)
   result.add(if accept: 1'u8 else: 0'u8)
 
@@ -111,7 +111,7 @@ proc encodeArchiveReadPointer*(P: openArray[ArchivePosition]): ByteSeq {.
   result.add(archiveRecordVersion)
   appendU16Le(result, uint16(P.len))
   for x in P:
-    appendAmeBytes(result, encodeArchivePosition(x))
+    appendBytes(result, encodeArchivePosition(x))
 
 proc decodeArchiveReadPointer*(A: openArray[uint8]): seq[ArchivePosition] {.
     role: parser, tag: "archive|wire".} =

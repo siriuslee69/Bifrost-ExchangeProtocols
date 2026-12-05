@@ -75,10 +75,10 @@ proc archiveRecordAad(label: string, place, header: openArray[uint8]): ByteSeq {
   ## label/place/header: what the tag binds besides the ciphertext.
   appendAmeLabel(result, "ARCHIVE-RECORD-v1")
   appendU32Le(result, uint32(label.len))
-  appendAmeBytes(result, toBytesArchive(label))
+  appendBytes(result, toBytesArchive(label))
   appendU32Le(result, uint32(place.len))
-  appendAmeBytes(result, place)
-  appendAmeBytes(result, header)
+  appendBytes(result, place)
+  appendBytes(result, header)
 
 proc archiveRecordBlock(key: openArray[uint8], label: string,
     place: openArray[uint8], num: uint16, salt: openArray[uint8],
@@ -110,8 +110,8 @@ proc sealArchiveRecord*(key: openArray[uint8], label: string,
     archiveRecordAad(label, place, header), aatl32)
   secureClearAmeBytes(material)
   result = header
-  appendAmeBytes(result, sealed.authTag)
-  appendAmeBytes(result, sealed.ciphertext)
+  appendBytes(result, sealed.authTag)
+  appendBytes(result, sealed.ciphertext)
 
 proc openArchiveRecord*(key: openArray[uint8], label: string,
     place: openArray[uint8], A: openArray[uint8]): tuple[ok: bool,

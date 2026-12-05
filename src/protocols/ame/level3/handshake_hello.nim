@@ -21,6 +21,7 @@ import tyr/helpers/random as tyr_random
 import tyr/helpers/tiers as tyr_alg
 
 import ../../types
+import ../../byte_codec
 import ../types
 import ../level0/bytes
 import ../level1/exchange_paths
@@ -163,7 +164,7 @@ proc serverCertificateBlock(c: AmeClientHello,
   var
     proofs: seq[ByteSeq] = signIdentityStack(c.layout, c.initialTier, clear,
       identity)
-  appendAmeBytes(result, certificateSubject(descriptor))
+  appendBytes(result, certificateSubject(descriptor))
   appendHandshakeProofs(result, descriptor.authorityProofs)
   appendHandshakeProofs(result, proofs)
 
@@ -188,7 +189,7 @@ proc serverIdentityBlockBytes(c: AmeClientHello, a: AmeAuthentication,
   if ameModeUsesPsk(a.mode):
     result = serverPskBlock(a, clear)
   if ameModeUsesSignatures(a.mode):
-    appendAmeBytes(result, serverCertificateBlock(c, descriptor, identity,
+    appendBytes(result, serverCertificateBlock(c, descriptor, identity,
       clear))
 
 proc buildServerHello(S: var AmeServerHandshake, a: AmeAuthentication,

@@ -52,7 +52,6 @@
 ## of its own user (`encodeArchiveLaneList`), which is what catches that.
 
 import ../../types
-import ../../ame/level0/bytes
 import ../types
 import ../../byte_codec
 import runePragmas

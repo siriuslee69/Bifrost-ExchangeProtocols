@@ -29,7 +29,6 @@
 ##                ──▶ own lanes ──▶ archiveLaneOwner (./lanes)
 
 import ../../types
-import ../../ame/level0/bytes
 import ../types
 import ../level1/keys
 import ../level1/sealed
@@ -55,7 +54,7 @@ proc encodeArchiveDevices*(D: openArray[ArchiveDevice]): ByteSeq {.
   for d in D:
     if d.deviceId.len != archiveDeviceIdBytes:
       raise newException(ValueError, "archive deviceId must be 16 bytes")
-    appendAmeBytes(result, d.deviceId)
+    appendBytes(result, d.deviceId)
     appendU64Le(result, d.addedMs)
     appendU64Le(result, d.removedMs)
 

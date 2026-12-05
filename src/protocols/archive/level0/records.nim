@@ -41,7 +41,6 @@
 ##   D4 C3 B2 A1 | 01 00 | 02 00 00 00 | FF 00
 
 import ../../types
-import ../../ame/level0/bytes
 import ../types
 import ../../byte_codec
 import runePragmas
@@ -68,7 +67,7 @@ proc encodeArchiveSettings*(S: ArchivePasswordSettings): ByteSeq {.
   appendU32Le(result, S.memoryKiB)
   appendU32Le(result, S.passes)
   result.add(S.parallelism)
-  appendAmeBytes(result, S.userSalt)
+  appendBytes(result, S.userSalt)
 
 proc decodeArchiveSettings*(A: openArray[uint8]): ArchivePasswordSettings {.
     role: parser, tag: "archive|wire".} =
@@ -88,7 +87,7 @@ proc encodeArchiveRecordHeader*(num: uint16, salt: openArray[uint8]): ByteSeq {.
     raise newException(ValueError, "archive salt must be 16 bytes")
   result.add(archiveRecordVersion)
   appendU16Le(result, num)
-  appendAmeBytes(result, salt)
+  appendBytes(result, salt)
 
 proc archiveRecordNum*(A: openArray[uint8]): uint16 {.role: parser,
     tag: "archive|wire".} =
@@ -128,7 +127,7 @@ proc encodeArchiveLogHeader*(P: ArchivePosition,
   appendU32Le(result, P.lane)
   appendU32Le(result, P.epoch)
   appendU16Le(result, P.index)
-  appendAmeBytes(result, salt)
+  appendBytes(result, salt)
 
 proc decodeArchiveLogRecord*(A: openArray[uint8],
     tagLen: int): ArchiveLogRecord {.role: parser, tag: "archive|wire".} =

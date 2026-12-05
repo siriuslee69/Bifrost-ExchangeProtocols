@@ -88,7 +88,7 @@ proc archiveLabelInfo(label: string, fields: openArray[ByteSeq]): ByteSeq {.
   appendAmeLabel(result, label)
   for f in fields:
     appendU32Le(result, uint32(f.len))
-    appendAmeBytes(result, f)
+    appendBytes(result, f)
 
 proc archiveKey(ikm: openArray[uint8], label: string,
     fields: openArray[ByteSeq], outLen: int = archiveKeyBytes): ByteSeq {.
@@ -144,9 +144,9 @@ proc deriveArchiveLogin*(password: openArray[uint8], userId: string,
     raise newException(ValueError, err)
   if validateUtf8(archiveText(password)) != -1:
     raise newException(ValueError, "archive password is not valid UTF-8")
-  appendAmeBytes(salt, S.userSalt)
+  appendBytes(salt, S.userSalt)
   appendU32Le(salt, uint32(userId.len))
-  appendAmeBytes(salt, userId.toOpenArrayByte(0, userId.len - 1))
+  appendBytes(salt, userId.toOpenArrayByte(0, userId.len - 1))
   secret = runArchiveArgon2(password, salt, S)
   result.authKey = archiveKey(secret, "ARCHIVE-AUTH-KEY-v1", []) # otter:allow derivation label, not a key
   result.wrapKey = archiveKey(secret, "ARCHIVE-WRAP-KEY-v1", []) # otter:allow derivation label, not a key
@@ -186,7 +186,7 @@ proc deriveArchiveSpaceSecret*(S: FomkeState, spaceId: openArray[uint8],
   ## also uses. Knowing it tells nothing about TK or any FOMKE message key.
   var
     extra: ByteSeq = @[]
-  appendAmeBytes(extra, spaceId)
+  appendBytes(extra, spaceId)
   appendU16Le(extra, gen)
   result = deriveFomkeTightChild(S, "ARCHIVE-SPACE-KEY-v1", extra)
 

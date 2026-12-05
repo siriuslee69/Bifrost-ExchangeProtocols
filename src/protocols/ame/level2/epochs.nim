@@ -165,10 +165,6 @@ proc clearExchangeState(E: var AmeExchangeState) {.role: actor.} =
     i = i + 1
   E = default(AmeExchangeState)
 
-proc copyBytes(A: openArray[uint8]): ByteSeq {.role: helper.} =
-  ## A: source bytes copied into owned storage.
-  result = @A
-
 proc cloneExchangeState(E: AmeExchangeState): AmeExchangeState {.
     role: helper.} =
   ## E: exchange state copied without sharing secret byte storage.
@@ -178,7 +174,7 @@ proc cloneExchangeState(E: AmeExchangeState): AmeExchangeState {.
   result.activeMask = E.activeMask
   result.generation = E.generation
   while i < ameMaxAlgorithmSlots:
-    result.stackedSecrets[i] = copyBytes(E.stackedSecrets[i])
+    result.stackedSecrets[i] = @(E.stackedSecrets[i])
     i = i + 1
 
 proc requireAmeAuth*(a: AmeAuthPackage) {.role: parser.} =
@@ -206,7 +202,7 @@ proc initAmeAuthPackage*(L: AmeSuiteLayout, t: AmeMaskTier,
   result.current.layout = L
   result.current.tier = t
   result.current.exchange = E
-  result.current.transcriptSalt = copyBytes(transcriptSalt)
+  result.current.transcriptSalt = @(transcriptSalt)
   result.sessionId = sessionId
   result.endpointRole = endpointRole
   result.current.params = params
@@ -267,7 +263,7 @@ proc ameEpochKeyContext*(E: AmeEpochKeySet, sessionId: uint64,
   appendU32Le(result, E.epochId)
   result.add(uint8(ord(direction)))
   appendU32Le(result, uint32(E.transcriptSalt.len))
-  appendAmeBytes(result, E.transcriptSalt)
+  appendBytes(result, E.transcriptSalt)
 
 ## ╭⟢ the message ratchet
 ##
@@ -526,11 +522,11 @@ proc transitionTranscriptSalt(E: AmeEpochKeySet, o: AmeExchangeOffer,
     transcript: ByteSeq = @[]
   appendAmeLabel(transcript, "AME-EPOCH-TRANSITION-v1")
   appendU32Le(transcript, uint32(E.transcriptSalt.len))
-  appendAmeBytes(transcript, E.transcriptSalt)
+  appendBytes(transcript, E.transcriptSalt)
   appendU32Le(transcript, uint32(encodeAmeExchangeOffer(o).len))
-  appendAmeBytes(transcript, encodeAmeExchangeOffer(o))
+  appendBytes(transcript, encodeAmeExchangeOffer(o))
   appendU32Le(transcript, uint32(encodeAmeExchangeReply(r).len))
-  appendAmeBytes(transcript, encodeAmeExchangeReply(r))
+  appendBytes(transcript, encodeAmeExchangeReply(r))
   result = hashAmeTier(E.layout, r.request.targetTier, transcript, 32)
 
 proc cloneEpoch(E: AmeEpochKeySet): AmeEpochKeySet {.role: helper.} =
@@ -547,7 +543,7 @@ proc cloneEpoch(E: AmeEpochKeySet): AmeEpochKeySet {.role: helper.} =
   result.layout = E.layout
   result.tier = E.tier
   result.exchange = cloneExchangeState(E.exchange)
-  result.transcriptSalt = copyBytes(E.transcriptSalt)
+  result.transcriptSalt = @(E.transcriptSalt)
   result.params = E.params
 
 proc answerAmeSessionExchange*(S: var AmeSession, o: AmeExchangeOffer):
@@ -677,7 +673,7 @@ proc rotateAmeTier*(S: var AmeSession, r: AmeExchangeRequest,
   next.params = r.params
   next.epochId = S.auth.current.epochId + 1'u32
   secureClearAmeBytes(next.transcriptSalt)
-  next.transcriptSalt = copyBytes(transcriptSalt)
+  next.transcriptSalt = @(transcriptSalt)
   clearEpoch(S.auth.retiring)
   S.auth.retiring = cloneEpoch(S.auth.current)
   S.auth.current = next

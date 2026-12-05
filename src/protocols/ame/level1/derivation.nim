@@ -24,7 +24,7 @@ proc deriveKdfLayer(a: AmeKdfAlgorithm, seed: openArray[byte],
   appendAmeLabel(layerSeed, "AME-KDF-LAYER-v1")
   layerSeed.add(uint8(ord(a)))
   appendU32Le(layerSeed, uint32(seed.len))
-  appendAmeBytes(layerSeed, seed)
+  appendBytes(layerSeed, seed)
   result = ameKdfBytes(a, layerSeed, outLen)
   secureClearAmeBytes(layerSeed)
 
@@ -47,11 +47,11 @@ proc deriveAmeKey*(S: AmeExchangeState, L: AmeSuiteLayout, t: AmeMaskTier,
   layoutBytes = encodeAmeSuiteLayout(L)
   appendAmeLabel(seed, "AME-MASK-TIER-KEY-v2")
   appendU32Le(seed, uint32(layoutBytes.len))
-  appendAmeBytes(seed, layoutBytes)
-  appendAmeBytes(seed, encodeAmeMaskTier(t))
+  appendBytes(seed, layoutBytes)
+  appendBytes(seed, encodeAmeMaskTier(t))
   appendU32Le(seed, uint32(context.len))
-  appendAmeBytes(seed, context)
-  appendAmeBytes(seed, buildAmeExchangeSeed(S, t.masks.kem))
+  appendBytes(seed, context)
+  appendBytes(seed, buildAmeExchangeSeed(S, t.masks.kem))
   result = newSeq[uint8](outLen)
   while i < int(L.kdfs.length):
     if algorithmSlotSelected(t.masks.kdf, i):
@@ -87,12 +87,12 @@ proc deriveAmeStorageKey*(L: AmeSuiteLayout, t: AmeMaskTier,
   layoutBytes = encodeAmeSuiteLayout(L)
   appendAmeLabel(seed, "AME-STORAGE-KEY-v1")
   appendU32Le(seed, uint32(layoutBytes.len))
-  appendAmeBytes(seed, layoutBytes)
-  appendAmeBytes(seed, encodeAmeMaskTier(t))
+  appendBytes(seed, layoutBytes)
+  appendBytes(seed, encodeAmeMaskTier(t))
   appendU32Le(seed, uint32(rootKey.len))
-  appendAmeBytes(seed, rootKey)
+  appendBytes(seed, rootKey)
   appendU32Le(seed, uint32(context.len))
-  appendAmeBytes(seed, context)
+  appendBytes(seed, context)
   result = newSeq[uint8](outLen)
   while i < int(L.kdfs.length):
     if algorithmSlotSelected(t.masks.kdf, i):
@@ -112,7 +112,7 @@ proc deriveAmeLayerKey*(S: AmeExchangeState, L: AmeSuiteLayout,
     C: ByteSeq = @[]
   appendAmeLabel(C, label)
   appendU32Le(C, uint32(context.len))
-  appendAmeBytes(C, context)
+  appendBytes(C, context)
   result = deriveAmeKey(S, L, t, outLen, C)
 
 proc deriveAmeMasterKey*(S: AmeExchangeState, L: AmeSuiteLayout,

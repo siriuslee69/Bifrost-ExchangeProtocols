@@ -60,7 +60,7 @@ proc encodeDacRepairHint*(h: DacRepairHint): ByteSeq {.role: helper.} =
   appendU16Le(result, h.missingCount)
   appendU16Le(result, h.corruptCount)
   appendU16Le(result, h.wantedCount)
-  appendDacBytes(result, h.gapMap)
+  appendBytes(result, h.gapMap)
   result.add(uint8(ord(h.repairMode)))
   result.add(uint8(ord(h.reason)))
   appendDacZeroBytes(result, 4)
@@ -76,5 +76,5 @@ proc decodeDacRepairHint*(A: openArray[uint8]): DacRepairHint {.role: parser.} =
   gapLen = A.len - dacRepairHintFixedLen
   result = initDacRepairHint(readU64Le(A, 0), readU32Le(A, 8),
     readU16Le(A, 12), readU16Le(A, 14), readU16Le(A, 16),
-    copyDacSpan(A, 18, gapLen), dacRepairModeFromId(A[18 + gapLen]),
+    copySpan(A, 18, gapLen, "DAC body"), dacRepairModeFromId(A[18 + gapLen]),
     dacRepairReasonFromId(A[19 + gapLen]))

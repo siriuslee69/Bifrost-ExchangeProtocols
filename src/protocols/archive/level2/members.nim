@@ -22,6 +22,7 @@
 ## id), so a signature cannot be moved to something else.
 
 import ../../types
+import ../../byte_codec
 import ../../ame/types
 import ../../ame/level0/bytes
 import ../../ame/level1/signatures
@@ -41,7 +42,7 @@ proc memberText(label: string, place, sealed: openArray[uint8]): ByteSeq {.
   appendAmeLabel(result, "ARCHIVE-MEMBER-v1")
   appendSizedArchive(result, toBytesArchive(label))
   appendSizedArchive(result, place)
-  appendAmeBytes(result, sealed)
+  appendBytes(result, sealed)
 
 proc signArchiveMember*(i: AmeIdentityKey, label: string,
     place, sealed: openArray[uint8]): ByteSeq {.role: encryptor,
@@ -58,7 +59,7 @@ proc signArchiveMember*(i: AmeIdentityKey, label: string,
     appendSizedArchive(result, signAmeMessage(i.signingKeys[k].algorithm, text,
       i.secretKeys[k]))
     k = k + 1
-  appendAmeBytes(result, sealed)
+  appendBytes(result, sealed)
 
 proc slotHolds(k: AmeIdentitySigningKey, text: openArray[uint8],
     proof: ByteSeq): bool {.role: parser, inline.} =

@@ -134,7 +134,7 @@ proc appendStateField(A: var ByteSeq, B: openArray[uint8]) {.
   if uint64(B.len) > uint64(fomkeMaxStateBytes):
     raise newException(ValueError, "FOMKE state field exceeds its limit")
   appendU32Le(A, uint32(B.len))
-  appendAmeBytes(A, B)
+  appendBytes(A, B)
 
 proc appendStateSkipped(A: var ByteSeq, K: FomkeSkippedKey) {.
     role: dataWriter, tag: "cryptoBoundary|fomke|write".} =
@@ -172,7 +172,7 @@ proc encodeFomkeState*(S: FomkeState): ByteSeq {.role: dataWriter,
     i: int = 0
   validateFomkeState(S)
   validateDecodedPending(S)
-  appendAmeBytes(result, fomkeStateMagic)
+  appendBytes(result, fomkeStateMagic)
   result.add(fomkeStateVersion)
   result.add(uint8(ord(S.role)))
   result.add(uint8(ord(S.tagLen)))

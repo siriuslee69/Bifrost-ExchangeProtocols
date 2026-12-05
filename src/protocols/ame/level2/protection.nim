@@ -27,6 +27,7 @@ import tyr/helpers/random as tyr_random
 import tyr/helpers/tiers as tyr_alg
 
 import ../../types
+import ../../byte_codec
 import ../types
 import ../level0/bytes
 import ../level1/exchange_paths
@@ -70,19 +71,19 @@ proc buildAtRestMaterial(L: AmeSuiteLayout, t: AmeMaskTier,
   requireProtection(L, t, E)
   if nonce.len != ameTierNonceLen(L, t):
     raise newException(ValueError, "AME nonce length mismatch")
-  appendAmeBytes(result, nonce)
+  appendBytes(result, nonce)
   while i < int(L.ciphers.length):
     if algorithmSlotSelected(t.masks.cipher, i):
       label = "cipher:" & $uint8(ord(L.ciphers.algorithms[i])) & ":" & $i
       key = deriveAmeLayerKey(E, L, t, label, ameProtectionKeyLen, keyContext)
-      appendAmeBytes(result, key)
+      appendBytes(result, key)
       secureClearAmeBytes(key)
     i = i + 1
   while slot < int(L.macs.length):
     if algorithmSlotSelected(t.masks.mac, slot):
       label = "mac:" & $uint8(ord(L.macs.algorithms[slot])) & ":" & $slot
       key = deriveAmeLayerKey(E, L, t, label, ameProtectionKeyLen, keyContext)
-      appendAmeBytes(result, key)
+      appendBytes(result, key)
       secureClearAmeBytes(key)
     slot = slot + 1
 
@@ -98,8 +99,8 @@ proc buildStoredMaterial(L: AmeSuiteLayout, t: AmeMaskTier,
     raise newException(ValueError, "AME nonce length mismatch")
   keys = deriveAmeStorageKey(L, t, rootKey, context,
     ameTierKeyMaterialLen(L, t) - nonce.len)
-  appendAmeBytes(result, nonce)
-  appendAmeBytes(result, keys)
+  appendBytes(result, nonce)
+  appendBytes(result, keys)
   secureClearAmeBytes(keys)
 
 proc sealAmeStored*(L: AmeSuiteLayout, t: AmeMaskTier,

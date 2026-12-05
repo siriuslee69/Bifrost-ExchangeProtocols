@@ -6,7 +6,6 @@ from protocols/level1/compression_rle import encodeRle, decodeRle
 
 import ../../types
 import ../types
-import ../level0/bytes
 import ./padding
 import ../../byte_codec
 import runePragmas
@@ -57,11 +56,6 @@ proc compressedAmeCompressionPolicy*(): AmeCompressionPolicy {.role: configurato
   result.algorithm = aczEirRle
   result.padding = apadBlock64
 
-proc readCompressionU32(A: openArray[uint8], o: int): uint32 {.role: parser.} =
-  ## A/o: source and little-endian offset.
-  result = uint32(A[o]) or (uint32(A[o + 1]) shl 8) or
-    (uint32(A[o + 2]) shl 16) or (uint32(A[o + 3]) shl 24)
-
 proc effectiveAmePadding*(p: AmeCompressionPolicy): AmePaddingPolicy {.
     role: parser.} =
   ## p: policy whose padding is decided, compression having a veto.
@@ -101,12 +95,12 @@ proc encodeAmeCompressed*(A: openArray[uint8],
     encoded = source
   if uint64(encoded.len) > uint64(p.maxEncodedBytes):
     raise newException(ValueError, "AME encoded payload exceeds compression limit")
-  appendAmeBytes(result, ameCompressionMagic)
+  appendBytes(result, ameCompressionMagic)
   result.add(uint8(ord(algorithm)))
   result.add(uint8(ord(padding)))
   appendU32Le(result, uint32(source.len))
   appendU32Le(result, uint32(encoded.len))
-  appendAmeBytes(result, encoded)
+  appendBytes(result, encoded)
   ## Padding goes on the OUTSIDE of the whole envelope, header included, so
   ## the caller who encrypts this sees one length that is a whole number of
   ## blocks and nothing that varies with the payload.
@@ -140,8 +134,8 @@ proc decodeAmeCompressed*(A: openArray[uint8],
   body = unpadAmeMessage(A, padding)
   if body.len < ameCompressionHeaderLen:
     raise newException(ValueError, "AME compression envelope length is invalid")
-  plainLen = readCompressionU32(body, 6)
-  encodedLen = readCompressionU32(body, 10)
+  plainLen = readU32Le(body, 6)
+  encodedLen = readU32Le(body, 10)
   if plainLen > p.maxPlaintextBytes or encodedLen > p.maxEncodedBytes or
       uint64(encodedLen) > uint64(high(int)) or
       body.len != ameCompressionHeaderLen + int(encodedLen):

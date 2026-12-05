@@ -27,7 +27,6 @@
 
 import ../../types
 import ../../ame/types
-import ../../ame/level0/bytes
 import ../../ame/level1/suites
 import ../types
 import ../level1/keys
@@ -69,7 +68,7 @@ proc appendSizedArchive*(A: var ByteSeq, B: openArray[uint8]) {.role: dataWriter
   if B.len > int(high(uint16)):
     raise newException(ValueError, "archive field is longer than 65535 bytes")
   appendU16Le(A, uint16(B.len))
-  appendAmeBytes(A, B)
+  appendBytes(A, B)
 
 proc takeSizedArchive*(A: openArray[uint8], o: var int): ByteSeq {.role: parser.} =
   ## A/o: one u16-sized field at o; o moves past it. Raises when short.
@@ -86,7 +85,7 @@ proc takeSizedArchive*(A: openArray[uint8], o: var int): ByteSeq {.role: parser.
 proc encodeArchiveSpace*(S: ArchiveSpace, meta: openArray[uint8]): ByteSeq {.
     role: dataWriter, tag: "archive|wire".} =
   ## S/meta: Def. 1.
-  appendAmeBytes(result, S.secret)
+  appendBytes(result, S.secret)
   appendU16Le(result, S.epochSize)
   appendSizedArchive(result, encodeAmeSuiteLayout(S.layout))
   appendSizedArchive(result, encodeAmeMaskTier(S.tier))

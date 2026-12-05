@@ -29,7 +29,7 @@ proc initDacRepairChunk*(packageId: uint64, groupId: uint32,
   result.groupId = groupId
   result.chunkId = chunkId
   result.source = source
-  result.payload = copyDacBytes(payload)
+  result.payload = @(payload)
 
 proc encodeDacRepairChunk*(c: DacRepairChunk): ByteSeq {.role: helper.} =
   ## c: repair chunk body to encode.
@@ -37,7 +37,7 @@ proc encodeDacRepairChunk*(c: DacRepairChunk): ByteSeq {.role: helper.} =
   appendU32Le(result, c.groupId)
   appendU16Le(result, c.chunkId)
   result.add(uint8(ord(c.source)))
-  appendDacBytes(result, c.payload)
+  appendBytes(result, c.payload)
 
 proc decodeDacRepairChunk*(A: openArray[uint8]): DacRepairChunk {.role: parser.} =
   ## A: repair chunk body bytes.
@@ -45,4 +45,4 @@ proc decodeDacRepairChunk*(A: openArray[uint8]): DacRepairChunk {.role: parser.}
     raise newException(ValueError, "DAC repair chunk body too short")
   result = initDacRepairChunk(readU64Le(A, 0), readU32Le(A, 8),
     readU16Le(A, 12), dacRepairSourceFromId(A[14]),
-    copyDacSpan(A, 15, A.len - 15))
+    copySpan(A, 15, A.len - 15, "DAC body"))

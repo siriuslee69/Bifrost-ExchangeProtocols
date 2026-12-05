@@ -40,7 +40,7 @@ proc enrollmentBody(E: GroupEnrollment): ByteSeq {.role: truthBuilder.} =
 proc enrollmentSignedText(E: GroupEnrollment): ByteSeq {.role: truthBuilder.} =
   ## E: exactly the bytes the enroller's proofs cover.
   appendAmeLabel(result, enrollmentLabel)
-  appendAmeBytes(result, enrollmentBody(E))
+  appendBytes(result, enrollmentBody(E))
 
 ## ╭⟢ issuing and judging
 
@@ -205,8 +205,8 @@ proc encodeGroupEnroller*(e: AmeAuthorityKey): ByteSeq {.role: dataWriter,
   result.add(uint8(e.signingKeys.len))
   while i < e.signingKeys.len:
     result.add(uint8(ord(e.signingKeys[i].algorithm)))
-    appendHandshakeBytes(result, e.signingKeys[i].publicKey)
-    appendHandshakeBytes(result, e.secretKeys[i])
+    appendLarge(result, e.signingKeys[i].publicKey)
+    appendLarge(result, e.secretKeys[i])
     i = i + 1
 
 proc decodeGroupEnroller*(A: openArray[uint8]): tuple[ok: bool,

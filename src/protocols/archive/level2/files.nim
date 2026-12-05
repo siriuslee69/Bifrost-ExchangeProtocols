@@ -23,7 +23,6 @@
 ##   in the sealed manifest.
 
 import ../../types
-import ../../ame/level0/bytes
 import ../types
 import ../level1/keys
 import ../level1/sealed
@@ -49,7 +48,7 @@ type
 proc chunkPlace(fileId: openArray[uint8], index: uint64): ByteSeq {.
     role: helper, inline.} =
   ## fileId/index: Def. 1.
-  appendAmeBytes(result, fileId)
+  appendBytes(result, fileId)
   appendU64Le(result, index)
 
 proc sealArchiveFileChunk*(fileKey, fileId: openArray[uint8], index: uint64,
@@ -77,7 +76,7 @@ proc encodeManifest(M: ArchiveFileManifest): ByteSeq {.role: dataWriter.} =
   appendU64Le(result, M.size)
   appendU32Le(result, M.chunkBytes)
   appendU64Le(result, M.chunks)
-  appendAmeBytes(result, M.hash)
+  appendBytes(result, M.hash)
   appendSizedArchive(result, toBytesArchive(M.name))
 
 proc decodeManifest(A: openArray[uint8]): ArchiveFileManifest {.role: parser.} =

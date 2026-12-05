@@ -134,7 +134,7 @@ proc appendXhkdfField(A: var ByteSeq, B: openArray[uint8]) {.
   if uint64(B.len) > uint64(high(uint32)):
     raise newException(ValueError, "XHKDF input field exceeds u32")
   appendU32Le(A, uint32(B.len))
-  appendAmeBytes(A, B)
+  appendBytes(A, B)
 
 proc xhkdfBranchSeed(label: string, material: openArray[uint8],
     blockIndex: uint64, round: uint32): ByteSeq {.role: helper,

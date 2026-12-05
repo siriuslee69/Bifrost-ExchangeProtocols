@@ -73,8 +73,8 @@ proc amePskKeyInput*(a: AmeAuthentication): ByteSeq {.role: truthBuilder,
   ## ONE framed key. Every use of the shared secret as a key goes through
   ## here, so the session key can never be forgotten in one of them.
   requireAmePsk(a)
-  appendHandshakeBytes(result, a.psk)
-  appendHandshakeBytes(result, a.sessionKey)
+  appendLarge(result, a.psk)
+  appendLarge(result, a.sessionKey)
 
 proc amePskTranscriptProof*(a: AmeAuthentication, d: AmePskProofDirection,
     transcript: openArray[uint8]): ByteSeq {.role: truthBuilder,
@@ -90,7 +90,7 @@ proc amePskTranscriptProof*(a: AmeAuthentication, d: AmePskProofDirection,
   appendAmeLabel(subject, "AME-AM1P-TRANSCRIPT-v3")
   subject.add(uint8(ord(d)))
   appendHandshakeString(subject, a.pskId)
-  appendHandshakeBytes(subject, transcript)
+  appendLarge(subject, transcript)
   result = ameMacTag(amaBlake3, key, subject, 32)
   secureClearAmeBytes(subject)
   secureClearAmeBytes(key)
@@ -163,20 +163,20 @@ proc clientHelloClearSubject*(h: AmeClientHello): ByteSeq {.
   appendAmeLabel(result, "AME-CLIENT-HELLO-CLEAR-v1")
   appendU64Le(result, h.sessionId)
   result.add(uint8(ord(h.mode)))
-  appendHandshakeBytes(result, h.nonce)
-  appendHandshakeBytes(result, encodeAmeSuiteLayout(h.layout))
-  appendHandshakeBytes(result, encodeAmeMaskTier(h.initialTier))
-  appendHandshakeBytes(result, h.cookie)
+  appendLarge(result, h.nonce)
+  appendLarge(result, encodeAmeSuiteLayout(h.layout))
+  appendLarge(result, encodeAmeMaskTier(h.initialTier))
+  appendLarge(result, h.cookie)
   result.add(if h.usesSessionKey: 1'u8 else: 0'u8)
-  appendHandshakeBytes(result, h.offerSalt)
+  appendLarge(result, h.offerSalt)
 
 proc clientHelloSubject*(h: AmeClientHello): ByteSeq {.role: truthBuilder.} =
   ## h: the client hello as the transcript records it: the clear part, then
   ## the offer as PLAINTEXT. Both sides hold the plaintext once the hello is
   ## open, so the record is the same whether or not the offer was sealed.
   appendAmeLabel(result, "AME-CLIENT-HELLO-v5")
-  appendHandshakeBytes(result, clientHelloClearSubject(h))
-  appendHandshakeBytes(result, encodeAmeExchangeOffer(h.offer))
+  appendLarge(result, clientHelloClearSubject(h))
+  appendLarge(result, encodeAmeExchangeOffer(h.offer))
 
 ## ╭⟢ the sealed hello (AM1P, AM1P+S)
 ##
@@ -212,7 +212,7 @@ proc helloOfferKey(a: AmeAuthentication, h: AmeClientHello,
     raise newException(ValueError, "AME hello salt is invalid")
   appendAmeLabel(info, "AME-AM1P-HELLO-v1")
   appendHandshakeString(info, a.pskId)
-  appendHandshakeBytes(info, clear)
+  appendLarge(info, clear)
   result = deriveXhkdf(key, h.offerSalt, info,
     ameTierKeyMaterialLen(h.layout, h.initialTier),
     initXhkdfConfig(branches = xhkdfBranchesOf(h.layout, h.initialTier)))
@@ -271,10 +271,10 @@ proc serverHelloClearSubject*(c: AmeClientHello,
   ## clear. This is what the temporary keys are derived from, so it can only
   ## contain fields both sides hold before those keys exist.
   appendAmeLabel(result, "AME-SERVER-HELLO-CLEAR-v4")
-  appendHandshakeBytes(result, clientHelloSubject(c))
+  appendLarge(result, clientHelloSubject(c))
   result.add(uint8(ord(s.mode)))
-  appendHandshakeBytes(result, s.nonce)
-  appendHandshakeBytes(result, encodeAmeExchangeReply(s.reply))
+  appendLarge(result, s.nonce)
+  appendLarge(result, encodeAmeExchangeReply(s.reply))
   result.add(uint8(ord(s.params.authTagLen)))
   result.add(uint8(ord(s.params.padding)))
 
@@ -282,15 +282,15 @@ proc serverHelloFullSubject*(c: AmeClientHello,
     s: AmeServerHello): ByteSeq {.role: truthBuilder.} =
   ## c/s: the whole server hello, sealed block included.
   appendAmeLabel(result, "AME-SERVER-HELLO-FULL-v4")
-  appendHandshakeBytes(result, serverHelloClearSubject(c, s))
-  appendHandshakeBytes(result, s.authTag)
-  appendHandshakeBytes(result, s.sealed)
+  appendLarge(result, serverHelloClearSubject(c, s))
+  appendLarge(result, s.authTag)
+  appendLarge(result, s.sealed)
 
 proc handshakeTranscript*(c: AmeClientHello,
     s: AmeServerHello): ByteSeq {.role: truthBuilder.} =
   ## c/s: both complete hello messages.
   appendAmeLabel(result, "AME-HANDSHAKE-TRANSCRIPT-v4")
-  appendHandshakeBytes(result, serverHelloFullSubject(c, s))
+  appendLarge(result, serverHelloFullSubject(c, s))
 
 ## ╭⟢ the temporary keys
 ##
@@ -308,9 +308,9 @@ proc handshakeKeyMaterial*(L: AmeSuiteLayout, t: AmeMaskTier,
     info: ByteSeq = @[]
     seed: ByteSeq = @[]
   appendAmeLabel(info, label)
-  appendHandshakeBytes(info, encodeAmeSuiteLayout(L))
-  appendHandshakeBytes(info, encodeAmeMaskTier(t))
-  appendHandshakeBytes(info, transcript)
+  appendLarge(info, encodeAmeSuiteLayout(L))
+  appendLarge(info, encodeAmeMaskTier(t))
+  appendLarge(info, transcript)
   appendAmeLabel(seed, "AME-HANDSHAKE-SECRETS-v1")
   result = deriveXhkdfInputs(seed, S, info,
     ameTierKeyMaterialLen(L, t), initXhkdfConfig(
@@ -326,7 +326,7 @@ proc secretRow(A: AmeKemAlgorithms, i: int, S: openArray[ByteSeq],
     raise newException(ValueError, "AME handshake is missing a KEM secret")
   result.add(uint8(i))
   result.add(uint8(ord(A.algorithms[i])))
-  appendHandshakeBytes(result, S[used])
+  appendLarge(result, S[used])
 
 proc secretRows*(A: AmeKemAlgorithms, mask: uint8,
     S: openArray[ByteSeq]): seq[ByteSeq] {.role: truthBuilder,
@@ -358,6 +358,6 @@ proc appendBinderRow*(R: var seq[ByteSeq], a: AmeAuthentication) {.
   if binder.len == 0:
     return
   appendAmeLabel(row, "AME-HANDSHAKE-BINDER-v1")
-  appendHandshakeBytes(row, binder)
+  appendLarge(row, binder)
   R.add(row)
   secureClearAmeBytes(binder)

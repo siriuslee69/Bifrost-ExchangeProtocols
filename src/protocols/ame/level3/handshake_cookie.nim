@@ -89,7 +89,7 @@ proc cookieSubject(peerId: openArray[uint8], issuedAtUnix: int64,
   ## issuedAtUnix: when the cookie was minted.
   ## sessionId: the session the cookie is bound to.
   appendAmeLabel(result, "AME-COOKIE-v2")
-  appendHandshakeBytes(result, peerId)
+  appendLarge(result, peerId)
   appendHandshakeI64(result, issuedAtUnix)
   appendU64Le(result, sessionId)
 
@@ -111,7 +111,7 @@ proc issueAmeCookie*(secret: AmeCookieSecret, peerId: openArray[uint8],
     raise newException(ValueError, "AME cookie secret is missing")
   subject = cookieSubject(peerId, nowUnix, sessionId)
   appendHandshakeI64(result, nowUnix)
-  appendAmeBytes(result, ameMacTag(amaBlake3, secret.key, subject, 32))
+  appendBytes(result, ameMacTag(amaBlake3, secret.key, subject, 32))
   secureClearAmeBytes(subject)
 
 proc ameCookieValid*(secret: AmeCookieSecret, peerId: openArray[uint8],

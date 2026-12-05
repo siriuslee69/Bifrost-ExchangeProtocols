@@ -116,7 +116,7 @@ proc appendFomkeField*(A: var ByteSeq, B: openArray[uint8]) {.
   if uint64(B.len) > uint64(high(uint32)):
     raise newException(ValueError, "FOMKE field exceeds u32")
   appendU32Le(A, uint32(B.len))
-  appendAmeBytes(A, B)
+  appendBytes(A, B)
 
 proc buildFomkeEpochInfo(A: AmeKemAlgorithms, L: AmeSuiteLayout,
     t: AmeMaskTier, epoch: uint32,

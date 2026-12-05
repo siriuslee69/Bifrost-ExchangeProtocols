@@ -29,7 +29,7 @@ proc initDacParityShard*(packageId: uint64, groupId: uint32,
   result.groupId = groupId
   result.shardId = shardId
   result.repairMode = repairMode
-  result.payload = copyDacBytes(payload)
+  result.payload = @(payload)
 
 proc encodeDacParityShard*(s: DacParityShard): ByteSeq {.role: helper.} =
   ## s: parity shard body to encode.
@@ -39,7 +39,7 @@ proc encodeDacParityShard*(s: DacParityShard): ByteSeq {.role: helper.} =
   appendU32Le(result, s.groupId)
   appendU16Le(result, s.shardId)
   result.add(uint8(ord(s.repairMode)))
-  appendDacBytes(result, s.payload)
+  appendBytes(result, s.payload)
 
 proc decodeDacParityShard*(A: openArray[uint8]): DacParityShard {.role: parser.} =
   ## A: parity shard body bytes.
@@ -47,6 +47,6 @@ proc decodeDacParityShard*(A: openArray[uint8]): DacParityShard {.role: parser.}
     raise newException(ValueError, "DAC parity shard body too short")
   result = initDacParityShard(readU64Le(A, 0), readU32Le(A, 8),
     readU16Le(A, 12), dacRepairModeFromId(A[14]),
-    copyDacSpan(A, 15, A.len - 15))
+    copySpan(A, 15, A.len - 15, "DAC body"))
   if result.repairMode == drmNone:
     raise newException(ValueError, "DAC parity shard must declare a repair mode")

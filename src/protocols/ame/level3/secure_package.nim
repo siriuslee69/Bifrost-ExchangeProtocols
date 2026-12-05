@@ -75,26 +75,15 @@ proc encodeSecurePackage(epochId: uint32, nonce: openArray[uint8],
   requireAmeU32Len(m.payload.len, "secure-package ciphertext")
   if m.authTag.len != int(ord(tagLen)):
     raise newException(ValueError, "secure-package tag length mismatch")
-  appendAmeBytes(result, ameSecurePackageMagic)
+  appendBytes(result, ameSecurePackageMagic)
   result.add(ameSecurePackageVersion)
   appendU32Le(result, epochId)
   appendU16Le(result, uint16(nonce.len))
   result.add(uint8(ord(tagLen)))
   appendU32Le(result, uint32(m.payload.len))
-  appendAmeBytes(result, nonce)
-  appendAmeBytes(result, m.authTag)
-  appendAmeBytes(result, m.payload)
-
-proc readSecurePackageU16(A: openArray[uint8], o: int): uint16 {.
-    role: parser.} =
-  ## A/o: source and little-endian u16 offset.
-  result = uint16(A[o]) or (uint16(A[o + 1]) shl 8)
-
-proc readSecurePackageU32(A: openArray[uint8], o: int): uint32 {.
-    role: parser.} =
-  ## A/o: source and little-endian u32 offset.
-  result = uint32(A[o]) or (uint32(A[o + 1]) shl 8) or
-    (uint32(A[o + 2]) shl 16) or (uint32(A[o + 3]) shl 24)
+  appendBytes(result, nonce)
+  appendBytes(result, m.authTag)
+  appendBytes(result, m.payload)
 
 proc decodeSecurePackage(A: openArray[uint8]): tuple[epochId: uint32,
     nonce: ByteSeq, tagLen: AmeAuthTagLen,
@@ -109,11 +98,11 @@ proc decodeSecurePackage(A: openArray[uint8]): tuple[epochId: uint32,
     raise newException(ValueError, "AME secure-package identity mismatch")
   if A[3] != ameSecurePackageVersion:
     raise newException(ValueError, "AME secure-package version mismatch")
-  result.epochId = readSecurePackageU32(A, 4)
-  nonceLen = int(readSecurePackageU16(A, 8))
+  result.epochId = readU32Le(A, 4)
+  nonceLen = int(readU16Le(A, 8))
   result.tagLen = ameAuthTagLenFromId(A[10])
   tagLen = int(ord(result.tagLen))
-  payloadLen = checkedAmeWireLen(readSecurePackageU32(A, 11),
+  payloadLen = checkedAmeWireLen(readU32Le(A, 11),
     uint32(defaultAmeMaxFrameBytes), "secure-package ciphertext")
   if nonceLen <= 0 or A.len != offset + nonceLen + tagLen + payloadLen:
     raise newException(ValueError, "AME secure-package length mismatch")
@@ -186,7 +175,7 @@ proc ameSecurePackageEpoch*(wire: openArray[uint8]): uint32 {.role: parser,
   if wire.len < ameSecurePackageHeaderLen or
       wire[0 .. 2] != ameSecurePackageMagic:
     raise newException(ValueError, "AME secure-package identity mismatch")
-  result = readSecurePackageU32(wire, 4)
+  result = readU32Le(wire, 4)
 
 proc securePackageEpochHeld(a: AmeAuthPackage, epochId: uint32): bool {.
     role: parser, tag: "ame|validation".} =

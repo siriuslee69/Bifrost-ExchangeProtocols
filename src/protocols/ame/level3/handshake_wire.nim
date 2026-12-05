@@ -77,86 +77,20 @@ const
   ameHandshakeFieldMax = 16_777_216'u32
   ameCookieMax = 255'u32
 
-proc requireHandshakeBytes(A: openArray[uint8], cursor, count: int) {.
-    role: parser, tag: "parsing|validation".} =
-  ## A/cursor/count: bounded source window required by a handshake decoder.
-  if cursor < 0 or count < 0 or cursor > A.len - count:
-    raise newException(ValueError, "AME handshake wire value is truncated")
-
-proc readHandshakeU16(A: openArray[uint8], cursor: var int): uint16 {.
-    role: parser, tag: "parsing".} =
-  ## A/cursor: consume one little-endian u16.
-  requireHandshakeBytes(A, cursor, 2)
-  result = uint16(A[cursor]) or (uint16(A[cursor + 1]) shl 8)
-  cursor = cursor + 2
-
-proc readHandshakeU32(A: openArray[uint8], cursor: var int): uint32 {.
-    role: parser, tag: "parsing".} =
-  ## A/cursor: consume one little-endian u32.
-  requireHandshakeBytes(A, cursor, 4)
-  result = uint32(A[cursor]) or (uint32(A[cursor + 1]) shl 8) or
-    (uint32(A[cursor + 2]) shl 16) or (uint32(A[cursor + 3]) shl 24)
-  cursor = cursor + 4
-
-proc readHandshakeU64(A: openArray[uint8], cursor: var int): uint64 {.
-    role: parser, tag: "parsing".} =
-  ## A/cursor: consume one little-endian u64.
-  var
-    i: int = 0
-  requireHandshakeBytes(A, cursor, 8)
-  while i < 8:
-    result = result or (uint64(A[cursor + i]) shl (8 * i))
-    i = i + 1
-  cursor = cursor + 8
-
-proc appendSmallField(A: var ByteSeq, B: openArray[uint8]) {.
-    role: dataWriter, tag: "codecBoundary|write".} =
-  ## A/B: append one field whose length fits a u16 by construction.
-  if uint64(B.len) > uint64(ameHandshakeSmallMax):
-    raise newException(ValueError, "AME handshake field exceeds its limit")
-  appendU16Le(A, uint16(B.len))
-  appendAmeBytes(A, B)
-
-proc readFixed(A: openArray[uint8], cursor: var int, n: int): ByteSeq {.
-    role: parser, tag: "parsing".} =
-  ## A/cursor/n: consume a field whose size the format already fixes.
-  requireHandshakeBytes(A, cursor, n)
-  if n > 0:
-    result = @A[cursor ..< cursor + n]
-  cursor = cursor + n
-
-proc readSmallField(A: openArray[uint8], cursor: var int,
-    maximum: uint32 = ameHandshakeSmallMax): ByteSeq {.role: parser,
-    tag: "codecBoundary|parsing".} =
-  ## A/cursor/maximum: consume one bounded u16-framed field.
-  var
-    count: int = 0
-  count = checkedAmeWireLen(uint32(readHandshakeU16(A, cursor)), maximum,
-    "AME handshake field")
-  result = readFixed(A, cursor, count)
-
-proc appendLargeField(A: var ByteSeq, B: openArray[uint8]) {.
-    role: dataWriter, tag: "codecBoundary|write".} =
-  ## A/B: append one field that a post-quantum key may legitimately fill.
-  if uint64(B.len) > uint64(ameHandshakeFieldMax):
-    raise newException(ValueError, "AME handshake field exceeds its limit")
-  appendU32Le(A, uint32(B.len))
-  appendAmeBytes(A, B)
-
 proc requireHandshakeHeader(A: openArray[uint8], magic: array[3, uint8],
-    cursor: var int) {.role: parser,
+    r: var WireReader) {.role: parser,
     tag: "codecBoundary|parsing|validation".} =
-  ## A/magic/cursor: validate one top-level handshake record header.
+  ## A/magic/r: validate one top-level handshake record header; r moves past it.
   if A.len < 4 or A[0 .. 2] != magic:
     raise newException(ValueError, "AME handshake wire identity mismatch")
   if A[3] != ameHandshakeWireVersion:
     raise newException(ValueError, "AME handshake wire version mismatch")
-  cursor = 4
+  r.pos = 4
 
 proc appendRecordHeader(A: var ByteSeq, magic: array[3, uint8]) {.
     role: dataWriter, tag: "codecBoundary|write".} =
   ## A/magic: three letters and one version byte.
-  appendAmeBytes(A, magic)
+  appendBytes(A, magic)
   A.add(ameHandshakeWireVersion)
 
 proc encodeAmeClientHello*(h: AmeClientHello): ByteSeq {.role: dataWriter,
@@ -169,51 +103,34 @@ proc encodeAmeClientHello*(h: AmeClientHello): ByteSeq {.role: dataWriter,
   appendRecordHeader(result, ameClientHelloMagic)
   appendU64Le(result, h.sessionId)
   result.add(uint8(ord(h.mode)))
-  appendAmeBytes(result, h.nonce)
-  appendSmallField(result, encodeAmeSuiteLayout(h.layout))
-  appendSmallField(result, encodeAmeMaskTier(h.initialTier))
-  appendSmallField(result, h.cookie)
+  appendBytes(result, h.nonce)
+  appendSmall(result, encodeAmeSuiteLayout(h.layout), ameHandshakeSmallMax, "AME handshake field")
+  appendSmall(result, encodeAmeMaskTier(h.initialTier), ameHandshakeSmallMax, "AME handshake field")
+  appendSmall(result, h.cookie, ameHandshakeSmallMax, "AME handshake field")
   if not ameModeUsesPsk(h.mode):
-    appendLargeField(result, encodeAmeExchangeOffer(h.offer))
+    appendLarge(result, encodeAmeExchangeOffer(h.offer), ameHandshakeFieldMax, "AME handshake field")
     return
   if h.offerSalt.len != ameHelloSealFieldLen or
       h.offerTag.len != ameHelloSealFieldLen or h.sealedOffer.len == 0:
     raise newException(ValueError, "AME pre-shared hello is not sealed")
   result.add(if h.usesSessionKey: 1'u8 else: 0'u8)
-  appendAmeBytes(result, h.offerSalt)
-  appendAmeBytes(result, h.offerTag)
-  appendLargeField(result, h.sealedOffer)
+  appendBytes(result, h.offerSalt)
+  appendBytes(result, h.offerTag)
+  appendLarge(result, h.sealedOffer, ameHandshakeFieldMax, "AME handshake field")
 
-proc readLargeField(A: openArray[uint8], cursor: var int,
-    maximum: uint32 = ameHandshakeFieldMax): ByteSeq {.role: parser,
-    tag: "codecBoundary|parsing".} =
-  ## A/cursor/maximum: consume one bounded u32-framed field.
-  var
-    count: int = 0
-  count = checkedAmeWireLen(readHandshakeU32(A, cursor), maximum,
-    "AME handshake field")
-  result = readFixed(A, cursor, count)
-
-proc readHandshakeU8(A: openArray[uint8], cursor: var int): uint8 {.
-    role: parser, tag: "parsing".} =
-  ## A/cursor: consume one byte.
-  requireHandshakeBytes(A, cursor, 1)
-  result = A[cursor]
-  cursor = cursor + 1
-
-proc readSealedHelloTail(A: openArray[uint8], cursor: var int,
+proc readSealedHelloTail(A: openArray[uint8], r: var WireReader,
     h: var AmeClientHello) {.role: parser, inline,
     tag: "codecBoundary|parsing".} =
-  ## A/cursor/h: the pre-shared tail -- flag, salt, tag, sealed offer. The
+  ## A/r/h: the pre-shared tail -- flag, salt, tag, sealed offer. The
   ## offer itself stays unread until the responder opens it.
   var
-    flag: uint8 = readHandshakeU8(A, cursor)
+    flag: uint8 = r.takeU8(A)
   if flag > 1'u8:
     raise newException(ValueError, "AME hello next-secret flag is invalid")
   h.usesSessionKey = flag == 1'u8
-  h.offerSalt = readFixed(A, cursor, ameHelloSealFieldLen)
-  h.offerTag = readFixed(A, cursor, ameHelloSealFieldLen)
-  h.sealedOffer = readLargeField(A, cursor)
+  h.offerSalt = r.takeFixed(A, ameHelloSealFieldLen)
+  h.offerTag = r.takeFixed(A, ameHelloSealFieldLen)
+  h.sealedOffer = r.takeLarge(A, ameHandshakeFieldMax)
   if h.sealedOffer.len == 0:
     raise newException(ValueError, "AME hello sealed offer is empty")
 
@@ -224,28 +141,28 @@ proc decodeAmeClientHello*(A: openArray[uint8]): AmeClientHello {.
   ## it with the shared secret.
   var
     B: ByteSeq = @[]
-    cursor: int = 0
+    r: WireReader = wireReader("AME handshake")
     modeByte: uint8 = 0'u8
-  requireHandshakeHeader(A, ameClientHelloMagic, cursor)
-  result.sessionId = readHandshakeU64(A, cursor)
-  modeByte = readHandshakeU8(A, cursor)
+  requireHandshakeHeader(A, ameClientHelloMagic, r)
+  result.sessionId = r.takeU64(A)
+  modeByte = r.takeU8(A)
   if modeByte > uint8(ord(high(AmeTrustMode))):
     raise newException(ValueError, "AME authentication mode is invalid")
   result.mode = AmeTrustMode(modeByte)
   if not ameModeBuilt(result.mode):
     raise newException(ValueError, ameModeBuiltError(result.mode))
-  result.nonce = readFixed(A, cursor, ameHandshakeNonceLen)
-  B = readSmallField(A, cursor)
+  result.nonce = r.takeFixed(A, ameHandshakeNonceLen)
+  B = r.takeSmall(A, ameHandshakeSmallMax)
   result.layout = decodeAmeSuiteLayout(B)
-  B = readSmallField(A, cursor)
+  B = r.takeSmall(A, ameHandshakeSmallMax)
   result.initialTier = decodeAmeMaskTier(result.layout, B)
-  result.cookie = readSmallField(A, cursor, ameCookieMax)
+  result.cookie = r.takeSmall(A, ameCookieMax)
   if ameModeUsesPsk(result.mode):
-    readSealedHelloTail(A, cursor, result)
+    readSealedHelloTail(A, r, result)
   else:
-    B = readLargeField(A, cursor)
+    B = r.takeLarge(A, ameHandshakeFieldMax)
     result.offer = decodeAmeExchangeOffer(result.layout.kems, 0'u8, B)
-  if cursor != A.len or result.sessionId == 0'u64:
+  if not r.atEnd(A) or result.sessionId == 0'u64:
     raise newException(ValueError, "AME client hello wire value is invalid")
 
 proc encodeAmeHelloRetry*(r: AmeHelloRetry): ByteSeq {.role: dataWriter,
@@ -256,17 +173,17 @@ proc encodeAmeHelloRetry*(r: AmeHelloRetry): ByteSeq {.role: dataWriter,
     raise newException(ValueError, "AME hello retry is incomplete")
   appendRecordHeader(result, ameHelloRetryMagic)
   appendU64Le(result, r.sessionId)
-  appendSmallField(result, r.cookie)
+  appendSmall(result, r.cookie, ameHandshakeSmallMax, "AME handshake field")
 
 proc decodeAmeHelloRetry*(A: openArray[uint8]): AmeHelloRetry {.role: parser,
     tag: "appApi|codecBoundary|parsing".} =
   ## A: complete bounded AMR2 hello retry bytes.
   var
-    cursor: int = 0
-  requireHandshakeHeader(A, ameHelloRetryMagic, cursor)
-  result.sessionId = readHandshakeU64(A, cursor)
-  result.cookie = readSmallField(A, cursor, ameCookieMax)
-  if cursor != A.len or result.sessionId == 0'u64 or result.cookie.len == 0:
+    r: WireReader = wireReader("AME handshake")
+  requireHandshakeHeader(A, ameHelloRetryMagic, r)
+  result.sessionId = r.takeU64(A)
+  result.cookie = r.takeSmall(A, ameCookieMax)
+  if not r.atEnd(A) or result.sessionId == 0'u64 or result.cookie.len == 0:
     raise newException(ValueError, "AME hello retry wire value is invalid")
 
 proc encodeAmeServerHello*(h: AmeServerHello): ByteSeq {.role: dataWriter,
@@ -277,12 +194,12 @@ proc encodeAmeServerHello*(h: AmeServerHello): ByteSeq {.role: dataWriter,
     raise newException(ValueError, "AME server hello is incomplete")
   appendRecordHeader(result, ameServerHelloMagic)
   result.add(uint8(ord(h.mode)))
-  appendAmeBytes(result, h.nonce)
-  appendLargeField(result, encodeAmeExchangeReply(h.reply))
+  appendBytes(result, h.nonce)
+  appendLarge(result, encodeAmeExchangeReply(h.reply), ameHandshakeFieldMax, "AME handshake field")
   result.add(uint8(ord(h.params.authTagLen)))
   result.add(uint8(ord(h.params.padding)))
-  appendAmeBytes(result, h.authTag)
-  appendLargeField(result, h.sealed)
+  appendBytes(result, h.authTag)
+  appendLarge(result, h.sealed, ameHandshakeFieldMax, "AME handshake field")
 
 proc decodeAmeServerHello*(L: AmeSuiteLayout,
     A: openArray[uint8]): AmeServerHello {.
@@ -290,22 +207,22 @@ proc decodeAmeServerHello*(L: AmeSuiteLayout,
   ## L/A: negotiated layout and complete bounded AMS2 server hello bytes.
   var
     B: ByteSeq = @[]
-    cursor: int = 0
-  requireHandshakeHeader(A, ameServerHelloMagic, cursor)
-  var modeByte: uint8 = readHandshakeU8(A, cursor)
+    r: WireReader = wireReader("AME handshake")
+  requireHandshakeHeader(A, ameServerHelloMagic, r)
+  var modeByte: uint8 = r.takeU8(A)
   if modeByte > uint8(ord(high(AmeTrustMode))):
     raise newException(ValueError, "AME authentication mode is invalid")
   result.mode = AmeTrustMode(modeByte)
   if not ameModeBuilt(result.mode):
     raise newException(ValueError, ameModeBuiltError(result.mode))
-  result.nonce = readFixed(A, cursor, ameHandshakeNonceLen)
-  B = readLargeField(A, cursor)
+  result.nonce = r.takeFixed(A, ameHandshakeNonceLen)
+  B = r.takeLarge(A, ameHandshakeFieldMax)
   result.reply = decodeAmeExchangeReply(L.kems, 0'u8, B)
-  result.params.authTagLen = ameAuthTagLenFromId(readHandshakeU8(A, cursor))
-  result.params.padding = amePaddingPolicyFromId(readHandshakeU8(A, cursor))
-  result.authTag = readFixed(A, cursor, int(ord(result.params.authTagLen)))
-  result.sealed = readLargeField(A, cursor)
-  if cursor != A.len or result.sealed.len == 0:
+  result.params.authTagLen = ameAuthTagLenFromId(r.takeU8(A))
+  result.params.padding = amePaddingPolicyFromId(r.takeU8(A))
+  result.authTag = r.takeFixed(A, int(ord(result.params.authTagLen)))
+  result.sealed = r.takeLarge(A, ameHandshakeFieldMax)
+  if not r.atEnd(A) or result.sealed.len == 0:
     raise newException(ValueError, "AME server hello wire value is invalid")
 
 proc encodeAmeClientFinish*(f: AmeClientFinish): ByteSeq {.
@@ -316,18 +233,18 @@ proc encodeAmeClientFinish*(f: AmeClientFinish): ByteSeq {.
   appendRecordHeader(result, ameClientFinishMagic)
   result.add(uint8(ord(f.params.authTagLen)))
   result.add(uint8(ord(f.params.padding)))
-  appendAmeBytes(result, f.authTag)
-  appendLargeField(result, f.sealed)
+  appendBytes(result, f.authTag)
+  appendLarge(result, f.sealed, ameHandshakeFieldMax, "AME handshake field")
 
 proc decodeAmeClientFinish*(A: openArray[uint8]): AmeClientFinish {.
     role: parser, tag: "appApi|codecBoundary|parsing".} =
   ## A: complete bounded AMF2 client finish bytes.
   var
-    cursor: int = 0
-  requireHandshakeHeader(A, ameClientFinishMagic, cursor)
-  result.params.authTagLen = ameAuthTagLenFromId(readHandshakeU8(A, cursor))
-  result.params.padding = amePaddingPolicyFromId(readHandshakeU8(A, cursor))
-  result.authTag = readFixed(A, cursor, int(ord(result.params.authTagLen)))
-  result.sealed = readLargeField(A, cursor)
-  if cursor != A.len or result.sealed.len == 0:
+    r: WireReader = wireReader("AME handshake")
+  requireHandshakeHeader(A, ameClientFinishMagic, r)
+  result.params.authTagLen = ameAuthTagLenFromId(r.takeU8(A))
+  result.params.padding = amePaddingPolicyFromId(r.takeU8(A))
+  result.authTag = r.takeFixed(A, int(ord(result.params.authTagLen)))
+  result.sealed = r.takeLarge(A, ameHandshakeFieldMax)
+  if not r.atEnd(A) or result.sealed.len == 0:
     raise newException(ValueError, "AME client finish wire value is invalid")

@@ -6,12 +6,6 @@ import ../../types
 import ../types
 import runePragmas
 
-proc appendDacBytes*(dst: var ByteSeq, A: openArray[uint8]) {.role: dataWriter.} =
-  ## dst: destination byte sequence.
-  ## A: byte range to append.
-  for b in A:
-    dst.add(b)
-
 proc appendDacZeroBytes*(dst: var ByteSeq, count: int) {.role: dataWriter.} =
   ## dst: destination byte sequence.
   ## count: number of zero bytes to append.
@@ -22,22 +16,6 @@ proc appendDacZeroBytes*(dst: var ByteSeq, count: int) {.role: dataWriter.} =
   while i < count:
     dst.add(0'u8)
     i = i + 1
-
-proc copyDacSpan*(A: openArray[uint8], offset, count: int): ByteSeq {.role: helper.} =
-  ## A: source bytes.
-  ## offset/count: span to copy.
-  var
-    i: int = 0
-  if offset < 0 or count < 0 or offset > A.len or count > A.len - offset:
-    raise newException(ValueError, "DAC body slice is out of bounds")
-  result = newSeq[uint8](count)
-  while i < count:
-    result[i] = A[offset + i]
-    i = i + 1
-
-proc copyDacBytes*(A: openArray[uint8]): ByteSeq {.role: helper.} =
-  ## A: source bytes to copy in full.
-  result = copyDacSpan(A, 0, A.len)
 
 proc rangeIsZero*(A: openArray[uint8], offset, count: int): bool {.role: parser.} =
   ## A: source bytes.

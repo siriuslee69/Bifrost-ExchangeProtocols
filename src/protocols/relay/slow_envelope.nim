@@ -44,7 +44,6 @@
 
 import ../types
 import ../ame/types
-import ../ame/level0/bytes
 import ../ame/level2/wire
 import ../ame/level2/seal_open
 import ../ame/level2/route_wire
@@ -63,13 +62,13 @@ proc encodeSlowEnvelope*(kind: AmeRouteKind, fifth: uint8,
     role: truthBuilder.} =
   ## kind/fifth: header bytes 4 and 5 (hops left, or the refusal reason).
   ## target/origin: the two ids. payload: carried as it is.
-  appendAmeBytes(result, relaySlowMagic)
+  appendBytes(result, relaySlowMagic)
   result.add(relaySlowVersion)
   result.add(uint8(ord(kind)))
   result.add(fifth)
   appendU64Le(result, target)
   appendU64Le(result, origin)
-  appendAmeBytes(result, payload)
+  appendBytes(result, payload)
 
 proc decodeSlowEnvelope*(A: openArray[uint8]): AmeRouteFrame {.role: parser.} =
   ## A: the opened plaintext of one AME data frame. Never raises; `ok`

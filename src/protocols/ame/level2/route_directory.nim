@@ -48,12 +48,6 @@ const
   ameRoutePageEntries* = 24
     ## Most directory entries in one frame (Def. 2).
 
-proc requireRouteLen(n, minimum: int, what: string) {.role: parser,
-    inline.} =
-  ## n/minimum/what: refuse a body shorter than its fixed part.
-  if n < minimum:
-    raise newException(ValueError, "AME route " & what & " is truncated")
-
 proc requireRouteName*(name: string) {.role: parser.} =
   ## name: one directory name, refused when it cannot be written.
   if name.len > ameRouteNameMax:
@@ -96,32 +90,28 @@ proc decodeRouteEntries(A: openArray[uint8],
     D: var AmeRouteDirectory) {.role: parser.} =
   ## A: whole plaintext, kind byte first. D: filled with the page.
   var
-    o: int = 6
+    r: WireReader = wireReader("AME route directory", 3)
     count: int = 0
     nameLen: int = 0
     e: AmeRouteEntry = default(AmeRouteEntry)
-  requireRouteLen(A.len, 6, "directory")
-  D.total = readU16Le(A, 3)
-  count = int(A[5])
+  D.total = r.takeU16(A)
+  count = int(r.takeU8(A))
   if count > ameRoutePageEntries or int(D.start) + count > int(D.total):
     raise newException(ValueError, "AME route directory page is invalid")
   while D.entries.len < count:
-    requireRouteLen(A.len, o + 9, "directory entry")
-    e.id = readU64Le(A, o)
-    nameLen = int(A[o + 8])
+    e.id = r.takeU64(A)
+    nameLen = int(r.takeU8(A))
     if nameLen > ameRouteNameMax:
       raise newException(ValueError, "AME route name is longer than 32 bytes")
-    requireRouteLen(A.len, o + 9 + nameLen, "directory name")
-    e.name = readText(A, o + 9, nameLen)
+    e.name = bytesToString(r.takeFixed(A, nameLen))
     D.entries.add(e)
-    o = o + 9 + nameLen
-  if o != A.len:
+  if not r.atEnd(A):
     raise newException(ValueError, "AME route directory has trailing bytes")
 
 proc decodeRouteDirectory(A: openArray[uint8]): AmeRouteDirectory {.
     role: parser, tag: "ame|parsing|wire".} =
   ## A: opened plaintext of one kind-0x14 frame.
-  requireRouteLen(A.len, 3, "directory message")
+  wireReader("AME route directory message").need(A, 3)
   result.start = readU16Le(A, 1)
   case A[0]
   of uint8(ord(araAsk)):

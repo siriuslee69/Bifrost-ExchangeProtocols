@@ -8,12 +8,6 @@ import ../../types
 import var_invariants
 import runePragmas
 
-proc appendAmeBytes*(dst: var ByteSeq, src: openArray[byte]) {.role: dataWriter.} =
-  ## dst: destination byte sequence.
-  ## src: bytes to append.
-  for b in src:
-    dst.add(b)
-
 proc appendAmeLabel*(dst: var ByteSeq, label: string) {.role: dataWriter.} =
   ## dst: destination byte sequence.
   ## label: ASCII label bytes to append.

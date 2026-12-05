@@ -95,7 +95,7 @@ proc encodeDacPackageManifest*(m: DacPackageManifest): ByteSeq {.role: helper.} 
   appendU16Le(result, m.parityCount)
   appendU16Le(result, m.groupSize)
   result.add(uint8(ord(m.repairMode)))
-  appendDacBytes(result, m.digest)
+  appendBytes(result, m.digest)
   appendU64Le(result, m.totalLen)
   result.add(m.nameLen)
 

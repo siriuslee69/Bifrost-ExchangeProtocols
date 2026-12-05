@@ -38,7 +38,7 @@ proc initDacPackageCommit*(packageId: uint64, digest: array[32, uint8],
 proc encodeDacPackageCommit*(c: DacPackageCommit): ByteSeq {.role: helper.} =
   ## c: package commit body to encode.
   appendU64Le(result, c.packageId)
-  appendDacBytes(result, c.digest)
+  appendBytes(result, c.digest)
   appendU16Le(result, c.dataCount)
   appendU16Le(result, c.repairCount)
   result.add(uint8(ord(c.status)))

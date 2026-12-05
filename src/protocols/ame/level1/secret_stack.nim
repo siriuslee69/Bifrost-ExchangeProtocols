@@ -58,7 +58,7 @@ proc carryAmeStack(L: AmeSuiteLayout, t: AmeMaskTier,
     return
   appendAmeLabel(seed, "AME-SECRET-STACK-CARRY-v1")
   appendU32Le(seed, uint32(previous.len))
-  appendAmeBytes(seed, previous)
+  appendBytes(seed, previous)
   result = hashAmeTier(L, t, seed, ameProtectionKeyLen)
   secureClearAmeBytes(seed)
 
@@ -113,14 +113,14 @@ proc stackAmeSecret*(L: AmeSuiteLayout, t: AmeMaskTier,
     raise newException(ValueError, "AME exchange shared secret is empty")
   appendAmeLabel(seed, "AME-SECRET-STACK-v1")
   appendU32Le(seed, uint32(carried.len))
-  appendAmeBytes(seed, carried)
+  appendBytes(seed, carried)
   appendU32Le(seed, uint32(binder.len))
-  appendAmeBytes(seed, binder)
+  appendBytes(seed, binder)
   seed.add(uint8(slot))
   seed.add(uint8(ord(algorithm)))
   appendU32Le(seed, generation)
   appendU32Le(seed, uint32(fresh.len))
-  appendAmeBytes(seed, fresh)
+  appendBytes(seed, fresh)
   result = hashAmeTier(L, t, seed, ameProtectionKeyLen)
   secureClearAmeBytes(seed)
   secureClearAmeBytes(carried)
@@ -177,7 +177,7 @@ proc appendSeedSlot(B: var ByteSeq, S: AmeExchangeState, i: int) {.
   B.add(uint8(ord(S.algorithms[i])))
   appendU32Le(B, S.generation[i])
   appendU32Le(B, uint32(S.stackedSecrets[i].len))
-  appendAmeBytes(B, S.stackedSecrets[i])
+  appendBytes(B, S.stackedSecrets[i])
 
 proc buildAmeExchangeSeed*(S: AmeExchangeState,
     selectedMask: uint8): ByteSeq {.role: truthBuilder,

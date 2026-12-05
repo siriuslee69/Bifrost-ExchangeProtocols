@@ -51,7 +51,6 @@
 import ../../types
 import ../../config
 import ../types
-import ../level0/bytes
 import ./wire
 import ./seal_open
 import ./epochs
@@ -174,7 +173,7 @@ proc openLivenessBody(S: var AmeSession, frame: openArray[uint8],
     return (false, 0'u32, opened.err)
   if opened.payload.len != ameLivenessBodyLen:
     return (false, 0'u32, "AME ping or pong has the wrong length")
-  result = (true, readU32(opened.payload, 0), "")
+  result = (true, readU32Le(opened.payload, 0), "")
 
 proc answerAmePing*(S: var AmeSession, carrier: AmeCarrier,
     frame: openArray[uint8]): ByteSeq {.role: orchestrator,

@@ -105,13 +105,6 @@ proc appendHandshakeString*(A: var ByteSeq, s: string) {.
   appendU32Le(A, uint32(s.len))
   appendAmeLabel(A, s)
 
-proc appendHandshakeBytes*(A: var ByteSeq, B: openArray[uint8]) {.
-    role: dataWriter.} =
-  ## A/B: destination and length-framed bytes.
-  requireAmeU32Len(B.len, "handshake bytes")
-  appendU32Le(A, uint32(B.len))
-  appendAmeBytes(A, B)
-
 proc appendHandshakeProofs*(A: var ByteSeq, P: openArray[ByteSeq]) {.
     role: dataWriter.} =
   ## A/P: destination and ordered signature proof stack.
@@ -120,7 +113,7 @@ proc appendHandshakeProofs*(A: var ByteSeq, P: openArray[ByteSeq]) {.
   requireAmeU32Len(P.len, "handshake proof count")
   appendU32Le(A, uint32(P.len))
   while i < P.len:
-    appendHandshakeBytes(A, P[i])
+    appendLarge(A, P[i])
     i = i + 1
 
 proc appendHandshakeI64*(A: var ByteSeq, v: int64) {.role: dataWriter.} =
@@ -139,7 +132,7 @@ proc appendIdentitySigningKeys(A: var ByteSeq,
     if K[i].publicKey.len == 0:
       raise newException(ValueError, "AME identity signing key is empty")
     A.add(uint8(ord(K[i].algorithm)))
-    appendHandshakeBytes(A, K[i].publicKey)
+    appendLarge(A, K[i].publicKey)
     i = i + 1
 
 proc copyByteStack*(K: openArray[ByteSeq]): seq[ByteSeq] {.role: helper.} =
@@ -501,7 +494,7 @@ proc ameIdentityKeyId*(K: openArray[AmeIdentitySigningKey]): string {.
   for k in K:
     A.add(uint8(ord(k.algorithm)))
     appendU32Le(A, uint32(k.publicKey.len))
-    appendAmeBytes(A, k.publicKey)
+    appendBytes(A, k.publicKey)
   for b in blake3AmeHash(A, 16):
     result.add("0123456789abcdef"[int(b shr 4)])
     result.add("0123456789abcdef"[int(b and 15'u8)])
@@ -599,65 +592,25 @@ proc verifyAmeIdentityCertificate*(c: AmeIdentityCertificate,
 ##   i64 validFrom | i64 validUntil
 ##   u32 proofCount | { u32+proof } ...        <- 0 for a pinned identity
 
-proc readCertU8(A: openArray[uint8], cursor: var int): uint8 {.role: parser.} =
-  ## A/cursor: consume one byte.
-  if cursor < 0 or cursor > A.len - 1:
-    raise newException(ValueError, "AME certificate value is truncated")
-  result = A[cursor]
-  cursor = cursor + 1
-
-proc readCertU32(A: openArray[uint8], cursor: var int): uint32 {.
+proc readCertString*(A: openArray[uint8], r: var WireReader): string {.
     role: parser.} =
-  ## A/cursor: consume one little-endian u32.
-  if cursor < 0 or cursor > A.len - 4:
-    raise newException(ValueError, "AME certificate value is truncated")
-  result = uint32(A[cursor]) or (uint32(A[cursor + 1]) shl 8) or
-    (uint32(A[cursor + 2]) shl 16) or (uint32(A[cursor + 3]) shl 24)
-  cursor = cursor + 4
-
-proc readCertU64(A: openArray[uint8], cursor: var int): uint64 {.
-    role: parser.} =
-  ## A/cursor: consume one little-endian u64.
+  ## A/r: consume one bounded identity text field.
   var
-    i: int = 0
-  if cursor < 0 or cursor > A.len - 8:
-    raise newException(ValueError, "AME certificate value is truncated")
-  while i < 8:
-    result = result or (uint64(A[cursor + i]) shl (8 * i))
-    i = i + 1
-  cursor = cursor + 8
-
-proc readCertField*(A: openArray[uint8], cursor: var int,
-    maximum: uint32): ByteSeq {.role: parser.} =
-  ## A/cursor/maximum: consume one bounded length-framed field.
-  var
-    n: int = checkedAmeWireLen(readCertU32(A, cursor), maximum,
-      "AME certificate field")
-  if cursor > A.len - n:
-    raise newException(ValueError, "AME certificate field is truncated")
-  if n > 0:
-    result = @A[cursor ..< cursor + n]
-  cursor = cursor + n
-
-proc readCertString*(A: openArray[uint8], cursor: var int): string {.
-    role: parser.} =
-  ## A/cursor: consume one bounded identity text field.
-  var
-    B: ByteSeq = readCertField(A, cursor, ameHandshakeTextMax)
+    B: ByteSeq = r.takeLarge(A, ameHandshakeTextMax)
     i: int = 0
   result.setLen(B.len)
   while i < B.len:
     result[i] = char(B[i])
     i = i + 1
 
-proc readBlockProofs*(A: openArray[uint8], cursor: var int): seq[ByteSeq] {.
+proc readBlockProofs*(A: openArray[uint8], r: var WireReader): seq[ByteSeq] {.
     role: parser.} =
-  ## A/cursor: consume one bounded ordered proof stack.
+  ## A/r: consume one bounded ordered proof stack.
   var
-    n: int = int(checkedAmeWireLen(readCertU32(A, cursor),
+    n: int = int(checkedAmeWireLen(r.takeU32(A),
       uint32(ameMaxAlgorithmSlots), "AME proof count"))
   while result.len < n:
-    result.add(readCertField(A, cursor, ameSignatureProofMax))
+    result.add(r.takeLarge(A, ameSignatureProofMax))
 
 proc signatureAlgorithmFromByte*(v: uint8): AmeSignatureAlgorithm {.
     role: parser.} =
@@ -668,8 +621,8 @@ proc signatureAlgorithmFromByte*(v: uint8): AmeSignatureAlgorithm {.
   result = AmeSignatureAlgorithm(v)
 
 proc decodeCertificateSubject*(A: openArray[uint8],
-    cursor: var int): AmeIdentityCertificate {.role: parser.} =
-  ## A/cursor: consume the signed portion of one certificate. The proof stack
+    r: var WireReader): AmeIdentityCertificate {.role: parser.} =
+  ## A/r: consume the signed portion of one certificate. The proof stack
   ## is read separately, because the signed portion must never contain the
   ## signatures over itself.
   var
@@ -679,29 +632,28 @@ proc decodeCertificateSubject*(A: openArray[uint8],
     i: int = 0
   label = @[]
   appendAmeLabel(label, "AME-CERTIFICATE-v3")
-  if cursor < 0 or cursor > A.len - label.len - 1:
-    raise newException(ValueError, "AME certificate value is truncated")
+  r.need(A, label.len + 1)
   while i < label.len:
-    if A[cursor + i] != label[i]:
+    if A[r.pos + i] != label[i]:
       raise newException(ValueError, "AME certificate identity mismatch")
     i = i + 1
-  cursor = cursor + label.len
-  if readCertU8(A, cursor) != ameCertificateVersion:
+  r.pos = r.pos + label.len
+  if r.takeU8(A) != ameCertificateVersion:
     raise newException(ValueError, "AME certificate version mismatch")
-  result.serial = readCertU64(A, cursor)
-  result.authority = readCertString(A, cursor)
-  result.subject = readCertString(A, cursor)
-  count = int(readCertU8(A, cursor))
+  result.serial = r.takeU64(A)
+  result.authority = readCertString(A, r)
+  result.subject = readCertString(A, r)
+  count = int(r.takeU8(A))
   if count == 0 or count > ameMaxAlgorithmSlots:
     raise newException(ValueError, "AME certificate signing-key count is invalid")
   while result.signingKeys.len < count:
-    key.algorithm = signatureAlgorithmFromByte(readCertU8(A, cursor))
-    key.publicKey = readCertField(A, cursor, ameIdentityKeyMax)
+    key.algorithm = signatureAlgorithmFromByte(r.takeU8(A))
+    key.publicKey = r.takeLarge(A, ameIdentityKeyMax)
     if key.publicKey.len == 0:
       raise newException(ValueError, "AME certificate signing key is empty")
     result.signingKeys.add(key)
-  result.validFromUnix = cast[int64](readCertU64(A, cursor))
-  result.validUntilUnix = cast[int64](readCertU64(A, cursor))
+  result.validFromUnix = cast[int64](r.takeU64(A))
+  result.validUntilUnix = cast[int64](r.takeU64(A))
 
 proc encodeAmeIdentityCertificate*(c: AmeIdentityCertificate): ByteSeq {.
     role: dataWriter, tag: "appApi|codecBoundary".} =
@@ -723,16 +675,16 @@ proc decodeAmeIdentityCertificate*(A: openArray[uint8]):
     tag: "appApi|codecBoundary|parsing".} =
   ## A: complete bounded certificate or pinned identity descriptor bytes.
   var
-    cursor: int = 0
+    r: WireReader = wireReader("AME certificate")
     certificateShape: bool = false
     pinnedShape: bool = false
-  result = decodeCertificateSubject(A, cursor)
-  result.authorityProofs = readBlockProofs(A, cursor)
+  result = decodeCertificateSubject(A, r)
+  result.authorityProofs = readBlockProofs(A, r)
   certificateShape = result.authority.len > 0 and
     result.authorityProofs.len > 0 and result.serial > 0'u64
   pinnedShape = result.authority.len == 0 and
     result.authorityProofs.len == 0 and result.serial == 0'u64
-  if cursor != A.len or result.subject.len == 0 or
+  if not r.atEnd(A) or result.subject.len == 0 or
       result.signingKeys.len == 0 or
       result.validUntilUnix <= result.validFromUnix or
       result.validFromUnix < 0 or

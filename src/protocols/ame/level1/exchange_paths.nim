@@ -340,12 +340,6 @@ proc initAmeExchangeState*(A: AmeKemAlgorithms): AmeExchangeState {.
     raise newException(ValueError, "AME exchange state layout is invalid")
   result.algorithms = A
 
-proc appendPathBytes(A: var ByteSeq, B: openArray[uint8]) {.
-    role: dataWriter.} =
-  ## A/B: destination and length-framed bytes.
-  appendU32Le(A, uint32(B.len))
-  appendAmeBytes(A, B)
-
 proc encodeAmeExchangeRequest*(r: AmeExchangeRequest): ByteSeq {.
     role: dataWriter.} =
   ## r: request -> the bytes in the box above.
@@ -365,12 +359,12 @@ proc encodeAmeExchangeOfferCore(o: AmeExchangeOffer): ByteSeq {.
   ## o: canonical wire transaction and KEM public keys without proof fields.
   appendU32Le(result, o.requestId)
   appendU32Le(result, o.baseEpochId)
-  appendPathBytes(result, encodeAmeExchangeRequest(o.request))
+  appendLarge(result, encodeAmeExchangeRequest(o.request))
   if o.publicKeys.len != selectedAlgorithmCount(o.request):
     raise newException(ValueError, "AME exchange offer public-key count mismatch")
   appendU32Le(result, uint32(o.publicKeys.len))
   for key in o.publicKeys:
-    appendPathBytes(result, key)
+    appendLarge(result, key)
 
 proc answerAmeExchangeOffer*(A: AmeKemAlgorithms, o: AmeExchangeOffer): tuple[
     reply: AmeExchangeReply, sharedSecrets: seq[ByteSeq]] {.
@@ -387,7 +381,7 @@ proc encodeAmeExchangeOfferSubject*(o: AmeExchangeOffer): ByteSeq {.
     role: truthBuilder.} =
   ## o: domain-separated KEM public-key offer excluding its signatures.
   appendAmeLabel(result, "AME-KEM-OFFER-v1")
-  appendAmeBytes(result, encodeAmeExchangeOfferCore(o))
+  appendBytes(result, encodeAmeExchangeOfferCore(o))
 
 proc encodeAmeExchangeReplySubject*(o: AmeExchangeOffer,
     r: AmeExchangeReply): ByteSeq {.role: truthBuilder.} =
@@ -397,16 +391,16 @@ proc encodeAmeExchangeReplySubject*(o: AmeExchangeOffer,
       r.request.targetTier != o.request.targetTier:
     raise newException(ValueError, "AME exchange reply transaction mismatch")
   appendAmeLabel(result, "AME-KEM-REPLY-v1")
-  appendPathBytes(result, encodeAmeExchangeOfferSubject(o))
+  appendLarge(result, encodeAmeExchangeOfferSubject(o))
   appendU32Le(result, r.requestId)
   appendU32Le(result, r.baseEpochId)
-  appendPathBytes(result, encodeAmeExchangeRequest(r.request))
+  appendLarge(result, encodeAmeExchangeRequest(r.request))
   if r.envelopes.len != selectedAlgorithmCount(r.request):
     raise newException(ValueError, "AME exchange reply envelope count mismatch")
   appendU32Le(result, uint32(r.envelopes.len))
   for envelope in r.envelopes:
-    appendPathBytes(result, envelope.ciphertext)
-    appendPathBytes(result, envelope.senderPublicKey)
+    appendLarge(result, envelope.ciphertext)
+    appendLarge(result, envelope.senderPublicKey)
 
 proc openAmeExchangeReply*(A: AmeKemAlgorithms, o: AmeExchangeOffer,
     r: AmeExchangeReply,
@@ -424,7 +418,7 @@ proc encodeAmeExchangeOffer*(o: AmeExchangeOffer): ByteSeq {.
   result = encodeAmeExchangeOfferCore(o)
   appendU32Le(result, uint32(o.signatures.len))
   for signature in o.signatures:
-    appendPathBytes(result, signature)
+    appendLarge(result, signature)
 
 proc ameAuthTagLenFromId*(id: uint8): AmeAuthTagLen {.role: parser.} =
   ## id: the one byte a peer used to name a tag length. Only the three
@@ -443,15 +437,6 @@ proc exchangeProofFromId(id: uint8): AmeExchangeProof {.role: parser.} =
   of 1'u8: result = aepSignatures
   else:
     raise newException(ValueError, "AME exchange proof kind is not 0 or 1")
-
-proc readPathU32(A: openArray[uint8], cursor: var int,
-    what: string): uint32 {.role: parser.} =
-  ## A/cursor/what: source, cursor, and field label for a little-endian u32.
-  if cursor < 0 or cursor > A.len - 4:
-    raise newException(ValueError, "AME " & what & " is truncated")
-  result = uint32(A[cursor]) or (uint32(A[cursor + 1]) shl 8) or
-    (uint32(A[cursor + 2]) shl 16) or (uint32(A[cursor + 3]) shl 24)
-  cursor = cursor + 4
 
 proc initAmeExchangeOffer*(requestId, baseEpochId: uint32,
     r: AmeExchangeRequest, publicKeys: openArray[ByteSeq]): AmeExchangeOffer {.
@@ -495,41 +480,29 @@ proc decodeAmeExchangeRequest*(A: AmeKemAlgorithms, current: uint8,
     padding: amePaddingPolicyFromId(B[o + 2])),
     exchangeProofFromId(B[o]))
 
-proc readPathBytes(A: openArray[uint8], cursor: var int,
-    what: string): ByteSeq {.role: parser.} =
-  ## A/cursor/what: source, cursor, and bounded length-framed bytes.
-  var n: int = checkedAmeWireLen(readPathU32(A, cursor, what & " length"),
-    ameMaxExchangeComponentLen, what)
-  if n < 0 or cursor > A.len - n:
-    raise newException(ValueError, "AME " & what & " is truncated")
-  result = @A[cursor ..< cursor + n]
-  cursor = cursor + n
-
 proc decodeAmeExchangeOffer*(A: AmeKemAlgorithms, current: uint8,
     B: openArray[uint8]): AmeExchangeOffer {.role: parser.} =
   ## A/current/B: layout, KEM mask switched on now (0 in a handshake), bytes.
   var
-    cursor: int = 0
+    r: WireReader = wireReader("AME exchange")
     count: int = 0
     requestBytes: ByteSeq = @[]
     signatures: seq[ByteSeq] = @[]
-  result.requestId = readPathU32(B, cursor, "exchange request id")
-  result.baseEpochId = readPathU32(B, cursor, "exchange base epoch")
-  requestBytes = readPathBytes(B, cursor, "exchange request")
+  result.requestId = r.takeU32(B)
+  result.baseEpochId = r.takeU32(B)
+  requestBytes = r.takeLarge(B, ameMaxExchangeComponentLen)
   result.request = decodeAmeExchangeRequest(A, current, requestBytes)
-  count = checkedAmeWireLen(readPathU32(B, cursor,
-    "exchange public-key count"), uint32(ameMaxAlgorithmSlots),
+  count = checkedAmeWireLen(r.takeU32(B), uint32(ameMaxAlgorithmSlots),
     "exchange public-key count")
   if count != selectedAlgorithmCount(result.request):
     raise newException(ValueError, "AME exchange offer public-key count mismatch")
   while result.publicKeys.len < count:
-    result.publicKeys.add(readPathBytes(B, cursor, "exchange public key"))
-  count = checkedAmeWireLen(readPathU32(B, cursor,
-    "exchange signature count"), uint32(ameMaxAlgorithmSlots),
+    result.publicKeys.add(r.takeLarge(B, ameMaxExchangeComponentLen))
+  count = checkedAmeWireLen(r.takeU32(B), uint32(ameMaxAlgorithmSlots),
     "exchange signature count")
   while result.signatures.len < count:
-    result.signatures.add(readPathBytes(B, cursor, "exchange signature"))
-  if cursor != B.len:
+    result.signatures.add(r.takeLarge(B, ameMaxExchangeComponentLen))
+  if not r.atEnd(B):
     raise newException(ValueError, "AME exchange offer has trailing bytes")
   signatures = result.signatures
   result = initAmeExchangeOffer(result.requestId, result.baseEpochId,
@@ -541,44 +514,41 @@ proc encodeAmeExchangeReply*(r: AmeExchangeReply): ByteSeq {.
   ## r: canonical exchange reply bytes carrying the exact target tier again.
   appendU32Le(result, r.requestId)
   appendU32Le(result, r.baseEpochId)
-  appendPathBytes(result, encodeAmeExchangeRequest(r.request))
+  appendLarge(result, encodeAmeExchangeRequest(r.request))
   if r.requestId == 0'u32 or
       r.envelopes.len != selectedAlgorithmCount(r.request):
     raise newException(ValueError, "AME exchange reply is invalid")
   appendU32Le(result, uint32(r.envelopes.len))
   for envelope in r.envelopes:
-    appendPathBytes(result, envelope.ciphertext)
-    appendPathBytes(result, envelope.senderPublicKey)
+    appendLarge(result, envelope.ciphertext)
+    appendLarge(result, envelope.senderPublicKey)
   appendU32Le(result, uint32(r.signatures.len))
   for signature in r.signatures:
-    appendPathBytes(result, signature)
+    appendLarge(result, signature)
 
 proc decodeAmeExchangeReply*(A: AmeKemAlgorithms, current: uint8,
     B: openArray[uint8]): AmeExchangeReply {.role: parser.} =
   ## A/current/B: layout, KEM mask switched on now (0 in a handshake), bytes.
   var
-    cursor: int = 0
+    r: WireReader = wireReader("AME exchange")
     count: int = 0
     requestBytes: ByteSeq = @[]
     envelope: AmeKemEnvelope = default(AmeKemEnvelope)
-  result.requestId = readPathU32(B, cursor, "exchange reply id")
-  result.baseEpochId = readPathU32(B, cursor, "exchange reply base epoch")
-  requestBytes = readPathBytes(B, cursor, "exchange reply request")
+  result.requestId = r.takeU32(B)
+  result.baseEpochId = r.takeU32(B)
+  requestBytes = r.takeLarge(B, ameMaxExchangeComponentLen)
   result.request = decodeAmeExchangeRequest(A, current, requestBytes)
-  count = checkedAmeWireLen(readPathU32(B, cursor,
-    "exchange envelope count"), uint32(ameMaxAlgorithmSlots),
+  count = checkedAmeWireLen(r.takeU32(B), uint32(ameMaxAlgorithmSlots),
     "exchange envelope count")
   if count != selectedAlgorithmCount(result.request):
     raise newException(ValueError, "AME exchange reply envelope count mismatch")
   while result.envelopes.len < count:
-    envelope.ciphertext = readPathBytes(B, cursor, "KEM ciphertext")
-    envelope.senderPublicKey = readPathBytes(B, cursor, "KEM sender key")
+    envelope.ciphertext = r.takeLarge(B, ameMaxExchangeComponentLen)
+    envelope.senderPublicKey = r.takeLarge(B, ameMaxExchangeComponentLen)
     result.envelopes.add(envelope)
-  count = checkedAmeWireLen(readPathU32(B, cursor,
-    "exchange reply signature count"), uint32(ameMaxAlgorithmSlots),
+  count = checkedAmeWireLen(r.takeU32(B), uint32(ameMaxAlgorithmSlots),
     "exchange reply signature count")
   while result.signatures.len < count:
-    result.signatures.add(readPathBytes(B, cursor,
-      "exchange reply signature"))
-  if cursor != B.len or result.requestId == 0'u32:
+    result.signatures.add(r.takeLarge(B, ameMaxExchangeComponentLen))
+  if not r.atEnd(B) or result.requestId == 0'u32:
     raise newException(ValueError, "AME exchange reply is invalid")

@@ -4,7 +4,6 @@
 
 import ../../types
 import ../types
-import ../level0/body_codec
 import ../../byte_codec
 import runePragmas
 
@@ -27,7 +26,7 @@ proc initDacPackageChunk*(packageId: uint64, groupId: uint32,
   result.groupId = groupId
   result.chunkId = chunkId
   result.offset = offset
-  result.payload = copyDacBytes(payload)
+  result.payload = @(payload)
 
 proc encodeDacPackageChunk*(c: DacPackageChunk): ByteSeq {.role: helper.} =
   ## c: package chunk body to encode.
@@ -35,11 +34,11 @@ proc encodeDacPackageChunk*(c: DacPackageChunk): ByteSeq {.role: helper.} =
   appendU32Le(result, c.groupId)
   appendU16Le(result, c.chunkId)
   appendU32Le(result, c.offset)
-  appendDacBytes(result, c.payload)
+  appendBytes(result, c.payload)
 
 proc decodeDacPackageChunk*(A: openArray[uint8]): DacPackageChunk {.role: parser.} =
   ## A: package chunk body bytes.
   if A.len < dacPackageChunkHeaderLen:
     raise newException(ValueError, "DAC package chunk body too short")
   result = initDacPackageChunk(readU64Le(A, 0), readU32Le(A, 8),
-    readU16Le(A, 12), readU32Le(A, 14), copyDacSpan(A, 18, A.len - 18))
+    readU16Le(A, 12), readU32Le(A, 14), copySpan(A, 18, A.len - 18, "DAC body"))

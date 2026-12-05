@@ -113,7 +113,7 @@ proc appendRosterSigningKeys(A: var ByteSeq,
   A.add(uint8(K.len))
   while i < K.len:
     A.add(uint8(ord(K[i].algorithm)))
-    appendHandshakeBytes(A, K[i].publicKey)
+    appendLarge(A, K[i].publicKey)
     i = i + 1
 
 proc encodeGroupRoster*(R: GroupRoster): ByteSeq {.role: dataWriter.} =

@@ -10,13 +10,6 @@ import ../level1/path_triggers
 import ../../byte_codec
 import runePragmas
 
-proc readAgreementU32(A: openArray[uint8], o: int): uint32 {.role: parser.} =
-  ## A/o: source bytes and little-endian offset.
-  if o < 0 or o > A.len - 4:
-    raise newException(ValueError, "AME agreement is truncated")
-  result = uint32(A[o]) or (uint32(A[o + 1]) shl 8) or
-    (uint32(A[o + 2]) shl 16) or (uint32(A[o + 3]) shl 24)
-
 proc initAmeAgreementProposal*(proposalId: uint32,
     L: AmeSuiteLayout, initialTier: AmeMaskTier): AmeAgreementProposal {.
     role: configurator.} =
@@ -62,8 +55,8 @@ proc encodeAmeAgreementProposal*(p: AmeAgreementProposal): ByteSeq {.
     tier: ByteSeq = encodeAmeMaskTier(p.initialTier)
   appendU32Le(result, p.proposalId)
   appendU32Le(result, uint32(layout.len))
-  appendAmeBytes(result, layout)
-  appendAmeBytes(result, tier)
+  appendBytes(result, layout)
+  appendBytes(result, tier)
 
 proc decodeAmeAgreementProposal*(A: openArray[uint8]): AmeAgreementProposal {.
     role: parser.} =
@@ -73,8 +66,8 @@ proc decodeAmeAgreementProposal*(A: openArray[uint8]): AmeAgreementProposal {.
     n: int = 0
   if A.len < 20:
     raise newException(ValueError, "AME agreement proposal is too short")
-  proposalId = readAgreementU32(A, 0)
-  n = checkedAmeWireLen(readAgreementU32(A, 4),
+  proposalId = readU32Le(A, 0)
+  n = checkedAmeWireLen(readU32Le(A, 4),
     uint32(defaultAmeMaxFrameBytes), "AME agreement layout")
   if n <= 0 or A.len != 8 + n + 11:
     raise newException(ValueError, "AME agreement proposal length mismatch")
@@ -94,7 +87,7 @@ proc encodeAmeAgreementDecision*(d: AmeAgreementDecision): ByteSeq {.
   requireAmeU32Len(d.reason.len, "agreement reason")
   appendU32Le(result, d.proposalId)
   result.add(if d.accepted: 1'u8 else: 0'u8)
-  appendAmeBytes(result, d.selectionHash)
+  appendBytes(result, d.selectionHash)
   appendU32Le(result, uint32(d.reason.len))
   for c in d.reason:
     result.add(uint8(ord(c)))
@@ -107,12 +100,12 @@ proc decodeAmeAgreementDecision*(A: openArray[uint8]): AmeAgreementDecision {.
     i: int = 0
   if A.len < 41 or A[4] > 1'u8:
     raise newException(ValueError, "AME agreement decision is invalid")
-  result.proposalId = readAgreementU32(A, 0)
+  result.proposalId = readU32Le(A, 0)
   result.accepted = A[4] == 1'u8
   result.selectionHash = @A[5 .. 36]
   if result.proposalId == 0'u32:
     raise newException(ValueError, "AME agreement decision id must be positive")
-  n = checkedAmeWireLen(readAgreementU32(A, 37), 4096'u32,
+  n = checkedAmeWireLen(readU32Le(A, 37), 4096'u32,
     "agreement reason")
   if A.len != 41 + n:
     raise newException(ValueError, "AME agreement decision length mismatch")

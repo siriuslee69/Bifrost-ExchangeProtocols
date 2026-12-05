@@ -33,7 +33,7 @@ proc appendDumpName(A: var ByteSeq, s: string) {.role: dataWriter, inline.} =
   ## A/s: s with its u16 length in front.
   requireAmeU16Len(s.len, "dump name")
   appendU16Le(A, uint16(s.len))
-  appendAmeBytes(A, toOpenArrayByte(s, 0, s.len - 1))
+  appendBytes(A, toOpenArrayByte(s, 0, s.len - 1))
 
 proc takeDumpName(A: openArray[uint8], o: var int): string {.role: parser.} =
   ## A/o: a u16-sized name at o; o moves past it. Raises when it runs out.
@@ -66,7 +66,7 @@ proc encodeDumpRecord*(R: DumpRecord): ByteSeq {.role: dataWriter,
   appendDumpName(result, R.sender)
   requireAmeU32Len(R.body.len, "dump body")
   appendU32Le(result, uint32(R.body.len))
-  appendAmeBytes(result, R.body)
+  appendBytes(result, R.body)
 
 proc decodeDumpRecord*(A: openArray[uint8], o: var int): DumpRecord {.
     role: parser, tag: "dump|wire".} =

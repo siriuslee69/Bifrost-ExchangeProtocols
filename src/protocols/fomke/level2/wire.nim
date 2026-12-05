@@ -34,7 +34,6 @@
 
 import ../../types
 import ../../ame/types
-import ../../ame/level0/bytes
 import ../types
 import ../../byte_codec
 import runePragmas
@@ -114,8 +113,8 @@ proc encodeFomkeMessage*(m: FomkeMessage): ByteSeq {.role: dataWriter,
   appendU32Le(result, m.epoch)
   appendU64Le(result, m.index)
   result.add(uint8(ord(m.senderLane)))
-  appendAmeBytes(result, m.authTag)
-  appendAmeBytes(result, m.ciphertext)
+  appendBytes(result, m.authTag)
+  appendBytes(result, m.ciphertext)
 
 proc decodeFomkeMessage*(A: openArray[uint8],
     tagLen: AmeAuthTagLen): FomkeMessage {.role: parser,
@@ -170,7 +169,7 @@ proc encodeFomkeUpgradeCommit*(c: FomkeUpgradeCommit): ByteSeq {.
     appendU32Le(result, c.generations[i])
     i = i + 1
   result.add(uint8(c.confirmationTag.len))
-  appendAmeBytes(result, c.confirmationTag)
+  appendBytes(result, c.confirmationTag)
 
 proc decodeFomkeUpgradeCommit*(A: openArray[uint8]): FomkeUpgradeCommit {.
     role: parser,

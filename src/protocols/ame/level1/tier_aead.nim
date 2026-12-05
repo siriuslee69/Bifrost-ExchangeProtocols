@@ -134,7 +134,7 @@ proc normalizeMac(A: openArray[byte], wanted: int): ByteSeq {.role: helper,
     return @A
   appendAmeLabel(seed, "AME-MAC-NORMALIZE-v1")
   appendU32Le(seed, uint32(A.len))
-  appendAmeBytes(seed, A)
+  appendBytes(seed, A)
   result = blake3AmeHash(seed, wanted)
 
 proc ameTierAuthInput*(L: AmeSuiteLayout, t: AmeMaskTier, tagLen: AmeAuthTagLen,
@@ -152,15 +152,15 @@ proc ameTierAuthInput*(L: AmeSuiteLayout, t: AmeMaskTier, tagLen: AmeAuthTagLen,
   ## shortened. Every variable field carries its length in front, so two
   ## different field splits can never produce the same bytes.
   appendAmeLabel(result, "AME-TIER-AEAD-v1")
-  appendAmeBytes(result, encodeAmeSuiteLayout(L))
-  appendAmeBytes(result, encodeAmeMaskTier(t))
+  appendBytes(result, encodeAmeSuiteLayout(L))
+  appendBytes(result, encodeAmeMaskTier(t))
   result.add(uint8(ord(tagLen)))
   appendU32Le(result, uint32(aad.len))
-  appendAmeBytes(result, aad)
+  appendBytes(result, aad)
   appendU32Le(result, uint32(nonce.len))
-  appendAmeBytes(result, nonce)
+  appendBytes(result, nonce)
   appendU32Le(result, uint32(cipher.len))
-  appendAmeBytes(result, cipher)
+  appendBytes(result, cipher)
 
 proc ameTierCrypt*(L: AmeSuiteLayout, t: AmeMaskTier,
     material, msg: openArray[byte]): ByteSeq {.role: encryptor,

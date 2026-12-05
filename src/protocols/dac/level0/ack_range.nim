@@ -4,7 +4,6 @@
 
 import ../../types
 import ../types
-import ./body_codec
 import ../../byte_codec
 import runePragmas
 
@@ -246,7 +245,7 @@ proc decodeDacAckRange*(A: openArray[uint8]): DacAckRange {.role: parser.} =
     if A.len != dacAckRangeHeaderLen + gapBytes:
       raise newException(ValueError, "DAC ACK gap bitmap length mismatch")
     return initDacAckGapMap(readU32Le(A, 0), A[6],
-      copyDacSpan(A, dacAckRangeHeaderLen, gapBytes))
+      copySpan(A, dacAckRangeHeaderLen, gapBytes, "DAC body"))
   if A.len != dacAckRangeHeaderLen + (rangeCount * dacAckRangeEntryLen):
     raise newException(ValueError, "DAC ACK range body length mismatch")
   result = initDacAckRange(readU32Le(A, 0), A[6])

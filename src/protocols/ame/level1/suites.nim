@@ -289,12 +289,7 @@ proc encodeNibbleLayout[P](B: var ByteSeq, L: P) {.role: dataWriter.} =
     B.add(packed)
     i = i + 2
 
-proc requireSuiteBytes(A: openArray[uint8], cursor, n: int) {.role: parser.} =
-  ## A/cursor/n: bounds check for exact layout parsing.
-  if cursor < 0 or n < 0 or cursor > A.len - n:
-    raise newException(ValueError, "AME suite layout is truncated")
-
-proc decodeNibbleLayout[P](A: openArray[uint8], cursor: var int, L: var P,
+proc decodeNibbleLayout[P](A: openArray[uint8], r: var WireReader, L: var P,
     what: string) {.role: parser.} =
   ## A/cursor: layout bytes, and where this family starts (moved past it)
   ## L/what: the family filled in, and its name for an error message.
@@ -308,15 +303,13 @@ proc decodeNibbleLayout[P](A: openArray[uint8], cursor: var int, L: var P,
     packed: uint8 = 0'u8
     id: uint8 = 0'u8
     i: int = 0
-  requireSuiteBytes(A, cursor, 1)
-  n = int(A[cursor])
+  n = int(r.takeU8(A))
   packedLen = (n + 1) div 2
   requirePathLength(n, what)
-  cursor = cursor + 1
-  requireSuiteBytes(A, cursor, packedLen)
+  r.need(A, packedLen)
   L.length = uint8(n)
   while i < n:
-    packed = A[cursor + (i div 2)]
+    packed = A[r.pos + (i div 2)]
     id = if (i and 1) == 0: packed shr 4 else: packed and 0x0f'u8
     if id < uint8(ord(low(E))) or id > uint8(ord(high(E))):
       raise newException(ValueError, "AME " & what & " algorithm id is unknown")
@@ -324,35 +317,30 @@ proc decodeNibbleLayout[P](A: openArray[uint8], cursor: var int, L: var P,
       requireWireOrder(uint8(ord(L.algorithms[i - 1])), id, what)
     L.algorithms[i] = E(id)
     i = i + 1
-  if (n and 1) != 0 and (A[cursor + packedLen - 1] and 0x0f'u8) != 0'u8:
+  if (n and 1) != 0 and (A[r.pos + packedLen - 1] and 0x0f'u8) != 0'u8:
     raise newException(ValueError, "AME " & what & " layout padding is non-zero")
-  cursor = cursor + packedLen
+  r.pos = r.pos + packedLen
 
 proc decodeAmeSuiteLayout*(A: openArray[uint8]): AmeSuiteLayout {.
     role: parser.} =
   ## A: canonical immutable layout bytes.
   var
-    cursor: int = 0
+    r: WireReader = wireReader("AME suite layout")
     n: int = 0
     kemBytes: ByteSeq = @[]
-  requireSuiteBytes(A, cursor, 2)
-  if A[cursor] != 2'u8:
+  if r.takeU8(A) != 2'u8:
     raise newException(ValueError, "AME suite layout version mismatch")
-  cursor = cursor + 1
-  n = int(A[cursor])
+  r.need(A, 1)
+  n = int(A[r.pos])
   requirePathLength(n, "KEM")
-  requireSuiteBytes(A, cursor, n + 1)
-  kemBytes = newSeq[uint8](n + 1)
-  for i in 0 .. n:
-    kemBytes[i] = A[cursor + i]
+  kemBytes = r.takeFixed(A, n + 1)
   result.kems = decodeAmeKemAlgorithms(kemBytes)
-  cursor = cursor + n + 1
-  decodeNibbleLayout(A, cursor, result.ciphers, "cipher")
-  decodeNibbleLayout(A, cursor, result.macs, "MAC")
-  decodeNibbleLayout(A, cursor, result.hashes, "hash")
-  decodeNibbleLayout(A, cursor, result.signatures, "signature")
-  decodeNibbleLayout(A, cursor, result.kdfs, "KDF")
-  if cursor != A.len:
+  decodeNibbleLayout(A, r, result.ciphers, "cipher")
+  decodeNibbleLayout(A, r, result.macs, "MAC")
+  decodeNibbleLayout(A, r, result.hashes, "hash")
+  decodeNibbleLayout(A, r, result.signatures, "signature")
+  decodeNibbleLayout(A, r, result.kdfs, "KDF")
+  if not r.atEnd(A):
     raise newException(ValueError, "AME suite layout has trailing bytes")
   result = initAmeSuiteLayout(result.kems, result.ciphers, result.macs,
     result.hashes, result.signatures, result.kdfs)
@@ -453,10 +441,10 @@ proc hashAmeTier*(L: AmeSuiteLayout, t: AmeMaskTier,
   if outLen <= 0:
     raise newException(ValueError, "AME hash length must be positive")
   appendAmeLabel(seed, "AME-HASH-TIER-v2")
-  appendAmeBytes(seed, encodeAmeSuiteLayout(L))
-  appendAmeBytes(seed, encodeAmeMaskTier(t))
+  appendBytes(seed, encodeAmeSuiteLayout(L))
+  appendBytes(seed, encodeAmeMaskTier(t))
   appendU32Le(seed, uint32(A.len))
-  appendAmeBytes(seed, A)
+  appendBytes(seed, A)
   result = newSeq[byte](outLen)
   while i < int(L.hashes.length):
     if algorithmSlotSelected(t.masks.hash, i):
@@ -483,10 +471,10 @@ proc signatureSubject(L: AmeSuiteLayout, t: AmeMaskTier,
     msg: openArray[byte]): ByteSeq {.role: truthBuilder.} =
   ## L/t/msg: canonical tier-bound signature subject.
   appendAmeLabel(result, "AME-SIGNATURE-TIER-v2")
-  appendAmeBytes(result, encodeAmeSuiteLayout(L))
-  appendAmeBytes(result, encodeAmeMaskTier(t))
+  appendBytes(result, encodeAmeSuiteLayout(L))
+  appendBytes(result, encodeAmeMaskTier(t))
   appendU32Le(result, uint32(msg.len))
-  appendAmeBytes(result, msg)
+  appendBytes(result, msg)
 
 proc signAmeTier*(L: AmeSuiteLayout, t: AmeMaskTier,
     msg: openArray[byte], secretKeys: openArray[ByteSeq]): seq[ByteSeq] {.

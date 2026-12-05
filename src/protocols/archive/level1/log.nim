@@ -33,6 +33,7 @@
 ## storing side keeps each position write-once and refuses the second.
 
 import ../../types
+import ../../byte_codec
 import ../../ame/types
 import ../../ame/level0/bytes
 import ../../ame/level1/suites
@@ -85,8 +86,8 @@ proc archiveLogAad(S: ArchiveSpace, header: openArray[uint8]): ByteSeq {.
     role: helper, tag: "archive|cryptoBoundary".} =
   ## S/header: what the tag binds besides the ciphertext.
   appendAmeLabel(result, "ARCHIVE-LOG-v1")
-  appendAmeBytes(result, S.spaceId)
-  appendAmeBytes(result, header)
+  appendBytes(result, S.spaceId)
+  appendBytes(result, header)
 
 proc archiveLogBlock(S: ArchiveSpace, P: ArchivePosition,
     salt: openArray[uint8]): ByteSeq {.role: truthBuilder,
@@ -132,8 +133,8 @@ proc sealArchiveLog*(S: ArchiveSpace, P: ArchivePosition,
     archiveLogAad(S, header), S.tagLen)
   secureClearAmeBytes(material)
   result = header
-  appendAmeBytes(result, sealed.authTag)
-  appendAmeBytes(result, sealed.ciphertext)
+  appendBytes(result, sealed.authTag)
+  appendBytes(result, sealed.ciphertext)
 
 proc openArchiveLog*(S: ArchiveSpace, A: openArray[uint8]): tuple[ok: bool,
     position: ArchivePosition, body: ByteSeq, err: string] {.role: decryptor,

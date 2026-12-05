@@ -77,6 +77,7 @@
 import protocols/containers/circ_seq as circ_seq
 
 import ../../types
+import ../../byte_codec
 import ../../transport/types as transport_types
 import ../types
 import ../level0/bytes
@@ -92,11 +93,6 @@ import ../../dac/level0/wire_helpers
 import runePragmas
 
 export session
-
-proc readU32*(A: openArray[uint8], o: int): uint32 {.role: parser.} =
-  ## A/o: source bytes and little-endian offset.
-  result = uint32(A[o]) or (uint32(A[o + 1]) shl 8) or
-    (uint32(A[o + 2]) shl 16) or (uint32(A[o + 3]) shl 24)
 
 proc requireFrameBodyFits(S: AmeSession, payloadLen: int, what: string) {.
     role: parser.} =
@@ -182,7 +178,7 @@ proc buildAad*(carrier: AmeCarrier,
   ## header field edited in flight makes the body fail to open.
   appendAmeLabel(result, "AME-AAD-v2")
   result.add(uint8(ord(carrier)))
-  appendAmeBytes(result, encodeAmeFrameHeader(h))
+  appendBytes(result, encodeAmeFrameHeader(h))
 
 proc sealFrameBody(S: var AmeSession, h: AmeFrameHeader, carrier: AmeCarrier,
     payload: openArray[uint8]): ByteSeq {.role: orchestrator,
@@ -578,7 +574,7 @@ proc sealAmeDacControl*(S: var AmeSession, kind: DacMessageKind,
   var
     tagged: ByteSeq = @[uint8(ord(kind))]
     h: AmeFrameHeader = default(AmeFrameHeader)
-  appendAmeBytes(tagged, body)
+  appendBytes(tagged, body)
   tagged = padFramePayload(S, tagged)
   requireFrameBodyFits(S, tagged.len, "DAC control payload")
   h = initAmeFrameHeader(ampkDacControl, amcControl, frameFlags(S),

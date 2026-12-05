@@ -53,12 +53,12 @@ proc decodeEpochReady(L: AmeSuiteLayout,
     commitLen: int = 0
   if A.len < 23:
     raise newException(ValueError, "AME epoch-ready body length mismatch")
-  result.requestId = readU32(A, 0)
-  result.epochId = readU32(A, 4)
+  result.requestId = readU32Le(A, 0)
+  result.epochId = readU32Le(A, 4)
   result.targetTier = decodeAmeMaskTier(L, A.toOpenArray(8, 18))
   if result.requestId == 0'u32 or result.epochId == 0'u32:
     raise newException(ValueError, "AME epoch-ready identity is invalid")
-  commitLen = checkedAmeWireLen(readU32(A, 19),
+  commitLen = checkedAmeWireLen(readU32Le(A, 19),
     uint32(defaultAmeMaxFrameBytes), "AME FOMKE commit")
   if A.len != 23 + commitLen:
     raise newException(ValueError, "AME FOMKE commit length mismatch")
@@ -107,8 +107,8 @@ proc decodeExchangeDeny(A: openArray[uint8]): tuple[requestId,
     n: int = 0
   if A.len < 10:
     raise newException(ValueError, "AME exchange deny is truncated")
-  result.requestId = readU32(A, 0)
-  result.baseEpoch = readU32(A, 4)
+  result.requestId = readU32Le(A, 0)
+  result.baseEpoch = readU32Le(A, 4)
   n = int(A[8]) or (int(A[9]) shl 8)
   if n > ameDenyReasonMax or A.len != 10 + n:
     raise newException(ValueError, "AME exchange deny length mismatch")
@@ -157,11 +157,11 @@ proc encodeEpochReady(requestId, epochId: uint32, targetTier: AmeMaskTier,
     tierBytes: ByteSeq = encodeAmeMaskTier(targetTier)
   appendU32Le(result, requestId)
   appendU32Le(result, epochId)
-  appendAmeBytes(result, tierBytes)
+  appendBytes(result, tierBytes)
   if fomkeCommit.confirmationTag.len != 0:
     encoded = encodeFomkeUpgradeCommit(fomkeCommit)
   appendU32Le(result, uint32(encoded.len))
-  appendAmeBytes(result, encoded)
+  appendBytes(result, encoded)
 
 proc controlFrameKind(S: AmeSession, frame: openArray[uint8]): AmePacketKind {.
     role: parser.} =

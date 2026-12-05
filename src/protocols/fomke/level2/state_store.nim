@@ -34,7 +34,7 @@ proc appendCheckpointField(A: var ByteSeq, B: openArray[uint8]) {.
   if uint64(B.len) > uint64(fomkeMaxStateBytes):
     raise newException(ValueError, "FOMKE checkpoint field exceeds its limit")
   appendU32Le(A, uint32(B.len))
-  appendAmeBytes(A, B)
+  appendBytes(A, B)
 
 proc buildCheckpointKeyInfo(context: openArray[uint8]): ByteSeq {.
     role: truthBuilder, tag: "cryptoBoundary|fomke|kdf".} =
@@ -142,13 +142,13 @@ proc encodeCheckpointEnvelope(counter: uint64, nonce: openArray[uint8],
   if counter == 0'u64 or nonce.len == 0 or sealed.authTag.len == 0 or
       uint64(sealed.payload.len) > uint64(fomkeMaxStateBytes):
     raise newException(ValueError, "FOMKE checkpoint envelope is invalid")
-  appendAmeBytes(result, fomkeCheckpointMagic)
+  appendBytes(result, fomkeCheckpointMagic)
   appendU16Le(result, fomkeCheckpointVersion)
   appendU64Le(result, counter)
   appendU32Le(result, uint32(sealed.payload.len))
-  appendAmeBytes(result, nonce)
-  appendAmeBytes(result, sealed.authTag)
-  appendAmeBytes(result, sealed.payload)
+  appendBytes(result, nonce)
+  appendBytes(result, sealed.authTag)
+  appendBytes(result, sealed.payload)
 
 proc decodeCheckpointEnvelope(A: openArray[uint8], nonceLen,
     tagLen: int): tuple[counter: uint64, nonce: ByteSeq,
