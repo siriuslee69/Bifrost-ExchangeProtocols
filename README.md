@@ -203,6 +203,16 @@ in brackets the first two times it is used after that.
   slots per family (KEM, cipher, MAC, hash, signature, KDF).
 - `mask` := one byte per family; bit i set means slot i is switched on.
 - `tier` := one mask per family, plus a tier id.
+- `family` := one of the six algorithm kinds of a layout (`AmeFamily`: afKem,
+  afCipher, afMac, afHash, afSignature, afKdf). A mask is read as
+  `tier.masks[afKem]`.
+- `carrier` := how a frame travels: `acrTcp` (one stream) or `acrDac` (one
+  datagram per frame). Seal and open take it as a value:
+  `sealAmeFrame(S, acrDac, payload)`, `openAmeFrame(S, acrDac, frame)`.
+- `shard` := one piece of a DAC package (`DacShard`): data, parity or repair,
+  told apart by `kind`.
+- `Answer[T]` := what a routine hands back: `ok`, `value`, `err`
+  (Fylgia-Utils). `openAmeFrame` answers `Answer[AmePacket]`.
 
 Example 1. A layout with ciphers `[XChaCha20, Gimli, AES-CTR]` and a cipher
 mask `1100_0000` switches on XChaCha20 (slot 0) and Gimli (slot 1). AES-CTR
@@ -1266,7 +1276,7 @@ var auth = initAmeCertificateAuthentication(root)
 var server = initAmeResponderPolicy(supportedPaths, auth, serverCert, serverKey)
 var outcome = ameTcpServerHandshake(sock, server, remoteAddr, nowUnix)
 if outcome.ok:
-  discard sealAmeTcpFrame(outcome.connection, payload)
+  discard sealAmeFrame(outcome.connection, acrTcp, payload)
 ```
 
 ```nim
@@ -1282,7 +1292,7 @@ driver changes:
 var done = ameDacServerHandshake(sock, server, nowUnix)
 if done.outcome.ok:
   sendDacFrameBytes(sock, done.remote,
-    sealAmeDacFrame(done.outcome.connection, payload))
+    sealAmeFrame(done.outcome.connection, acrDac, payload))
 ```
 
 ```nim
@@ -1464,17 +1474,17 @@ after a compromise.
 # switch Gimli on as a second cipher, GimliXof as a second KDF
 var t = ameSelection(S, ciphers = [acaXChaCha20, acaGimli],
                         kdfs = [akfaBlake3, akfaGimliXof])
-frame = beginAmeTcpExchangeFrame(S, ameChangeRequest(S, t))
+frame = beginAmeExchangeFrame(S, acrTcp, ameChangeRequest(S, t))
 
 # one more LightSaber exchange: new key material, nothing else changes
-frame = beginAmeTcpExchangeFrame(S, ameAddExchangeRequest(S, [akaLightSaber]))
+frame = beginAmeExchangeFrame(S, acrTcp, ameAddExchangeRequest(S, [akaLightSaber]))
 
 # the same, also proved with signatures
-frame = beginAmeTcpExchangeFrame(S,
+frame = beginAmeExchangeFrame(S, acrTcp,
   ameAddExchangeRequest(S, [akaLightSaber], signed = true))
 
 # on the requester, when the answer arrives:
-ready = finishAmeTcpExchangeFrame(S, answer)   # empty = denied
+ready = finishAmeExchangeFrame(S, acrTcp, answer)   # empty = denied
 if ready.len == 0: echo S.lastExchangeDenial   # why
 ```
 
@@ -2351,7 +2361,7 @@ checkpoint keeps them (state version 5).
 **Using it.**
 
 ```nim
-if not openAmeDacFrame(bob, datagram).ok and ameSessionBehind(bob):
+if not openAmeFrame(bob, acrDac, datagram).ok and ameSessionBehind(bob):
   send(alice, sealAmeJumpAsk(bob, acrDac))      # bob, on his own lane
 
 # alice, on receiving AME kind 0x15:
@@ -2822,8 +2832,8 @@ client's "I will not follow" message, because it reads no message at all.
 port, and the second one gets a warning but is allowed:
 
 ```nim
-var a = openDacListenerShared(initDacAddress("0.0.0.0", 9000))   # a.warning == ""
-var b = openDacListenerShared(initDacAddress("0.0.0.0", 9000))   # b.warning != ""
+var a = openDacListenerShared(initTransportAddress("0.0.0.0", 9000))   # a.warning == ""
+var b = openDacListenerShared(initTransportAddress("0.0.0.0", 9000))   # b.warning != ""
 ```
 
 ```text
@@ -2858,7 +2868,7 @@ conversation, too small for a listener with dozens of endpoints.
 ```nim
 # 4 MB of receive queue for this listener. Linux doubles the value for its
 # own bookkeeping and caps it at net.core.rmem_max.
-var sock = openDacListener(initDacAddress("0.0.0.0", 9000), 4 * 1024 * 1024)
+var sock = openDacListener(initTransportAddress("0.0.0.0", 9000), 4 * 1024 * 1024)
 ```
 
 A full receive queue (kernel buffer) discards everything until it drains, so
@@ -3883,7 +3893,7 @@ being careful, not the code being wrong.
 | PLACEHOLDERS: `buildTlsContext` | Only the `when not defined(ssl)` half is flagged. A build without TLS must raise there. |
 | PLACEHOLDERS: `defaultAmeCompressionPolicy`, `initChunkedDecoder`, `initTls13SocketSession` | A default provider and a constructor without arguments return the same answer every time. |
 | STATE: `AmeSession.lastErr`, `Tls13ClientOutput.connected` | Read by tests below `evaluation/`, which the tool does not scan for reads. |
-| STATE: `DacGroupRepairReport.err` | Public API; a caller reads it. |
+| STATE: the group repair's `Answer.err` | Public API; a caller reads it. |
 | DEAD CODE: unused public | Bifrost is a library; its callers live outside this tree. |
 | SECRETS in `evaluation/` and `.android-sdk/` | Test vectors and a vendored NDK (Android native development kit). Not keys of ours. |
 | EMBEDDED CODE | Almost all of it is Python inside the vendored NDK. |

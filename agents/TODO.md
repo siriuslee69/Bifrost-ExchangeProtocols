@@ -109,3 +109,10 @@ An item that is done is removed here and named in PROGRESS.md.
   done when: only TransportAddress is left, in Bifrost and in Nebel, Eris and Fjord.
   needs: nobody
   plan: rename with sed across tls13, http, smtp, relay and transport in one commit; initTcpAddress / initUdpAddress go too (both call initTransportAddress).
+
+- [ ] DacFrameBytesResult (dac/level0/transport.nim) and UdpDatagramResult (transport/types.nim) are the same {ok, payload, remote, err}; both want Answer[Datagram] with Datagram {payload, remote} (rawData) in transport/types.
+  why: two result shapes for one received datagram; Otter KINDS lists them in one generic group.
+  start: <otter> kinds . | grep -A2 DacFrameBytesResult
+  done when: both are Answer[Datagram]; Nebel (about 50 call sites, mostly `raw.payload` / `raw.remote` on inferred variables) reads `.value.payload`.
+  needs: nobody
+  plan: change the two types, then let the compiler list every reader (nim check src/nebel.nim) and fix each line it names; one commit in Bifrost, one pin move plus the fixes in Nebel.

@@ -1,6 +1,40 @@
-Commit Message: An HTTPS client with no OpenSSL: TLS 1.3 client driver, HTTP response reader, trust roots from a system bundle; the ClientHello sends a session id (echo checked) and psk_key_exchange_modes
+Commit Message: AME and DAC compressed: one byte reader, generic algorithm lists, DacShard, carrier as a value, Answer[T], roles by what a type is
 
-## 2026-12-05 PLAN: compress AME and DAC (one type with a kind, carrier as a value)
+## 2026-12-05 DONE: AME and DAC compressed (the plan below)
+
+```text
+  step  what changed                                             commit
+  ────  ───────────────────────────────────────────────────────  ───────
+  1     WireReader + appendSmall/appendLarge in byte_codec;       f729cd7
+          ~25 local readers and writers gone
+  2     AmeAlgorithmList[E] (six lists), one initAmeAlgorithms,   a7731ed
+          masks are array[AmeFamily, uint8], AmeKeypair, one info
+          table per family (algo_info.nim)
+  3     DacShard {kind: data|parity|repair}; one codec            ba4549e
+  4     carrier as a value: sealAmeFrame/openAmeFrame and four    f82b8fc
+          exchange routines take `c`; DacAddress -> TransportAddress;
+          AmePacket.remote; carrier_set.nim holds -d:bifrostCarriers
+  5     one AmeIdentityBlock and one reader for both sides        620c016
+  6     Answer[T] (Fylgia): openAmeFrame -> Answer[AmePacket],    d193e5b
+          group repair -> Answer[seq[uint16]]
+  7     roles by what a type IS (44 preparedData, 24 truthState,  af9d877
+          5 decision); ame/types.nim split into six types_*.nim   fa6785a
+```
+
+Every step: nimble test 1027 OK, 0 failed (baseline 1027 on 600e0ff); the build-profile tasks
+(testMinimalAme, testHandshakeFlags, testPresetLayout) pass. No wire byte changed.
+
+Kept on purpose, with the reason:
+- AmeAuthorityKey / AmeIdentityKey: two roles of issueAmeIdentityCertificate; one type would let
+  them be swapped. AmePinnedPeerIdentity: the public half; it cannot hold a secret.
+- DacScenarioPreset: a private table row in print order (`# otter: kind keep`).
+- The build-flag dispatchers (`when akfX in ameKemsBuilt`): fragmented compilation.
+
+Left for later (agents/TODO.md): one handshake driver and one client for both carriers;
+TcpAddress/UdpAddress aliases; DacFrameBytesResult/UdpDatagramResult -> Answer[Datagram]
+(their callers read `.payload`/`.remote` through inferred variables: Nebel 50 sites).
+
+## 2026-12-05 PLAN (done above): compress AME and DAC
 
 Measured: AME 15 059 lines, 81 objects; DAC 4 490 lines, 35 objects; 83 of ~130 types tagged
 truthState. Bottom first; the bytes on the wire do not change by one bit (KAT, fuzz, handshake tests).
