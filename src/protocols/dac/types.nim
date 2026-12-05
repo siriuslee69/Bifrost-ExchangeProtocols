@@ -132,7 +132,7 @@ type
   ## AME frame has its own sequence and its own replay window over it, so a
   ## second counter was two numbers that always agreed and one of them was
   ## never read.
-  DacTaggedMessage* {.role: truthState.} = object
+  DacTaggedMessage* {.role: preparedData.} = object
     kind*: DacMessageKind
     body*: ByteSeq
 
@@ -151,7 +151,7 @@ type
     repairRounds*: uint8
 
   ## DacAckRangeEntry: one contiguous sequence receipt.
-  DacAckRangeEntry* {.role: truthState.} = object
+  DacAckRangeEntry* {.role: preparedData.} = object
     startSeq*: uint32
     count*: uint16
 
@@ -159,14 +159,14 @@ type
   ## ranges: contiguous runs of arrivals; empty in bitmap mode.
   ## gapMap: one bit per sequence, set where a sequence is missing; empty in
   ## run mode. Exactly one of the two is populated.
-  DacAckRange* {.role: truthState.} = object
+  DacAckRange* {.role: preparedData.} = object
     ackBase*: uint32
     commitCount*: uint8
     ranges*: seq[DacAckRangeEntry]
     gapMap*: ByteSeq
 
   ## DacPathStats: receiver path report.
-  DacPathStats* {.role: truthState.} = object
+  DacPathStats* {.role: preparedData.} = object
     lossPpm*: uint32
     rttMs*: uint16
     jitterMs*: uint16
@@ -176,7 +176,7 @@ type
     creditHint*: uint16
 
   ## DacReceiveBudget: receiver-advertised sender limits.
-  DacReceiveBudget* {.role: truthState.} = object
+  DacReceiveBudget* {.role: configurator.} = object
     maxBytes*: uint32
     maxPackages*: uint16
     maxGroups*: uint16
@@ -193,7 +193,7 @@ type
     dcsExpired = 0x03'u8
 
   ## DacPackageCommit: package digest and assembly status.
-  DacPackageCommit* {.role: truthState.} = object
+  DacPackageCommit* {.role: preparedData.} = object
     packageId*: uint64
     digest*: array[32, uint8]
     dataCount*: uint16
@@ -201,7 +201,7 @@ type
     status*: DacCommitStatus
 
   ## DacPackageManifest: sender package declaration and receiver plan input.
-  DacPackageManifest* {.role: truthState.} = object
+  DacPackageManifest* {.role: preparedData.} = object
     packageId*: uint64
     transferClass*: DacTransferClass
     chunkBytes*: uint16
@@ -240,7 +240,7 @@ type
     drrTimeout = 0x03'u8
 
   ## DacRepairHint: missing or corrupt shard report.
-  DacRepairHint* {.role: truthState.} = object
+  DacRepairHint* {.role: preparedData.} = object
     packageId*: uint64
     groupId*: uint32
     missingCount*: uint16

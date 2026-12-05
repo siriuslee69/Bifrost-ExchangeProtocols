@@ -228,16 +228,16 @@ type
     ## One mask per family; bit i set means slot i is switched on (MSB first).
     ##   masks[afKem] = 0b1100_0000  ->  KEM slots 0 and 1 are on
 
-  AmeMaskTier* {.role: truthState.} = object
+  AmeMaskTier* {.role: configurator.} = object
     tierId*: uint32
     masks*: AmeTierMasks
 
-  AmeAgreementProposal* {.role: truthState.} = object
+  AmeAgreementProposal* {.role: preparedData.} = object
     proposalId*: uint32
     layout*: AmeSuiteLayout
     initialTier*: AmeMaskTier
 
-  AmeAgreementDecision* {.role: truthState.} = object
+  AmeAgreementDecision* {.role: preparedData.} = object
     proposalId*: uint32
     accepted*: bool
     selectionHash*: ByteSeq
@@ -259,7 +259,7 @@ type
     aepFrame = 0'u8,
     aepSignatures = 1'u8
 
-  AmeExchangeRequest* {.role: truthState.} = object
+  AmeExchangeRequest* {.role: preparedData.} = object
     targetTier*: AmeMaskTier
     exchangeMask*: uint8
       ## Which KEM slots run an exchange now.
@@ -279,28 +279,28 @@ type
     publicKey*: ByteSeq
     secretKey*: ByteSeq
 
-  AmeKemEnvelope* {.role: truthState.} = object
+  AmeKemEnvelope* {.role: preparedData.} = object
     ciphertext*: ByteSeq
     senderPublicKey*: ByteSeq
 
-  AmeExchangeKeys* {.role: truthState.} = object
+  AmeExchangeKeys* {.role: preparedData.} = object
     request*: AmeExchangeRequest
     publicKeys*: seq[ByteSeq]
     secretKeys*: seq[ByteSeq]
 
-  AmeExchangeResult* {.role: truthState.} = object
+  AmeExchangeResult* {.role: preparedData.} = object
     request*: AmeExchangeRequest
     envelopes*: seq[AmeKemEnvelope]
     sharedSecrets*: seq[ByteSeq]
 
-  AmeExchangeOffer* {.role: truthState.} = object
+  AmeExchangeOffer* {.role: preparedData.} = object
     requestId*: uint32
     baseEpochId*: uint32
     request*: AmeExchangeRequest
     publicKeys*: seq[ByteSeq]
     signatures*: seq[ByteSeq]
 
-  AmeExchangeReply* {.role: truthState.} = object
+  AmeExchangeReply* {.role: preparedData.} = object
     requestId*: uint32
     baseEpochId*: uint32
     request*: AmeExchangeRequest
@@ -337,11 +337,11 @@ type
     generation*: array[ameMaxAlgorithmSlots, uint32]
     stackedSecrets*: array[ameMaxAlgorithmSlots, ByteSeq]
 
-  AmeProtectedMessage* {.role: truthState.} = object
+  AmeProtectedMessage* {.role: preparedData.} = object
     payload*: ByteSeq
     authTag*: ByteSeq
 
-  AmeFrameHeader* {.role: truthState.} = object
+  AmeFrameHeader* {.role: preparedData.} = object
     magic*: array[3, uint8]
     formatVersion*: uint8
     packetKind*: AmePacketKind
@@ -353,11 +353,11 @@ type
     laneId*: uint32
     sequence*: uint32
 
-  AmeDecodedFrame* {.role: truthState.} = object
+  AmeDecodedFrame* {.role: preparedData.} = object
     header*: AmeFrameHeader
     payload*: ByteSeq
 
-  AmeIdentitySigningKey* {.role: truthState.} = object
+  AmeIdentitySigningKey* {.role: preparedData.} = object
     algorithm*: AmeSignatureAlgorithm
     publicKey*: ByteSeq
 
@@ -383,7 +383,7 @@ type
     am1a = 0, am1s = 1, am1p = 2, am1ps = 3
       ## AM1R describes relay topology, so it is not an authentication mode.
 
-  AmePeerTrustResult* {.role: truthState.} = object
+  AmePeerTrustResult* {.role: preparedData.} = object
     ok*: bool
     mode*: AmeAuthenticationMode
     authority*: string
@@ -470,7 +470,7 @@ type
     currentTierId*: uint32
     inFlightTierId*: uint32
 
-  AmeTierStep* {.role: truthState.} = object
+  AmeTierStep* {.role: preparedData.} = object
     available*: bool
     targetTier*: AmeMaskTier
     exchangeMask*: uint8
@@ -561,7 +561,7 @@ type
     highest*: uint32
     bitmap*: uint64
 
-  AmePacket* {.role: truthState.} = object
+  AmePacket* {.role: preparedData.} = object
     payload*: ByteSeq
     carrier*: AmeCarrier
     remote*: TransportAddress  ## who sent it (either carrier)
@@ -583,7 +583,7 @@ type
     body: ByteSeq
     err: string
 
-  AmeSessionInfo* {.role: truthState.} = object
+  AmeSessionInfo* {.role: preparedData.} = object
     layoutBytes*: int
     tierId*: uint32
     tierMasks*: AmeTierMasks

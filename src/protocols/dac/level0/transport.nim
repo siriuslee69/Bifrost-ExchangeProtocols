@@ -18,7 +18,7 @@ type
   DacSocket* = Socket
 
   ## DacFrameBytesResult: one received encoded DAC frame and its remote peer.
-  DacFrameBytesResult* {.role: truthState.} = object
+  DacFrameBytesResult* {.role: rawData.} = object
     ok*: bool
     payload*: ByteSeq
     remote*: TransportAddress

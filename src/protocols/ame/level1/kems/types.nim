@@ -42,7 +42,7 @@ type
     akfFrodo,
     akfHqc
 
-  AmeKemCipher* {.role: truthState.} = object
+  AmeKemCipher* {.role: preparedData.} = object
     ## One local KEM result: a wire envelope and its shared secret.
     envelope*: AmeKemEnvelope
     sharedSecret*: ByteSeq

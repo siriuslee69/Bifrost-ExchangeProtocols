@@ -77,7 +77,7 @@ type
     signingKeys*: seq[AmeIdentitySigningKey]
     secretKeys*: seq[ByteSeq]
 
-  AmeIdentityCertificate* {.role: truthState.} = object
+  AmeIdentityCertificate* {.role: preparedData.} = object
     serial*: uint64
       ## Names this certificate, not its holder. Revoking a serial takes one
       ## certificate out of use; the same subject can be issued a fresh one.

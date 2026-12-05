@@ -13,7 +13,7 @@ import runePragmas
 
 type
   ## DacPathRecommendation: one caller-facing path-lane suggestion.
-  DacPathRecommendation* {.role: truthState.} = object
+  DacPathRecommendation* {.role: preparedData.} = object
     ok*: bool
     path*: DacPathLane
     reason*: DacPathSwitchReason

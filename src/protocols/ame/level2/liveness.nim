@@ -93,7 +93,7 @@ type
     alfRefused
       ## a ping or pong that did not open; nothing changed
 
-  AmeLivenessOutcome* {.role: preparedData, tag: "ame|lifecycle|types".} = tuple
+  AmeLivenessOutcome* {.role: decision, tag: "ame|lifecycle|types".} = tuple
     ## What one timer step did. `frame` is non-empty only on alsProbe.
     step: AmeLivenessStep
     frame: ByteSeq

@@ -51,7 +51,7 @@ type
   ##                        usesSessionKey in the clear, one flag
   ##                        sealedOffer    ciphertext of the offer
   ##                        offerTag       its 32-byte tag
-  AmeClientHello* {.role: truthState.} = object
+  AmeClientHello* {.role: preparedData.} = object
     sessionId*: uint64
     mode*: AmeTrustMode
     nonce*: ByteSeq
@@ -70,13 +70,13 @@ type
     sealedOffer*: ByteSeq
     offerTag*: ByteSeq
 
-  AmeHelloRetry* {.role: truthState.} = object
+  AmeHelloRetry* {.role: preparedData.} = object
     sessionId*: uint64
     cookie*: ByteSeq
 
   ## The server hello: nonce and KEM answer in the clear, everything that
   ## says who the server is inside the sealed block.
-  AmeServerHello* {.role: truthState.} = object
+  AmeServerHello* {.role: preparedData.} = object
     nonce*: ByteSeq
     mode*: AmeTrustMode
     reply*: AmeExchangeReply
@@ -108,7 +108,7 @@ type
     proofs*: seq[ByteSeq]
       ## One signature per active slot in AM1A, AM1S and AM1P+S.
 
-  AmeClientFinish* {.role: truthState.} = object
+  AmeClientFinish* {.role: preparedData.} = object
     params*: AmeRuntimeParams
     authTag*: ByteSeq
     sealed*: ByteSeq
@@ -129,7 +129,7 @@ type
       ## hello's next-secret flag. The finish is opened with exactly this,
       ## never with a fresh copy the caller might hand in differently.
 
-  AmeHandshakeResult* {.role: truthState.} = object
+  AmeHandshakeResult* {.role: preparedData.} = object
     ok*: bool
     auth*: AmeAuthPackage
     peerTrust*: AmePeerTrustResult

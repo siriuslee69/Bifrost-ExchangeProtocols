@@ -58,7 +58,7 @@ const
 
 type
   ## One decoded handshake frame: which record it is, and its bytes.
-  AmeHandshakeFrame* {.role: truthState.} = object
+  AmeHandshakeFrame* {.role: preparedData.} = object
     kind*: AmePacketKind
     sessionId*: uint64
     step*: uint32
@@ -223,7 +223,7 @@ type
     revokedSerials*: seq[uint64]
 
   ## How a completed handshake reports itself, whatever carried it.
-  AmeHandshakeOutcome* {.role: truthState.} = object
+  AmeHandshakeOutcome* {.role: preparedData.} = object
     ok*: bool
     connection*: AmeSession
     peerTrust*: AmePeerTrustResult

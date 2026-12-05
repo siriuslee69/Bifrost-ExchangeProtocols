@@ -79,7 +79,7 @@ type
   ## messages: what the link wants to say, in order. A kind and a body each;
   ## the AME carrier is what puts them on a wire.
   ## payload: the finished package, set only on dlkPackageComplete.
-  DacLinkStep* {.role: truthState.} = object
+  DacLinkStep* {.role: decision.} = object
     kind*: DacLinkEventKind   ## otter:latest
     messages*: seq[DacTaggedMessage]
     payload*: ByteSeq

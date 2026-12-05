@@ -46,7 +46,7 @@ type
 
   ## DacPackageGroupRepair: parity shards covering one repair group.
   ## shards: parity in shard order; an empty entry is one that did not arrive.
-  DacPackageGroupRepair* {.role: truthState.} = object
+  DacPackageGroupRepair* {.role: preparedData.} = object
     groupId*: uint32
     firstChunk*: uint16
     chunkCount*: uint16
@@ -55,7 +55,7 @@ type
 
   ## Answer[seq[uint16]]: outcome of one repair-group rebuild.
   ## rebuilt: chunk ids restored, in ascending order.
-  DacPackagePlan* {.role: truthState.} = object
+  DacPackagePlan* {.role: preparedData.} = object
     manifest*: DacPackageManifest
     chunks*: seq[DacShard]
     repairs*: seq[DacPackageGroupRepair]
@@ -68,7 +68,7 @@ type
     repairCount*: uint16
     repairRounds*: uint8
 
-  DacPackageResult* {.role: truthState.} = object
+  DacPackageResult* {.role: preparedData.} = object
     ok*: bool
     payload*: ByteSeq
     commit*: DacPackageCommit

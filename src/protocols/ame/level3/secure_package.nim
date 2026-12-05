@@ -22,11 +22,11 @@ const
   ameSecurePackageHeaderLen* = 15
 
 type
-  AmeSecurePackagePlan* {.role: truthState.} = object
+  AmeSecurePackagePlan* {.role: preparedData.} = object
     package*: DacPackagePlan
     compression*: AmeCompressionPolicy
 
-  AmeSecurePackageResult* {.role: truthState.} = object
+  AmeSecurePackageResult* {.role: preparedData.} = object
     ok*: bool
     payload*: ByteSeq
     packageId*: uint64

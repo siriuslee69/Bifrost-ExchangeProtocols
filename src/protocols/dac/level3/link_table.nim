@@ -64,7 +64,7 @@ type
     dlcLoopback
 
   ## DacLinkKey: what identifies one conversation to the table.
-  DacLinkKey* {.role: truthState.} = object
+  DacLinkKey* {.role: preparedData.} = object
     host*: string
     port*: uint16
     carrier*: DacLinkCarrier
@@ -88,7 +88,7 @@ type
 
   ## DacLinkRoute: the result of routing one arriving datagram.
   ## slot: index into the table, valid only when `admit` is not a refusal.
-  DacLinkRoute* {.role: truthState.} = object
+  DacLinkRoute* {.role: decision.} = object
     admit*: DacLinkAdmit
     slot*: int
     step*: DacLinkStep

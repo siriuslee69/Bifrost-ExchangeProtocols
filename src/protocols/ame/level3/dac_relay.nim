@@ -63,7 +63,7 @@ type
   ## AmeDacRelayStep: outcome of feeding one datagram or one tick.
   ## send: sealed datagrams the caller must transmit to `peer`, in order.
   ## payload: a finished package, set only on adrPackageComplete.
-  AmeDacRelayStep* {.role: truthState.} = object
+  AmeDacRelayStep* {.role: decision.} = object
     kind*: AmeDacRelayEventKind   ## otter:latest
     peer*: DacLinkKey
     send*: seq[ByteSeq]

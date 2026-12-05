@@ -600,7 +600,7 @@ proc acceptAmeHandshakeCore(S: AmeServerHandshake, f: AmeClientFinish,
   result = buildAcceptance(S, S.authentication, O, T)
 
 type
-  CandidateVerdict {.role: truthState.} = object
+  CandidateVerdict {.role: preparedData.} = object
     ## Which candidate was the peer, and why the others were not.
     at: int
     trust: AmePeerTrustResult

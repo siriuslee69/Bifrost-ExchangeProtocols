@@ -33,7 +33,7 @@ type
   AmeHandshakePackages* {.role: truthState.} = object
     entries: Table[string, HandshakePackage]
 
-  AmeHandshakeFeed* {.role: preparedData.} = object
+  AmeHandshakeFeed* {.role: decision.} = object
     ok*: bool
     done*: bool
     payload*: ByteSeq
