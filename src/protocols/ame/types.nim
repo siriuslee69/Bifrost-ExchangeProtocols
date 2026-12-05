@@ -5,6 +5,8 @@
 import ../types
 import ../transport/types as transport_types
 import ../dac/types as dac_types
+import protocols/containers/answer
+export answer
 import runePragmas
 
 const
@@ -568,11 +570,6 @@ type
     laneId*: uint32
     ameSequence*: uint32
     dacSequence*: uint32
-
-  AmeOpenResult* {.role: truthState.} = object
-    ok*: bool
-    packet*: AmePacket
-    err*: string
 
   ## AmeDacControlOpen: one DAC control datagram, after it authenticated.
   ## kind and body are meaningful ONLY when ok is true -- the kind is read out

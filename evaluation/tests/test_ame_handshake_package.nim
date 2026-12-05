@@ -256,7 +256,7 @@ suite "AME private handshake":
       clientSession: AmeSession = default(AmeSession)
       serverSession: AmeSession = default(AmeSession)
       frame: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     clientDone = finishAmeHandshake(client, server.state.serverHello, p.auth,
       p.clientCert, p.clientKey, nowUnix)
     serverDone = acceptAmeHandshake(server.state, clientDone.finish,
@@ -269,11 +269,11 @@ suite "AME private handshake":
     frame = sealAmeFrame(clientSession, acrTcp, @[byte 1, 2, 3])
     opened = openAmeFrame(serverSession, acrTcp, frame)
     check opened.ok
-    check opened.packet.payload == @[byte 1, 2, 3]
+    check opened.value.payload == @[byte 1, 2, 3]
     frame = sealAmeFrame(serverSession, acrTcp, @[byte 4, 5])
     opened = openAmeFrame(clientSession, acrTcp, frame)
     check opened.ok
-    check opened.packet.payload == @[byte 4, 5]
+    check opened.value.payload == @[byte 4, 5]
 
   # {.testKind: tkUnit.}
   test "the responder's tunables reach both endpoints and both blocks":
@@ -298,7 +298,7 @@ suite "AME private handshake":
       clientSession: AmeSession = default(AmeSession)
       serverSession: AmeSession = default(AmeSession)
       frame: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     check server.ok and bareServer.ok
     ## The responder names the tunables; they travel in the clear so the
     ## client can open the sealed block, and the tag over that block covers
@@ -348,7 +348,7 @@ suite "AME private handshake":
     check (decodeAmeFrameHeader(frame).flags and ameFrameFlagPadded) != 0'u8
     opened = openAmeFrame(serverSession, acrTcp, frame)
     check opened.ok
-    check opened.packet.payload == @[byte 1, 2, 3]
+    check opened.value.payload == @[byte 1, 2, 3]
 
   # {.testKind: tkRegression.}
   test "one broken authority algorithm is not enough to forge a certificate":
@@ -791,7 +791,7 @@ suite "AME handshake transport":
       offer: AmeExchangeOffer = default(AmeExchangeOffer)
       reply: AmeExchangeReply = default(AmeExchangeReply)
       frame: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
       commit: FomkeUpgradeCommit = default(FomkeUpgradeCommit)
     check server.ok
     clientDone = finishAmeHandshake(client, server.state.serverHello, auth)
@@ -818,7 +818,7 @@ suite "AME handshake transport":
     frame = sealAmeFrame(a, acrTcp, @[byte 5, 6, 7])
     opened = openAmeFrame(b, acrTcp, frame)
     check opened.ok
-    check opened.packet.payload == @[byte 5, 6, 7]
+    check opened.value.payload == @[byte 5, 6, 7]
     ## Proof bytes the frame-proved offer should not carry are refused.
     offer = beginAmeSessionExchange(a, initAmeExchangeRequest(layout.kems,
       tier, tier.masks[afKem]))
@@ -895,7 +895,7 @@ suite "AME secure package":
       plaintext: ByteSeq = newSeq[byte](20_000)
       plan: AmeSecurePackagePlan = default(AmeSecurePackagePlan)
       packageReceiver: DacPackageReceiver = default(DacPackageReceiver)
-      repairReport: DacGroupRepairReport = default(DacGroupRepairReport)
+      repairReport: Answer[seq[uint16]] = default(Answer[seq[uint16]])
       hint: DacRepairHint = default(DacRepairHint)
       exactRepairs: seq[DacShard] = @[]
       packageResult: DacPackageResult = default(DacPackageResult)
@@ -919,7 +919,7 @@ suite "AME secure package":
     repairReport = packageReceiver.repairGroup(plan.package.repairs[0])
     check not repairReport.ok
     check repairReport.err == "DAC xor repair cannot rebuild 2 losses"
-    check repairReport.rebuilt.len == 0
+    check repairReport.value.len == 0
     hint = packageReceiver.buildDacRepairHint()
     exactRepairs = answerDacRepairHint(plan.package, hint)
     for repair in exactRepairs:

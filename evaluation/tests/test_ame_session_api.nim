@@ -169,12 +169,12 @@ suite "carrier chosen while running":
         peerTrustRequired = false)
       payload: ByteSeq = @[byte 1, 2, 3, 4, 5, 6, 7, 8, 9]
       frame: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     frame = sealAmeFrame(sender, acrTcp, payload)
     opened = openAmeFrame(receiver, acrTcp, frame)
     check opened.ok
-    check opened.packet.payload == payload
-    check opened.packet.carrier == acrTcp
+    check opened.value.payload == payload
+    check opened.value.carrier == acrTcp
 
   # {.testKind: tkUnit.}
   test "the DAC carrier answers the same runtime call":
@@ -184,12 +184,12 @@ suite "carrier chosen while running":
       receiver: AmeSession = initAmeSession(apiAuth(aerResponder),
         peerTrustRequired = false)
       payload: ByteSeq = @[byte 40, 41, 42]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     opened = openAmeFrame(receiver, acrDac,
       sealAmeFrame(sender, acrDac, payload))
     check opened.ok
-    check opened.packet.payload == payload
-    check opened.packet.carrier == acrDac
+    check opened.value.payload == payload
+    check opened.value.carrier == acrDac
 
   # {.testKind: tkUnit.}
   test "a whole rotation runs through the carrier-agnostic calls":
@@ -344,7 +344,7 @@ suite "abandoning a rotation midway":
       client: AmeSession = apiUpgradeSession(aerInitiator)
       server: AmeSession = apiUpgradeSession(aerResponder)
       payload: ByteSeq = @[byte 5, 5, 5, 5]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     installSignaturePeers(client, server)
     ## Abort after answering but before the initiator finishes, which is the
     ## case a timeout actually produces: both sides are still on epoch 1 and
@@ -361,7 +361,7 @@ suite "abandoning a rotation midway":
     opened = openAmeFrame(server, acrTcp, sealAmeFrame(client, acrTcp, payload))
     check opened.err == ""
     check opened.ok
-    check opened.packet.payload == payload
+    check opened.value.payload == payload
 
   # {.testKind: tkUnit.}
   test "cancelling when nothing is pending changes nothing":

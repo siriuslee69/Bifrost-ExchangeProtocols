@@ -514,7 +514,7 @@ suite "relayFastExtraFrame, two hops":
       e2eNas: AmeSession = default(AmeSession)
       secret: seq[byte] = @[byte 0x73, 0x65, 0x63, 0x72, 0x65, 0x74]
       sealed: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
 
     proc toNas(payload: openArray[uint8]): ByteSeq =
       ## phone -> R1 -> R2 -> nas; returns what the nas node received.
@@ -563,7 +563,7 @@ suite "relayFastExtraFrame, two hops":
     sealed = sealAmeFrame(e2ePhone, acrDac, secret)
     opened = openAmeFrame(e2eNas, acrDac, toNas(sealed))
     check opened.ok
-    check opened.packet.payload == secret
+    check opened.value.payload == secret
     check not containsWindow(sealed, secret)
 
   # {.testKind: tkEdgeCase, covers: "feedRelayFastExtraFrame".}

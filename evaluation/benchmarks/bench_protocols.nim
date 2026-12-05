@@ -359,7 +359,7 @@ proc benchAmeDacOpen(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
     sender: AmeSession
     receiver: AmeSession
     frames: seq[ByteSeq]
-    opened: AmeOpenResult
+    opened: Answer[AmePacket]
     startedAt: MonoTime
     endedAt: MonoTime
   warmupSender = initBenchAmeSession(auth, max(cfg.warmup, 8))
@@ -369,7 +369,7 @@ proc benchAmeDacOpen(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
     if not opened.ok:
       raise newException(ValueError, "AME DAC open benchmark warmup failed: " &
         opened.err)
-    mixSinkBytes(opened.packet.payload)
+    mixSinkBytes(opened.value.payload)
   frames = newSeq[ByteSeq](cfg.iterations)
   sender = initBenchAmeSession(auth, 8)
   for i in 0 ..< cfg.iterations:
@@ -381,8 +381,8 @@ proc benchAmeDacOpen(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
     if not opened.ok:
       raise newException(ValueError, "AME DAC open benchmark failed: " &
         opened.err)
-    mixSinkBytes(opened.packet.payload)
-    mixSinkUint(opened.packet.dacSequence)
+    mixSinkBytes(opened.value.payload)
+    mixSinkUint(opened.value.dacSequence)
   endedAt = getMonoTime()
   result = initResult("ame_dac_open", cfg,
     if frames.len > 0: frames[0].len else: 0,

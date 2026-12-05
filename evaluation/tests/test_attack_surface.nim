@@ -257,7 +257,7 @@ suite "attacks on one AME frame":
       sender: AmeSession = atSession(aerInitiator)
       receiver: AmeSession = atSession(aerResponder)
       frame: ByteSeq = sealAmeFrame(sender, acrTcp, secretBytes())
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     frame[4] = uint8(ord(ampkEpochReady))
     opened = openAmeFrame(receiver, acrTcp, frame)
     check not opened.ok
@@ -275,7 +275,7 @@ suite "attacks on one AME frame":
       victimB: AmeSession = atSession(aerResponder, 7'u8)
       attacker: AmeSession = atSession(aerResponder, 200'u8)
       frame: ByteSeq = sealAmeFrame(victimA, acrTcp, secretBytes())
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     opened = openAmeFrame(attacker, acrTcp, frame)
     check not opened.ok
     ## The real peer opens it, so the frame itself was never malformed.
@@ -292,7 +292,7 @@ suite "attacks on one AME frame":
       client: AmeSession = atSession(aerInitiator)
       server: AmeSession = atSession(aerResponder)
       held: ByteSeq = sealAmeFrame(client, acrDac, secretBytes())
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     check openAmeFrame(server, acrDac, held).ok
     held = sealAmeFrame(client, acrDac, secretBytes())
     rotateAmeTier(server, initAmeExchangeRequest(atKems,
@@ -313,7 +313,7 @@ suite "attacks on one AME frame":
       receiver: AmeSession = atSession(aerResponder)
       frame: ByteSeq = sealAmeFrame(sender, acrTcp, secretBytes())
       cut: ByteSeq = frame[0 ..< frame.len - 8]
-      opened: AmeOpenResult = openAmeFrame(receiver, acrTcp, cut)
+      opened: Answer[AmePacket] = openAmeFrame(receiver, acrTcp, cut)
     check not opened.ok
 
   # {.testKind: tkRegression, covers: "unmaskedAmeFrameSequence", pins: "masking must not be mistaken for authentication".}
@@ -353,7 +353,7 @@ suite "attacks on one AME frame":
       first: ByteSeq = sealAmeFrame(sender, acrTcp, secretBytes())
       second: ByteSeq = sealAmeFrame(sender, acrTcp, patterned(64))
       spliced: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     spliced = first[0 ..< ameFrameHeaderLen] &
       second[ameFrameHeaderLen ..< second.len]
     opened = openAmeFrame(receiver, acrTcp, spliced)
@@ -373,7 +373,7 @@ suite "attacks on one AME frame":
       frame: ByteSeq = sealAmeFrame(sender, acrTcp, secretBytes())
       h: AmeFrameHeader = decodeAmeFrameHeader(frame)
       rebuilt: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     h.sessionId = receiver.sessionId
     h.rootLaneId = receiver.rootLaneId
     h.laneId = receiver.laneId
@@ -683,7 +683,7 @@ suite "losing things, and getting them back":
       client: AmeSession = atSession(aerInitiator)
       server: AmeSession = atSession(aerResponder)
       frames: seq[ByteSeq] = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
       seen: seq[int] = @[]
       i: int = 0
     while i < 8:
@@ -695,7 +695,7 @@ suite "losing things, and getting them back":
     while i >= 0:
       opened = openAmeFrame(server, acrDac, frames[i])
       check opened.ok
-      seen.add(int(opened.packet.payload[0]))
+      seen.add(int(opened.value.payload[0]))
       i = i - 1
     check seen == @[7, 6, 5, 4, 3, 2, 1, 0]
     ## Every parked key was claimed, so nothing is still being held.
@@ -709,7 +709,7 @@ suite "losing things, and getting them back":
       client: AmeSession = atSession(aerInitiator)
       server: AmeSession = atSession(aerResponder)
       frames: seq[ByteSeq] = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
       i: int = 0
     while i < 6:
       frames.add(sealAmeFrame(client, acrDac, @[byte uint8(i)]))
@@ -719,14 +719,14 @@ suite "losing things, and getting them back":
       if i != 2:
         opened = openAmeFrame(server, acrDac, frames[i])
         check opened.ok
-        check opened.packet.payload == @[byte uint8(i)]
+        check opened.value.payload == @[byte uint8(i)]
       i = i + 1
     ## One key is still parked, waiting for a datagram that will never come.
     check ameSessionSkippedMessages(server) == 1
     ## And it is still claimable if the datagram does turn up after all.
     opened = openAmeFrame(server, acrDac, frames[2])
     check opened.ok
-    check opened.packet.payload == @[byte 2]
+    check opened.value.payload == @[byte 2]
     check ameSessionSkippedMessages(server) == 0
 
   # {.testKind: tkRegression, covers: "discardAmeSessionSkipped".}
@@ -739,7 +739,7 @@ suite "losing things, and getting them back":
       client: AmeSession = atSession(aerInitiator)
       server: AmeSession = atSession(aerResponder)
       frames: seq[ByteSeq] = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
       given: int = 0
       i: int = 0
     while i < 10:
@@ -765,7 +765,7 @@ suite "losing things, and getting them back":
     var
       client: AmeSession = atSession(aerInitiator)
       server: AmeSession = atSession(aerResponder)
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
       i: int = 0
     while i < 5:
       ## Client to server: every other frame is thrown away in flight.
@@ -779,7 +779,7 @@ suite "losing things, and getting them back":
       opened = openAmeFrame(client, acrDac, sealAmeFrame(server, acrDac,
         @[byte uint8(100 + i)]))
       check opened.ok
-      check opened.packet.payload == @[byte uint8(100 + i)]
+      check opened.value.payload == @[byte uint8(100 + i)]
       i = i + 1
     check ameSessionSkippedMessages(client) == 0
 

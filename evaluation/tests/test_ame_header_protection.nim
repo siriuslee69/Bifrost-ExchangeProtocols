@@ -129,14 +129,14 @@ suite "AME header protection":
       sender: AmeSession = hpSession(aerInitiator)
       receiver: AmeSession = hpSession(aerResponder)
       frame: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
       i: int = 0
     while i < 4:
       frame = sealAmeFrame(sender, acrTcp, @[byte uint8(i)])
       opened = openAmeFrame(receiver, acrTcp, frame)
       check opened.ok
-      check opened.packet.payload == @[byte uint8(i)]
-      check opened.packet.ameSequence == uint32(i)
+      check opened.value.payload == @[byte uint8(i)]
+      check opened.value.ameSequence == uint32(i)
       i = i + 1
 
   # {.testKind: tkEdgeCase, pins: "masking must not be mistaken for authentication".}
@@ -149,7 +149,7 @@ suite "AME header protection":
       sender: AmeSession = hpSession(aerInitiator)
       receiver: AmeSession = hpSession(aerResponder)
       frame: ByteSeq = sealAmeFrame(sender, acrTcp, @[byte 3, 3, 3])
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     frame[ameHeaderMaskOffset] = frame[ameHeaderMaskOffset] xor 0x01'u8
     opened = openAmeFrame(receiver, acrTcp, frame)
     check not opened.ok
@@ -239,7 +239,7 @@ suite "AME session id rotation":
       request: ByteSeq = @[]
       assign: ByteSeq = @[]
       frame: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     frame = sealAmeFrame(client, acrDac, @[byte 1])
     check openAmeFrame(server, acrDac, frame).ok
     request = beginAmeSessionIdRotation(client, acrDac)
@@ -248,8 +248,8 @@ suite "AME session id rotation":
     frame = sealAmeFrame(client, acrDac, @[byte 2])
     opened = openAmeFrame(server, acrDac, frame)
     check opened.ok
-    check opened.packet.payload == @[byte 2]
-    check opened.packet.sessionId == server.sessionId
+    check opened.value.payload == @[byte 2]
+    check opened.value.sessionId == server.sessionId
 
   # {.testKind: tkRegression, covers: "acceptsSessionId", pins: "a datagram sealed before the rotation was dropped after it".}
   test "a frame sealed under the old id still opens for a while":
@@ -263,7 +263,7 @@ suite "AME session id rotation":
       overtaken: ByteSeq = @[]
       request: ByteSeq = @[]
       assign: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     ## Sealed FIRST, under the old id, and held back.
     overtaken = sealAmeFrame(client, acrDac, @[byte 7, 7])
     request = beginAmeSessionIdRotation(client, acrDac)
@@ -273,7 +273,7 @@ suite "AME session id rotation":
     ## Now it turns up, late, carrying an id the server has already moved off.
     opened = openAmeFrame(server, acrDac, overtaken)
     check opened.ok
-    check opened.packet.payload == @[byte 7, 7]
+    check opened.value.payload == @[byte 7, 7]
 
   # {.testKind: tkEdgeCase, covers: "consumeSessionIdGrace".}
   test "the old id is forgotten once the window runs out":
@@ -283,7 +283,7 @@ suite "AME session id rotation":
       overtaken: ByteSeq = sealAmeFrame(client, acrDac, @[byte 8])
       request: ByteSeq = beginAmeSessionIdRotation(client, acrDac)
       assign: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
       i: int = 0
     assign = answerAmeSessionIdRotation(server, request, acrDac)
     discard finishAmeSessionIdRotation(client, assign, acrDac)

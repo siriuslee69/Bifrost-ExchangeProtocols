@@ -53,7 +53,7 @@ proc sendAmeTcp*(sock: Socket, S: var AmeSession,
 
 proc recvAmeTcp*(sock: Socket, S: var AmeSession, timeoutMs: int = 4000,
     maxFrameBytes: uint32 = uint32(defaultAmeMaxFrameBytes)):
-    AmeOpenResult {.role: orchestrator.} =
+    Answer[AmePacket] {.role: orchestrator.} =
   ## sock/S/timeout/max: receive one framed TCP AME2 payload.
   var frame = recvTcpFrame(sock, timeoutMs, maxFrameBytes)
   if not frame.ok:
@@ -95,6 +95,6 @@ proc send*(client: var AmeTcpClient, payload: openArray[uint8]) {.
 
 proc receive*(client: var AmeTcpClient, timeoutMs: int = 4000,
     maxFrameBytes: uint32 = uint32(defaultAmeMaxFrameBytes)):
-    AmeOpenResult {.role: orchestrator.} =
+    Answer[AmePacket] {.role: orchestrator.} =
   ## client/timeout/max: direct TCP AME receive.
   result = recvAmeTcp(client.socket, client.connection, timeoutMs, maxFrameBytes)

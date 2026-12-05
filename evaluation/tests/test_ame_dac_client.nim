@@ -55,17 +55,17 @@ suite "AME DAC client":
       client: AmeDacClient = connectAmeDacClient(rx.a, initAmeSession(
         pairAuth(aerInitiator), peerTrustRequired = false))
       got: DacFrameBytesResult = DacFrameBytesResult()
-      opened: AmeOpenResult = AmeOpenResult()
+      opened: Answer[AmePacket] = Answer[AmePacket]()
     send(client, [byte 1, 2, 3])
     got = recvDacFrameBytes(rx.sock, 65536, 2000)
     check got.ok
     opened = openAmeFrame(server, acrDac, got.payload)
     check opened.ok
-    check opened.packet.payload == @[byte 1, 2, 3]
+    check opened.value.payload == @[byte 1, 2, 3]
     sendAmeDac(rx.sock, got.remote, server, [byte 9])
     opened = receive(client, 2000)
     check opened.ok
-    check opened.packet.payload == @[byte 9]
+    check opened.value.payload == @[byte 9]
     close(client)
     check client.socket == nil
     rx.sock.close()

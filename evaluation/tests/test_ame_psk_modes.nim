@@ -280,7 +280,7 @@ suite "carrying the session key into the next handshake":
       second: PskRun = default(PskRun)
       again: tuple[a, b: AmeSession] = (default(AmeSession),
         default(AmeSession))
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     check first.ok
     live = sessionPair(first, 31'u64)
     kept = ameSessionKey(live.a)
@@ -297,7 +297,7 @@ suite "carrying the session key into the next handshake":
     again = sessionPair(second, 32'u64)
     opened = openAmeFrame(again.b, acrTcp, sealAmeFrame(again.a, acrTcp, @[byte 1, 2]))
     check opened.ok
-    check opened.packet.payload == @[byte 1, 2]
+    check opened.value.payload == @[byte 1, 2]
 
   # {.testKind: tkEdgeCase, covers: "sessionKeyPolicyError".}
   test "missing, required, wrong, and a visible fallback":

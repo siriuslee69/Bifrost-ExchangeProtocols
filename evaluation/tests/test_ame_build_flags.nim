@@ -252,9 +252,9 @@ suite "AME runtime parameters":
       receiver: AmeSession = tagLenSession(aatl16, aerResponder)
       payload: ByteSeq = @[byte 7, 7, 7]
       frame: ByteSeq = sealAmeFrame(sender, builtCarrier, payload)
-      opened: AmeOpenResult = openAmeFrame(receiver, builtCarrier, frame)
+      opened: Answer[AmePacket] = openAmeFrame(receiver, builtCarrier, frame)
     check opened.ok
-    check opened.packet.payload == payload
+    check opened.value.payload == payload
 
   # {.testKind: tkEdgeCase.}
   test "a peer using a different tag length fails to authenticate":
@@ -264,7 +264,7 @@ suite "AME runtime parameters":
       sender: AmeSession = tagLenSession(aatl16)
       receiver: AmeSession = tagLenSession(aatl32, aerResponder)
       frame: ByteSeq = sealAmeFrame(sender, builtCarrier, @[byte 1])
-      opened: AmeOpenResult = openAmeFrame(receiver, builtCarrier, frame)
+      opened: Answer[AmePacket] = openAmeFrame(receiver, builtCarrier, frame)
     check not opened.ok
 
   # {.testKind: tkEdgeCase.}

@@ -127,7 +127,7 @@ proc openSlowFrame*(S: var AmeSession, carrier: AmeCarrier,
   ## S/carrier: the link it arrived on. A: one whole AME data frame.
   ## Never raises.
   var
-    opened: AmeOpenResult = default(AmeOpenResult)
+    opened: Answer[AmePacket] = default(Answer[AmePacket])
   try:
     opened = if carrier == acrDac: openAmeFrame(S, acrDac, A)
              else: openAmeFrame(S, acrTcp, A)
@@ -135,7 +135,7 @@ proc openSlowFrame*(S: var AmeSession, carrier: AmeCarrier,
     return AmeRouteFrame(err: exc.msg)
   if not opened.ok:
     return AmeRouteFrame(err: opened.err)
-  result = decodeSlowEnvelope(opened.packet.payload)
+  result = decodeSlowEnvelope(opened.value.payload)
 
 proc isAmeRouteAsk*(A: openArray[uint8]): bool {.role: parser,
     tag: "appApi".} =

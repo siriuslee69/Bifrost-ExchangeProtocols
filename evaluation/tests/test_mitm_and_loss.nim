@@ -102,7 +102,7 @@ proc frameRejects(S: var AmeSession, frame: openArray[uint8]): bool =
   ## header raises out of the decoder; a bad tag comes back as ok = false.
   ## Both are refusals and the test does not care which one happened.
   var
-    opened: AmeOpenResult
+    opened: Answer[AmePacket]
   try:
     opened = openAmeFrame(S, acrTcp, @frame)
     result = not opened.ok
@@ -210,9 +210,9 @@ suite "MITM on a live session":
     check frameRejects(attacker, frame)
     ## The honest receiver still opens it, so the frame was fine and it was
     ## the attacker's missing secret that stopped him.
-    var opened: AmeOpenResult = openAmeFrame(receiver, acrTcp, frame)
+    var opened: Answer[AmePacket] = openAmeFrame(receiver, acrTcp, frame)
     check opened.ok
-    check opened.packet.payload == secretBytes()
+    check opened.value.payload == secretBytes()
 
   # {.testKind: tkRegression.}
   test "changing any single byte of the frame breaks it":
@@ -237,9 +237,9 @@ suite "MITM on a live session":
     check accepted == 0
     ## A failed open leaves the ratchet where it was, so the real frame still
     ## works after all that.
-    var opened: AmeOpenResult = openAmeFrame(receiver, acrTcp, frame)
+    var opened: Answer[AmePacket] = openAmeFrame(receiver, acrTcp, frame)
     check opened.ok
-    check opened.packet.payload == secretBytes()
+    check opened.value.payload == secretBytes()
 
   # {.testKind: tkRegression.}
   test "a captured frame cannot be replayed or reflected":
@@ -286,7 +286,7 @@ suite "MITM against padded traffic":
       plaintext: ByteSeq = secretBytes()
       frame: ByteSeq = sealAmeFrame(sender, acrTcp, plaintext)
       body: ByteSeq = @[]
-      opened: AmeOpenResult
+      opened: Answer[AmePacket]
     ## The user-visible property: what is encrypted is NOT the message. It is
     ## the message plus filler, so the ciphertext is longer than the secret
     ## and its length is a block count rather than a byte count.
@@ -298,8 +298,8 @@ suite "MITM against padded traffic":
     check not windowFound(frame, plaintext, 4)
     opened = openAmeFrame(receiver, acrTcp, frame)
     check opened.ok
-    check opened.packet.payload == plaintext
-    check opened.packet.payload.len == 64
+    check opened.value.payload == plaintext
+    check opened.value.payload.len == 64
 
   # {.testKind: tkRegression.}
   test "a range of message sizes all look identical on the wire":
@@ -516,7 +516,7 @@ suite "loss, drops, and real repair":
       plaintext: ByteSeq = newSeq[byte](12_000)
       plan: AmeSecurePackagePlan
       relay: DacPackageReceiver
-      outcome: DacGroupRepairReport
+      outcome: Answer[seq[uint16]]
       dropped: int = 0
       i: int = 0
     while i < plaintext.len:
@@ -579,19 +579,19 @@ suite "loss, drops, and real repair":
       first: ByteSeq = sealAmeFrame(sender, acrDac, @[byte 1])
       second: ByteSeq = sealAmeFrame(sender, acrDac, @[byte 2])
       third: ByteSeq = sealAmeFrame(sender, acrDac, @[byte 3])
-      opened: AmeOpenResult
+      opened: Answer[AmePacket]
     ## Datagrams, not a stream. On TCP a gap means the stream itself broke
     ## and the session says so; on DAC a gap is ordinary weather.
     check openAmeFrame(receiver, acrDac, first).ok
     ## The attacker drops the second datagram entirely.
     opened = openAmeFrame(receiver, acrDac, third)
     check opened.ok
-    check opened.packet.payload == @[byte 3]
+    check opened.value.payload == @[byte 3]
     ## It turns up late and still opens, from the skipped-key cache.
     ## Delivery order is the network's business, not the ratchet's.
     opened = openAmeFrame(receiver, acrDac, second)
     check opened.ok
-    check opened.packet.payload == @[byte 2]
+    check opened.value.payload == @[byte 2]
     ## Once used, that key is gone like any other, so a replay of a genuine
     ## datagram is refused by the ratchet and by the replay window both.
     opened = openAmeFrame(receiver, acrDac, second)
@@ -641,7 +641,7 @@ suite "loss, drops, and real repair":
       replyFrame: ByteSeq = @[]
       readyFrame: ByteSeq = @[]
       keys = generateAmeSigningKeys(layout, fullAmeMaskTier(layout))
-      opened: AmeOpenResult
+      opened: Answer[AmePacket]
     client.auth.localSignatureSecretKeys = keys.secretKeys
     client.auth.peerSignaturePublicKeys = keys.publicKeys
     server.auth.localSignatureSecretKeys = keys.secretKeys

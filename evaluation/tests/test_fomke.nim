@@ -843,19 +843,19 @@ suite "AME with FOMKE":
       dacReceiver: AmeSession = initAmeSession(fomkeAmeAuth(aerResponder),
         peerTrustRequired = false)
       frame: ByteSeq = @[]
-      opened: AmeOpenResult
+      opened: Answer[AmePacket]
     check not tcpSender.fomkePregenerationEnabled
     check fomkePreparedMessages(tcpSender.fomkeSendCache) == 0
     frame = sealAmeFrame(tcpSender, acrTcp, @[byte 7, 8, 9])
     opened = openAmeFrame(tcpReceiver, acrTcp, frame)
     check opened.ok
-    check opened.packet.payload == @[byte 7, 8, 9]
+    check opened.value.payload == @[byte 7, 8, 9]
     check tcpSender.fomke.lane1.nextIndex == 1'u64
     check tcpReceiver.fomke.lane1.nextIndex == 1'u64
     frame = sealAmeFrame(dacSender, acrDac, @[byte 10, 11])
     opened = openAmeFrame(dacReceiver, acrDac, frame)
     check opened.ok
-    check opened.packet.payload == @[byte 10, 11]
+    check opened.value.payload == @[byte 10, 11]
 
   # {.testKind: tkEdgeCase.}
   test "DAC preserves bounded FOMKE out-of-order delivery":
@@ -867,13 +867,13 @@ suite "AME with FOMKE":
       first: ByteSeq = @[]
       second: ByteSeq = @[]
       third: ByteSeq = @[]
-      opened: AmeOpenResult
+      opened: Answer[AmePacket]
     first = sealAmeFrame(sender, acrDac, @[byte 1])
     second = sealAmeFrame(sender, acrDac, @[byte 2])
     third = sealAmeFrame(sender, acrDac, @[byte 3])
     opened = openAmeFrame(receiver, acrDac, third)
     check opened.ok
-    check opened.packet.payload == @[byte 3]
+    check opened.value.payload == @[byte 3]
     opened = openAmeFrame(receiver, acrDac, first)
     check opened.ok
     opened = openAmeFrame(receiver, acrDac, second)
@@ -889,7 +889,7 @@ suite "AME with FOMKE":
       receiver: AmeSession = initAmeSession(fomkeAmeAuth(aerResponder),
         peerTrustRequired = false)
       frame: ByteSeq = @[]
-      opened: AmeOpenResult
+      opened: Answer[AmePacket]
     ## Preparing ahead is OFF by default, because a filled cache holds the
     ## keys for messages that have not been sent yet.
     check not sender.fomkePregenerationEnabled
@@ -900,7 +900,7 @@ suite "AME with FOMKE":
     opened = openAmeFrame(receiver, acrTcp, frame)
     check fomkePreparedMessages(sender.fomkeSendCache) == 7
     check opened.ok
-    check opened.packet.payload == @[byte 21, 34, 55]
+    check opened.value.payload == @[byte 21, 34, 55]
     setAmeFomkePregeneration(sender, false)
     check not sender.fomkePregenerationEnabled
     check fomkePreparedMessages(sender.fomkeSendCache) == 0
@@ -915,7 +915,7 @@ suite "AME with FOMKE":
       snapshot: FomkeState
       stale: FomkeSendCache
       frame: ByteSeq = @[]
-      opened: AmeOpenResult
+      opened: Answer[AmePacket]
     snapshot = snapshotAmeFomkeSendState(sender)
     stale = prepareFomkeSendCache(snapshot, 8)
     clearFomkeState(snapshot)
@@ -925,7 +925,7 @@ suite "AME with FOMKE":
     check fomkePreparedMessages(sender.fomkeSendCache) == 7
     opened = openAmeFrame(receiver, acrDac, frame)
     check opened.ok
-    check opened.packet.payload == @[byte 8, 13, 21]
+    check opened.value.payload == @[byte 8, 13, 21]
     check not installAmeFomkeSendCache(sender, stale)
     check fomkePreparedMessages(stale) == 0
 
@@ -940,7 +940,7 @@ suite "AME with FOMKE":
       offerFrame: ByteSeq = @[]
       replyFrame: ByteSeq = @[]
       readyFrame: ByteSeq = @[]
-      opened: AmeOpenResult
+      opened: Answer[AmePacket]
     installSignaturePeers(client, server)
     dataFrame = sealAmeFrame(client, acrTcp, @[byte 1])
     opened = openAmeFrame(server, acrTcp, dataFrame)
@@ -965,7 +965,7 @@ suite "AME with FOMKE":
     check fomkePreparedMessages(client.fomkeSendCache) == 7
     opened = openAmeFrame(server, acrTcp, dataFrame)
     check opened.ok
-    check opened.packet.payload == @[byte 9, 9]
+    check opened.value.payload == @[byte 9, 9]
 
   # {.testKind: tkEdgeCase.}
   test "unsynchronized lane counters reject automatic AME upgrade":

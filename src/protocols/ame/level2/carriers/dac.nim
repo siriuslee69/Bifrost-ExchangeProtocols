@@ -62,7 +62,7 @@ proc sendAmeDac*(sock: dac_transport.DacSocket,
 
 proc recvAmeDac*(sock: dac_transport.DacSocket, S: var AmeSession,
     timeoutMs: int = 4000, maxFrameBytes: int = defaultAmeMaxFrameBytes):
-    AmeOpenResult {.role: orchestrator.} =
+    Answer[AmePacket] {.role: orchestrator.} =
   ## sock/S/timeout/max: receive one DAC AME2 payload.
   var received = recvDacFrameBytes(sock, maxFrameBytes, timeoutMs)
   if not received.ok:
@@ -94,6 +94,6 @@ proc send*(client: var AmeDacClient, payload: openArray[uint8]) {.
 
 proc receive*(client: var AmeDacClient, timeoutMs: int = 4000,
     maxFrameBytes: int = defaultAmeMaxFrameBytes):
-    AmeOpenResult {.role: orchestrator.} =
+    Answer[AmePacket] {.role: orchestrator.} =
   ## client/timeout/max: direct DAC AME receive.
   result = recvAmeDac(client.socket, client.connection, timeoutMs, maxFrameBytes)

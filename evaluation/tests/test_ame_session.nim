@@ -130,11 +130,11 @@ suite "AME mask-tier sessions":
         peerTrustRequired = false)
       payload: ByteSeq = @[byte 1, 2, 3, 4]
       frame: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     frame = sealAmeFrame(sender, acrTcp, payload)
     opened = openAmeFrame(receiver, acrTcp, frame)
     check opened.ok
-    check opened.packet.payload == payload
+    check opened.value.payload == payload
     check receiver.pending == 1
 
   # {.testKind: tkRegression.}
@@ -146,7 +146,7 @@ suite "AME mask-tier sessions":
         peerTrustRequired = false)
       tcpFrame: ByteSeq = @[]
       dacFrame: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     tcpFrame = sealAmeFrame(sender, acrTcp, @[byte 1, 2])
     opened = openAmeFrame(sender, acrTcp, tcpFrame)
     check not opened.ok
@@ -195,11 +195,11 @@ suite "AME mask-tier sessions":
         peerTrustRequired = false)
       payload: ByteSeq = @[byte 5, 6, 7]
       frame: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     frame = sealAmeFrame(sender, acrDac, payload)
     opened = openAmeFrame(receiver, acrDac, frame)
     check opened.ok
-    check opened.packet.payload == payload
+    check opened.value.payload == payload
     frame[^1] = frame[^1] xor 1'u8
     receiver = initAmeSession(exactAuth(aerResponder), peerTrustRequired = false)
     opened = openAmeFrame(receiver, acrDac, frame)
@@ -214,7 +214,7 @@ suite "AME mask-tier sessions":
         peerTrustRequired = false)
       frame: ByteSeq = @[]
       decoded: AmeDecodedFrame = default(AmeDecodedFrame)
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     frame = sealAmeFrame(sender, acrDac, @[byte 5, 6, 7])
     decoded = decodeAmeFrame(frame)
     check decoded.header.sessionId == sender.sessionId
@@ -227,7 +227,7 @@ suite "AME mask-tier sessions":
     check @(frame[0 ..< 3]) == @ameMagic
     opened = openAmeFrame(receiver, acrDac, frame)
     check opened.ok
-    check opened.packet.payload == @[byte 5, 6, 7]
+    check opened.value.payload == @[byte 5, 6, 7]
 
   # {.testKind: tkRegression.}
   test "the epoch lives in the FOMKE envelope and tampering is caught":
@@ -238,7 +238,7 @@ suite "AME mask-tier sessions":
         peerTrustRequired = false)
       frame: ByteSeq = @[]
       body: FomkeMessage = default(FomkeMessage)
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     frame = sealAmeFrame(sender, acrDac, @[byte 5, 6, 7])
     body = decodeFomkeMessage(decodeAmeFrame(frame).payload, sender.fomke.tagLen)
     check body.epoch == sender.fomke.epoch
@@ -260,13 +260,13 @@ suite "AME mask-tier sessions":
       receiver: AmeSession = initAmeSession(exactAuth(aerResponder),
         peerTrustRequired = false)
       frame: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     sender.auth.current.epochId = uint32(high(uint16)) + 7'u32
     receiver.auth.current.epochId = sender.auth.current.epochId
     frame = sealAmeFrame(sender, acrDac, @[byte 5])
     opened = openAmeFrame(receiver, acrDac, frame)
     check opened.ok
-    check opened.packet.payload == @[byte 5]
+    check opened.value.payload == @[byte 5]
 
   # {.testKind: tkUnit.}
   test "a payload past 65535 needs no widened framing on any path lane":
@@ -276,7 +276,7 @@ suite "AME mask-tier sessions":
       sender: AmeSession = default(AmeSession)
       receiver: AmeSession = default(AmeSession)
       frame: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
       i: int = 0
     payload[0] = 1'u8
     payload[^1] = 2'u8
@@ -290,7 +290,7 @@ suite "AME mask-tier sessions":
         decodeAmeFrame(frame).payload.len
       opened = openAmeFrame(receiver, acrDac, frame)
       check opened.ok
-      check opened.packet.payload == payload
+      check opened.value.payload == payload
       i = i + 1
 
   # {.testKind: tkUnit.}
@@ -380,7 +380,7 @@ suite "AME mask-tier sessions":
       receiver: AmeSession = initAmeSession(exactAuth(aerResponder),
         peerTrustRequired = false)
       frame: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
       i: int = 0
     receiver.auth.retiring = receiver.auth.current
     receiver.auth.current.epochId = receiver.auth.current.epochId + 1'u32
@@ -718,7 +718,7 @@ suite "AME mask-tier sessions":
         peerTrustRequired = false)
       first: ByteSeq = @[]
       second: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     first = sealAmeFrame(sender, acrDac, @[byte 1])
     second = sealAmeFrame(sender, acrDac, @[byte 2])
     opened = openAmeFrame(receiver, acrDac, second)
@@ -947,17 +947,17 @@ suite "AME payload padding":
         peerTrustRequired = false)
       short: ByteSeq = sealAmeFrame(sender, acrTcp, @[byte 1])
       longer: ByteSeq = sealAmeFrame(sender, acrTcp, newSeq[byte](40))
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     ## One byte and forty bytes leave the same size frame.
     check short.len == longer.len
     check ameFrameOverheadBytes(sender) ==
       ameFrameHeaderLen + fomkeWireLen(0, aatl32) + 64
     opened = openAmeFrame(receiver, acrTcp, short)
     check opened.ok
-    check opened.packet.payload == @[byte 1]
+    check opened.value.payload == @[byte 1]
     opened = openAmeFrame(receiver, acrTcp, longer)
     check opened.ok
-    check opened.packet.payload == newSeq[byte](40)
+    check opened.value.payload == newSeq[byte](40)
 
   # {.testKind: tkUnit.}
   test "the header says a frame is padded and the tag covers that":
@@ -970,7 +970,7 @@ suite "AME payload padding":
       bare: ByteSeq = sealAmeFrame(plain, acrTcp, @[byte 1, 2, 3])
       receiver: AmeSession = initAmeSession(exactAuth(aerResponder),
         peerTrustRequired = false)
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     check (decodeAmeFrameHeader(padded).flags and ameFrameFlagPadded) != 0'u8
     check decodeAmeFrameHeader(bare).flags == 0'u8
     ## An endpoint that did not agree to padding refuses the frame instead of
@@ -1021,7 +1021,7 @@ suite "AME payload padding":
       replyFrame: ByteSeq = @[]
       readyFrame: ByteSeq = @[]
       frame: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     installSignaturePeers(client, server)
     ## Nothing changes on the wire yet: the live epoch's tags are bound to
     ## the values it was created with.
@@ -1050,7 +1050,7 @@ suite "AME payload padding":
     check (decodeAmeFrameHeader(frame).flags and ameFrameFlagPadded) != 0'u8
     opened = openAmeFrame(server, acrTcp, frame)
     check opened.ok
-    check opened.packet.payload == @[byte 2, 3]
+    check opened.value.payload == @[byte 2, 3]
 
 suite "the path profile reaches the session":
   ## `AmeSession.pathLane` used to be written and never read, which made it
@@ -1155,7 +1155,7 @@ suite "the session-level skip and cache controls":
         peerTrustRequired = false)
       lost: ByteSeq = @[]
       arrived: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     ## The datagram carrier is where this arises: the TCP carrier requires
     ## an exact sequence, so a gap there is refused outright, while DAC uses
     ## a replay window and lets a later frame through.
@@ -1202,7 +1202,7 @@ suite "the inbox modes":
       none: AmeSession = initAmeSession(exactAuth(aerResponder),
         inboxCapacity = ameNoInbox, peerTrustRequired = false)
       frame: ByteSeq = @[]
-      opened: AmeOpenResult = default(AmeOpenResult)
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
       p: AmePacket = default(AmePacket)
     check inboxCapacity(fixed) == 64
     check inboxCapacity(growing) == 0
@@ -1212,7 +1212,7 @@ suite "the inbox modes":
     check openAmeFrame(growing, acrDac, frame).ok
     opened = openAmeFrame(none, acrDac, frame)
     check opened.ok
-    check opened.packet.payload == @[byte 7]
+    check opened.value.payload == @[byte 7]
     check pending(fixed) == 1
     check pending(growing) == 1
     check inboxCapacity(growing) >= 1

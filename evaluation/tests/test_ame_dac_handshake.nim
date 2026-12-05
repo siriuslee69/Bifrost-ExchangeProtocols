@@ -134,7 +134,7 @@ proc runDacServer(a: DacServerArgs) {.thread.} =
       (default(AmeHandshakeOutcome), default(TransportAddress))
     got: DacFrameBytesResult = default(DacFrameBytesResult)
     session: AmeSession = default(AmeSession)
-    opened: AmeOpenResult = default(AmeOpenResult)
+    opened: Answer[AmePacket] = default(Answer[AmePacket])
   defer:
     closeDac(sock)
   if not bound.ok:
@@ -173,7 +173,7 @@ proc runDacServer(a: DacServerArgs) {.thread.} =
     return
   try:
     sendDacFrameBytes(sock, done.remote,
-      sealAmeFrame(session, acrDac, opened.packet.payload))
+      sealAmeFrame(session, acrDac, opened.value.payload))
     serverReport.echoed = true
   except CatchableError as e:
     reportErr("responder send failed: " & e.msg)
@@ -200,7 +200,7 @@ proc rampBytes(n: int): ByteSeq =
 
 ## One complete client run against a responder started with `args`.
 proc runClientAgainst(args: DacServerArgs, payload: ByteSeq):
-    tuple[outcome: AmeHandshakeOutcome, echoed: AmeOpenResult] {.role: orchestrator.} =
+    tuple[outcome: AmeHandshakeOutcome, echoed: Answer[AmePacket]] {.role: orchestrator.} =
   var
     th: Thread[DacServerArgs] = default(Thread[DacServerArgs])
     sock: DacSocket = default(DacSocket)
@@ -238,7 +238,7 @@ suite "AME handshake over real UDP sockets":
     check serverReport.trusted
     check serverReport.echoed
     check run.echoed.ok
-    check run.echoed.packet.payload == payload
+    check run.echoed.value.payload == payload
     clearAmeSession(run.outcome.connection)
 
   # {.testKind: tkIntegration.}
@@ -250,7 +250,7 @@ suite "AME handshake over real UDP sockets":
     check run.outcome.ok
     check serverError() == ""
     check run.echoed.ok
-    check run.echoed.packet.payload == payload
+    check run.echoed.value.payload == payload
     clearAmeSession(run.outcome.connection)
 
   # {.testKind: tkIntegration.}
@@ -267,7 +267,7 @@ suite "AME handshake over real UDP sockets":
     check serverError() == ""
     check serverReport.ok
     check run.echoed.ok
-    check run.echoed.packet.payload == payload
+    check run.echoed.value.payload == payload
     clearAmeSession(run.outcome.connection)
 
 suite "records that no datagram can carry":

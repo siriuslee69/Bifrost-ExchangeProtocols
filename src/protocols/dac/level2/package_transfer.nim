@@ -53,13 +53,8 @@ type
     repairMode*: DacRepairMode
     shards*: seq[ByteSeq]
 
-  ## DacGroupRepairReport: outcome of one repair-group rebuild.
+  ## Answer[seq[uint16]]: outcome of one repair-group rebuild.
   ## rebuilt: chunk ids restored, in ascending order.
-  DacGroupRepairReport* {.role: truthState.} = object
-    ok*: bool   ## otter:latest
-    rebuilt*: seq[uint16]
-    err*: string
-
   DacPackagePlan* {.role: truthState.} = object
     manifest*: DacPackageManifest
     chunks*: seq[DacShard]
@@ -316,7 +311,7 @@ proc groupChunkRange(S: DacPackageReceiver,
     r.chunkCount > 0'u16
 
 proc storeRepairedChunk(S: var DacPackageReceiver, id: int, A: ByteSeq,
-    R: var DacGroupRepairReport) {.role: dataWriter.} =
+    R: var Answer[seq[uint16]]) {.role: dataWriter.} =
   ## S: receiver whose chunk slot is filled.
   ## id: chunk index being restored.
   ## A: padded coding shard the codec produced.
@@ -324,10 +319,10 @@ proc storeRepairedChunk(S: var DacPackageReceiver, id: int, A: ByteSeq,
   S.chunks[id] = A[0 ..< expectedChunkLen(S, id)]
   S.received[id] = true
   S.repairCount = S.repairCount + 1'u16
-  R.rebuilt.add(uint16(id))
+  R.value.add(uint16(id))
 
 proc repairXorGroup(S: var DacPackageReceiver, r: DacPackageGroupRepair,
-    R: var DacGroupRepairReport) {.role: orchestrator.} =
+    R: var Answer[seq[uint16]]) {.role: orchestrator.} =
   ## S/r/R: receiver, one single-parity repair record, and the outcome report.
   ## XOR carries one parity shard, so it repairs exactly one loss and no more.
   var
@@ -383,7 +378,7 @@ proc rsShardTable(S: DacPackageReceiver, r: DacPackageGroupRepair,
     i = i + 1
 
 proc repairRsGroup(S: var DacPackageReceiver, r: DacPackageGroupRepair,
-    R: var DacGroupRepairReport) {.role: orchestrator.} =
+    R: var Answer[seq[uint16]]) {.role: orchestrator.} =
   ## S/r/R: receiver, one Reed-Solomon repair record, and the outcome report.
   ## Any `parityCount` losses across the whole group rebuild; one more does not.
   var
@@ -408,7 +403,7 @@ proc repairRsGroup(S: var DacPackageReceiver, r: DacPackageGroupRepair,
   R.ok = true
 
 proc repairGroup*(S: var DacPackageReceiver,
-    r: DacPackageGroupRepair): DacGroupRepairReport {.role: orchestrator.} =
+    r: DacPackageGroupRepair): Answer[seq[uint16]] {.role: orchestrator.} =
   ## S: receiver whose missing chunks are rebuilt in place.
   ## r: one repair group's parity, as the sender computed it.
   ## A refusal is never a guess: the report says why and leaves S untouched.

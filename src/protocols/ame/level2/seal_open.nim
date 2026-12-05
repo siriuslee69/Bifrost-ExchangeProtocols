@@ -345,7 +345,7 @@ proc openFrameBody(S: var AmeSession, f: AmeDecodedFrame,
 proc openDecoded(S: var AmeSession, f: AmeDecodedFrame,
     carrier: AmeCarrier,
     remote: TransportAddress = default(TransportAddress)):
-    AmeOpenResult {.role: orchestrator.} =
+    Answer[AmePacket] {.role: orchestrator.} =
   ## S/f/carrier/remote: complete receive inputs.
   ##
   ## Order matters here. The body is authenticated BEFORE the sequence is
@@ -376,15 +376,15 @@ proc openDecoded(S: var AmeSession, f: AmeDecodedFrame,
     S.lastErr = result.err
     return
   result.ok = true
-  result.packet.payload = opened.payload
-  result.packet.carrier = carrier
-  result.packet.remote = remote
-  result.packet.sessionId = f.header.sessionId
-  result.packet.rootLaneId = f.header.rootLaneId
-  result.packet.laneId = f.header.laneId
-  result.packet.ameSequence = f.header.sequence
+  result.value.payload = opened.payload
+  result.value.carrier = carrier
+  result.value.remote = remote
+  result.value.sessionId = f.header.sessionId
+  result.value.rootLaneId = f.header.rootLaneId
+  result.value.laneId = f.header.laneId
+  result.value.ameSequence = f.header.sequence
   if carrier == acrDac:
-    result.packet.dacSequence = f.header.sequence
+    result.value.dacSequence = f.header.sequence
   else:
     if S.tcpRecvSequence == high(uint32):
       result.ok = false
@@ -394,7 +394,7 @@ proc openDecoded(S: var AmeSession, f: AmeDecodedFrame,
     S.tcpRecvSequence = S.tcpRecvSequence + 1'u32
   consumeSessionIdGrace(S)
   if S.keepsInbox:
-    circ_seq.push(S.inbox, result.packet)
+    circ_seq.push(S.inbox, result.value)
   S.lastErr = ""
 
 proc decodeProtectedFrame*(S: AmeSession, frame: openArray[uint8],
@@ -411,7 +411,7 @@ proc decodeProtectedFrame*(S: AmeSession, frame: openArray[uint8],
     recvHeaderKey(S, useCandidate))
 
 proc openAmeFrame*(S: var AmeSession, c: AmeCarrier, frame: openArray[uint8],
-    remote: TransportAddress = default(TransportAddress)): AmeOpenResult {.
+    remote: TransportAddress = default(TransportAddress)): Answer[AmePacket] {.
     role: orchestrator.} =
   ## S: the session. c: the carrier. frame: one received AME frame (for DAC,
   ## the whole datagram; there is no outer header to strip). remote: who sent

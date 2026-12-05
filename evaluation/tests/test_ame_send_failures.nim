@@ -111,8 +111,8 @@ suite "AME send failures":
     ## The repeat is the SAME bytes, not a new seal at the same step.
     check first == kept
     check not ameHasUnsentFrame(p.a)
-    check openAmeFrame(p.b, acrDac, first).packet.payload == @[byte 1, 1, 1]
-    check openAmeFrame(p.b, acrDac, second).packet.payload == @[byte 2, 2, 2]
+    check openAmeFrame(p.b, acrDac, first).value.payload == @[byte 1, 1, 1]
+    check openAmeFrame(p.b, acrDac, second).value.payload == @[byte 2, 2, 2]
     tx.close()
     rx.sock.close()
 
@@ -122,7 +122,7 @@ suite "AME send failures":
       p: tuple[a, b: AmeSession] = pairSessions()
       rx: tuple[sock: DacSocket, a: TransportAddress] = listener()
       tx: DacSocket = openDacListener(initTransportAddress("127.0.0.1", 0'u16))
-      got: AmeOpenResult = default(AmeOpenResult)
+      got: Answer[AmePacket] = default(Answer[AmePacket])
     expect CatchableError:
       sendAmeDac(tx, unreachable, p.a, [byte 1])
     discardAmeUnsentFrame(p.a)
@@ -130,7 +130,7 @@ suite "AME send failures":
     sendAmeDac(tx, rx.a, p.a, [byte 2])
     got = openAmeFrame(p.b, acrDac, nextDatagram(rx.sock))
     check got.ok
-    check got.packet.payload == @[byte 2]
+    check got.value.payload == @[byte 2]
     check ameSessionSkippedMessages(p.b) == 1
     tx.close()
     rx.sock.close()

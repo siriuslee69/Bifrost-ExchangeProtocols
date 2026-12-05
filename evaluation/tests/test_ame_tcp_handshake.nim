@@ -173,7 +173,7 @@ proc runAmeTcpServer(a: AmeTcpServerArgs) {.thread.} =
     config: AmeResponderPolicy
     peer: Socket
     outcome: AmeHandshakeOutcome
-    got: AmeOpenResult
+    got: Answer[AmePacket]
   case a.mode
   of atmPinnedPeerKey:
     descriptor = pinnedIdentityDescriptor(serverKey, validFrom, validUntil)
@@ -216,7 +216,7 @@ proc runAmeTcpServer(a: AmeTcpServerArgs) {.thread.} =
     clearAmeSession(outcome.connection)
     return
   try:
-    sendAmeTcp(peer, outcome.connection, got.packet.payload)
+    sendAmeTcp(peer, outcome.connection, got.value.payload)
     serverReport.echoed = true
   except CatchableError as e:
     reportErr("server send failed: " & e.msg)
@@ -266,7 +266,7 @@ suite "AME handshake over a real TCP socket":
       sock: Socket
       outcome: AmeHandshakeOutcome
       payload: ByteSeq = rampBytes(700)
-      echoed: AmeOpenResult
+      echoed: Answer[AmePacket]
     serverReport = default(AmeTcpServerReport)
     serverReady.store(false)
     createThread(th, runAmeTcpServer, args)
@@ -289,7 +289,7 @@ suite "AME handshake over a real TCP socket":
     check serverReport.trusted
     check serverReport.echoed
     check echoed.ok
-    check echoed.packet.payload == payload
+    check echoed.value.payload == payload
     clearAmeSession(outcome.connection)
     sock.close()
 
@@ -304,7 +304,7 @@ suite "AME handshake over a real TCP socket":
       sock: Socket
       outcome: AmeHandshakeOutcome
       payload: ByteSeq = rampBytes(200)
-      echoed: AmeOpenResult
+      echoed: Answer[AmePacket]
     serverReport = default(AmeTcpServerReport)
     serverReady.store(false)
     createThread(th, runAmeTcpServer, args)
@@ -330,7 +330,7 @@ suite "AME handshake over a real TCP socket":
     check serverReport.trusted
     check serverReport.echoed
     check echoed.ok
-    check echoed.packet.payload == payload
+    check echoed.value.payload == payload
     clearAmeSession(outcome.connection)
     sock.close()
   ## AM1P+S: the same driver, now needing the shared secret AND the pin. The
@@ -344,7 +344,7 @@ suite "AME handshake over a real TCP socket":
       sock: Socket = nil
       outcome: AmeHandshakeOutcome = default(AmeHandshakeOutcome)
       payload: ByteSeq = rampBytes(300)
-      echoed: AmeOpenResult = default(AmeOpenResult)
+      echoed: Answer[AmePacket] = default(Answer[AmePacket])
     serverReport = default(AmeTcpServerReport)
     serverReady.store(false)
     createThread(th, runAmeTcpServer, args)
@@ -365,7 +365,7 @@ suite "AME handshake over a real TCP socket":
     check serverReport.trusted
     check serverReport.echoed
     check echoed.ok
-    check echoed.packet.payload == payload
+    check echoed.value.payload == payload
     clearAmeSession(outcome.connection)
     sock.close()
 
@@ -378,7 +378,7 @@ suite "AME handshake over a real TCP socket":
       sock: Socket
       outcome: AmeHandshakeOutcome
       payload: ByteSeq = rampBytes(64)
-      echoed: AmeOpenResult
+      echoed: Answer[AmePacket]
     serverReport = default(AmeTcpServerReport)
     serverReady.store(false)
     createThread(th, runAmeTcpServer, args)
@@ -399,7 +399,7 @@ suite "AME handshake over a real TCP socket":
     check serverError() == ""
     check serverReport.ok
     check echoed.ok
-    check echoed.packet.payload == payload
+    check echoed.value.payload == payload
     clearAmeSession(outcome.connection)
     sock.close()
 
@@ -461,7 +461,7 @@ proc runCarrierServer(a: AmeTcpServerArgs) {.thread.} =
       peerTrustRequired = false)
     listener: Socket
     peer: Socket
-    got: AmeOpenResult
+    got: Answer[AmePacket]
   listener = listenTcp(initTcpAddress("127.0.0.1", a.port))
   defer:
     listener.close()
@@ -481,7 +481,7 @@ proc runCarrierServer(a: AmeTcpServerArgs) {.thread.} =
   try:
     ## Answered through the carrier-agnostic entry point rather than the TCP
     ## one, so the runtime `case` is what actually seals this reply.
-    sendTcpFrame(peer, sealAmeFrame(session, acrTcp, got.packet.payload))
+    sendTcpFrame(peer, sealAmeFrame(session, acrTcp, got.value.payload))
     serverReport.echoed = true
     serverReport.ok = true
   except CatchableError as e:
@@ -496,7 +496,7 @@ suite "AME TCP carrier over a real socket":
       args: AmeTcpServerArgs = AmeTcpServerArgs(port: carrierPort)
       client: AmeTcpClient
       payload: ByteSeq = rampBytes(300)
-      echoed: AmeOpenResult
+      echoed: Answer[AmePacket]
     serverReport = default(AmeTcpServerReport)
     serverReady.store(false)
     createThread(th, runCarrierServer, args)
@@ -512,7 +512,7 @@ suite "AME TCP carrier over a real socket":
     check serverError() == ""
     check serverReport.ok
     check echoed.ok
-    check echoed.packet.payload == payload
+    check echoed.value.payload == payload
     client.close()
     check client.socket == nil
 

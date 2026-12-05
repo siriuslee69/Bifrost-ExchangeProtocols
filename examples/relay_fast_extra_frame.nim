@@ -117,5 +117,5 @@ when isMainModule:
 
   ## 3. A message on the end-to-end session, through the router.
   echo "nas got        \"", text(e2eNas.openAmeFrame(acrDac, phoneToNas(
-    e2ePhone.sealAmeFrame(acrDac, "hello nas".toOpenArrayByte(0, 8)))).packet.payload),
+    e2ePhone.sealAmeFrame(acrDac, "hello nas".toOpenArrayByte(0, 8)))).value.payload),
     "\" from 0x", toHex(idPhone, 2)

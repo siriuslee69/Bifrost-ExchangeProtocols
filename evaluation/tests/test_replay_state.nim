@@ -78,7 +78,7 @@ suite "a frame that is not accepted changes nothing":
       f2: ByteSeq = sealAmeFrame(sender, acrTcp, payload(2))
       f3: ByteSeq = sealAmeFrame(sender, acrTcp, payload(3))
       before: AmeSession = AmeSession()
-      o: AmeOpenResult = AmeOpenResult()
+      o: Answer[AmePacket] = Answer[AmePacket]()
     check openAmeFrame(receiver, acrTcp, f1).ok
     before = receiver
     for i in 0 ..< 50:
@@ -86,9 +86,9 @@ suite "a frame that is not accepted changes nothing":
     receiver.lastErr = before.lastErr
     check receiver == before
     o = openAmeFrame(receiver, acrTcp, f2)
-    check o.ok and o.packet.payload == payload(2)
+    check o.ok and o.value.payload == payload(2)
     o = openAmeFrame(receiver, acrTcp, f3)
-    check o.ok and o.packet.payload == payload(3)
+    check o.ok and o.value.payload == payload(3)
 
   # {.testKind: tkFuzz, covers: "openAmeFrame".}
   test "(3) every single-byte corruption of the next frame is refused, and none moves a counter":
@@ -99,7 +99,7 @@ suite "a frame that is not accepted changes nothing":
       f2: ByteSeq = sealAmeFrame(sender, acrTcp, payload(2))
       bad: ByteSeq = @[]
       before: AmeSession = AmeSession()
-      o: AmeOpenResult = AmeOpenResult()
+      o: Answer[AmePacket] = Answer[AmePacket]()
       accepted: int = 0
     check openAmeFrame(receiver, acrTcp, f1).ok
     before = receiver
@@ -113,7 +113,7 @@ suite "a frame that is not accepted changes nothing":
     check accepted == 0
     check receiver == before
     o = openAmeFrame(receiver, acrTcp, f2)
-    check o.ok and o.packet.payload == payload(2)
+    check o.ok and o.value.payload == payload(2)
 
   # {.testKind: tkEdgeCase, covers: "openAmeFrame".}
   test "(3) a frame cut short, a frame with a tail, and the sender's own frame fed back: refused, state unchanged":

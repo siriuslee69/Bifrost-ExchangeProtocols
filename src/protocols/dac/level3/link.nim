@@ -342,7 +342,7 @@ proc tryDacGroupRepair(S: var DacLink, groupId: uint32): bool {.
   var
     shards: seq[DacShard] = groupParityFor(S, groupId)
     record: DacPackageGroupRepair = default(DacPackageGroupRepair)
-    report: DacGroupRepairReport = default(DacGroupRepairReport)
+    report: Answer[seq[uint16]] = default(Answer[seq[uint16]])
   if shards.len == 0:
     return false
   try:
@@ -350,7 +350,7 @@ proc tryDacGroupRepair(S: var DacLink, groupId: uint32): bool {.
   except CatchableError:
     return false
   report = repairGroup(S.incoming.receiver, record)
-  result = report.ok and report.rebuilt.len > 0
+  result = report.ok and report.value.len > 0
 
 proc repairEveryDacGroup(S: var DacLink): bool {.role: orchestrator.} =
   ## S: link sweeping every group it holds parity for.
