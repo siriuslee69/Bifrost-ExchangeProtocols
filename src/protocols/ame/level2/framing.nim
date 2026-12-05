@@ -68,8 +68,8 @@ proc decodeEpochReady(L: AmeSuiteLayout,
 ## ╭⟢ the four exchange steps, one body each
 ##
 ## TCP and DAC carry the same four steps; only the carrier differs, so each
-## step is written once and the carrier is a parameter. The public names
-## below (`beginAmeTcpExchangeFrame`, `...Dac...`) are one-line wrappers.
+## step is written once and the carrier is a parameter:
+## `beginAmeExchangeFrame(S, acrDac, request)`.
 ##
 ##   step      who         sends / reads                      frame kind
 ##   --------  ----------  ---------------------------------  --------------
@@ -115,21 +115,23 @@ proc decodeExchangeDeny(A: openArray[uint8]): tuple[requestId,
   for b in A[10 ..< 10 + n]:
     result.reason.add(char(b))
 
-proc beginAmeExchangeFrameVia(S: var AmeSession, r: AmeExchangeRequest,
-    carrier: AmeCarrier): ByteSeq {.role: orchestrator.} =
+proc beginAmeExchangeFrame*(S: var AmeSession, carrier: AmeCarrier,
+    r: AmeExchangeRequest): ByteSeq {.role: orchestrator.} =
   ## S/r/carrier: requester seals its request under the current epoch. From
   ## here until the answer, this side sends nothing else.
+  requireAmeCarrierBuilt(carrier)
   var
     o: AmeExchangeOffer = beginAmeSessionExchange(S, r)
   S.lastExchangeDenial = ""
   result = sealControlFrame(S, ampkExchangeKeys, carrier,
     encodeAmeExchangeOffer(o))
 
-proc answerAmeExchangeFrameVia(S: var AmeSession, frame: openArray[uint8],
-    carrier: AmeCarrier): ByteSeq {.role: orchestrator.} =
+proc answerAmeExchangeFrame*(S: var AmeSession, carrier: AmeCarrier,
+    frame: openArray[uint8]): ByteSeq {.role: orchestrator.} =
   ## S/frame/carrier: responder answers a request -- a reply that stages the
   ## switch, or a deny that changes nothing. Check `S.pendingIncoming.active`
   ## afterwards: true means a reply went out and epoch-ready will follow.
+  requireAmeCarrierBuilt(carrier)
   var
     opened = openControlFrame(S, frame, ampkExchangeKeys, carrier)
     offer: AmeExchangeOffer = default(AmeExchangeOffer)
@@ -181,12 +183,13 @@ proc finishDeniedExchange(S: var AmeSession, frame: openArray[uint8],
   deny = decodeExchangeDeny(opened.payload)
   denyAmeSessionExchange(S, deny.requestId, deny.reason)
 
-proc finishAmeExchangeFrameVia(S: var AmeSession, frame: openArray[uint8],
-    carrier: AmeCarrier): ByteSeq {.role: orchestrator.} =
+proc finishAmeExchangeFrame*(S: var AmeSession, carrier: AmeCarrier,
+    frame: openArray[uint8]): ByteSeq {.role: orchestrator.} =
   ## S/frame/carrier: requester reads the answer. A reply: switch, and return
   ## epoch-ready -- the first message under the new algorithms. A deny:
   ## return nothing (empty), stay on the old algorithms; the reason is in
   ## `S.lastExchangeDenial`. Either way this side may send again afterwards.
+  requireAmeCarrierBuilt(carrier)
   var
     opened: tuple[ok: bool, payload: ByteSeq, err: string] = (ok: false,
       payload: @[], err: "")
@@ -217,10 +220,11 @@ proc finishAmeExchangeFrameVia(S: var AmeSession, frame: openArray[uint8],
       S.auth.current.tier, fomkeCommit))
   restoreConfiguredAmeFomkeCache(S)
 
-proc confirmAmeExchangeFrameVia(S: var AmeSession, frame: openArray[uint8],
-    carrier: AmeCarrier) {.role: orchestrator.} =
+proc confirmAmeExchangeFrame*(S: var AmeSession, carrier: AmeCarrier,
+    frame: openArray[uint8]) {.role: orchestrator.} =
   ## S/frame/carrier: responder authenticates epoch-ready with its candidate
   ## key and switches.
+  requireAmeCarrierBuilt(carrier)
   var
     opened = openControlFrame(S, frame, ampkEpochReady, carrier,
       useCandidate = true)
@@ -233,46 +237,6 @@ proc confirmAmeExchangeFrameVia(S: var AmeSession, frame: openArray[uint8],
   ready = decodeEpochReady(S.auth.current.layout, opened.payload)
   confirmAmeSessionExchange(S, ready.requestId, ready.epochId,
     ready.targetTier, ready.fomkeCommit)
-
-proc beginAmeTcpExchangeFrame*(S: var AmeSession,
-    r: AmeExchangeRequest): ByteSeq {.role: orchestrator.} =
-  ## S/r: requester, TCP. See `beginAmeExchangeFrameVia`.
-  result = beginAmeExchangeFrameVia(S, r, acrTcp)
-
-proc answerAmeTcpExchangeFrame*(S: var AmeSession,
-    frame: openArray[uint8]): ByteSeq {.role: orchestrator.} =
-  ## S/frame: responder, TCP. See `answerAmeExchangeFrameVia`.
-  result = answerAmeExchangeFrameVia(S, frame, acrTcp)
-
-proc finishAmeTcpExchangeFrame*(S: var AmeSession,
-    frame: openArray[uint8]): ByteSeq {.role: orchestrator.} =
-  ## S/frame: requester, TCP. See `finishAmeExchangeFrameVia`.
-  result = finishAmeExchangeFrameVia(S, frame, acrTcp)
-
-proc confirmAmeTcpExchangeFrame*(S: var AmeSession,
-    frame: openArray[uint8]) {.role: orchestrator.} =
-  ## S/frame: responder, TCP. See `confirmAmeExchangeFrameVia`.
-  confirmAmeExchangeFrameVia(S, frame, acrTcp)
-
-proc beginAmeDacExchangeFrame*(S: var AmeSession,
-    r: AmeExchangeRequest): ByteSeq {.role: orchestrator.} =
-  ## S/r: requester, DAC. See `beginAmeExchangeFrameVia`.
-  result = beginAmeExchangeFrameVia(S, r, acrDac)
-
-proc answerAmeDacExchangeFrame*(S: var AmeSession,
-    frame: openArray[uint8]): ByteSeq {.role: orchestrator.} =
-  ## S/frame: responder, DAC. See `answerAmeExchangeFrameVia`.
-  result = answerAmeExchangeFrameVia(S, frame, acrDac)
-
-proc finishAmeDacExchangeFrame*(S: var AmeSession,
-    frame: openArray[uint8]): ByteSeq {.role: orchestrator.} =
-  ## S/frame: requester, DAC. See `finishAmeExchangeFrameVia`.
-  result = finishAmeExchangeFrameVia(S, frame, acrDac)
-
-proc confirmAmeDacExchangeFrame*(S: var AmeSession,
-    frame: openArray[uint8]) {.role: orchestrator.} =
-  ## S/frame: responder, DAC. See `confirmAmeExchangeFrameVia`.
-  confirmAmeExchangeFrameVia(S, frame, acrDac)
 
 proc captureAmeSendRollback(S: AmeSession): AmeSendRollback {.role: helper.} =
   ## S: connection whose send-mutable counters are snapshotted before a seal.

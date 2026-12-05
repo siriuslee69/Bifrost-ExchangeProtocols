@@ -80,6 +80,8 @@ import ../../types
 import ../../byte_codec
 import ../../transport/types as transport_types
 import ../types
+import ../level1/carrier_set
+export carrier_set
 import ../level0/bytes
 import ../level1/padding
 import ../level1/header_protection
@@ -198,9 +200,14 @@ proc sealFrameBody(S: var AmeSession, h: AmeFrameHeader, carrier: AmeCarrier,
   finally:
     secureClearAmeBytes(aad)
 
-proc sealAmeTcpFrame*(S: var AmeSession,
+proc sealAmeFrame*(S: var AmeSession, c: AmeCarrier,
     payload: openArray[uint8]): ByteSeq {.role: orchestrator.} =
-  ## S/payload: connection and plaintext; transfer accounting occurs after send.
+  ## S: the session. c: the carrier (carrier_set.nim, Def. 1). payload: the
+  ## plaintext. One AME frame; the caller accounts for it after sending.
+  ## A DAC datagram is this frame and nothing else: the 27-byte DAC header it
+  ## used to carry restated the session, lane and sequence, a second identity
+  ## a receiver had to reconcile before it could authenticate anything.
+  requireAmeCarrierBuilt(c)
   requireAmeAuth(S.auth)
   requireAmePeerTrust(S)
   if S.nextAmeSequence == high(uint32):
@@ -208,32 +215,11 @@ proc sealAmeTcpFrame*(S: var AmeSession,
   var
     body: ByteSeq = padFramePayload(S, payload)
     h: AmeFrameHeader = default(AmeFrameHeader)
-  requireFrameBodyFits(S, body.len, "TCP payload")
+  requireFrameBodyFits(S, body.len, ameCarrierWord(c) & " payload")
   h = initAmeFrameHeader(ampkLaneData, S.messageClass, frameFlags(S),
     S.sessionId, S.rootLaneId, S.laneId, S.nextAmeSequence)
-  result = encodeProtectedFrame(S, h, sealFrameBody(S, h, acrTcp, body))
+  result = encodeProtectedFrame(S, h, sealFrameBody(S, h, c, body))
   S.nextAmeSequence = S.nextAmeSequence + 1'u32
-
-proc sealAmeDacFrame*(S: var AmeSession,
-    payload: openArray[uint8]): ByteSeq {.role: orchestrator.} =
-  ## S/payload: connection and plaintext; caller accounts successful queue/send.
-  ## The datagram is one AME frame. It used to carry a DAC header in front of
-  ## that, 27 bytes restating the session, lane, epoch and a sequence that
-  ## advanced in step with the AME one -- a second identity a receiver had to
-  ## parse and reconcile before it could authenticate anything.
-  requireAmeAuth(S.auth)
-  requireAmePeerTrust(S)
-  if S.nextAmeSequence == high(uint32):
-    raise newException(ValueError, "AME DAC send sequence is exhausted")
-  var
-    body: ByteSeq = padFramePayload(S, payload)
-    h: AmeFrameHeader = default(AmeFrameHeader)
-  requireFrameBodyFits(S, body.len, "DAC payload")
-  h = initAmeFrameHeader(ampkLaneData, S.messageClass, frameFlags(S),
-    S.sessionId, S.rootLaneId, S.laneId, S.nextAmeSequence)
-  result = encodeProtectedFrame(S, h, sealFrameBody(S, h, acrDac, body))
-  S.nextAmeSequence = S.nextAmeSequence + 1'u32
-
 
 proc acceptsSessionId*(S: AmeSession, id: uint64): bool {.role: parser,
     tag: "ame|validation".} =
@@ -358,8 +344,7 @@ proc openFrameBody(S: var AmeSession, f: AmeDecodedFrame,
 
 proc openDecoded(S: var AmeSession, f: AmeDecodedFrame,
     carrier: AmeCarrier,
-    remoteDac: DacAddress = default(DacAddress),
-    remoteTcp: transport_types.TcpAddress = default(transport_types.TcpAddress)):
+    remote: TransportAddress = default(TransportAddress)):
     AmeOpenResult {.role: orchestrator.} =
   ## S/f/carrier/remote: complete receive inputs.
   ##
@@ -393,8 +378,7 @@ proc openDecoded(S: var AmeSession, f: AmeDecodedFrame,
   result.ok = true
   result.packet.payload = opened.payload
   result.packet.carrier = carrier
-  result.packet.remoteDac = remoteDac
-  result.packet.remoteTcp = remoteTcp
+  result.packet.remote = remote
   result.packet.sessionId = f.header.sessionId
   result.packet.rootLaneId = f.header.rootLaneId
   result.packet.laneId = f.header.laneId
@@ -426,19 +410,14 @@ proc decodeProtectedFrame*(S: AmeSession, frame: openArray[uint8],
   result.header.sequence = unmaskedAmeFrameSequence(frame,
     recvHeaderKey(S, useCandidate))
 
-proc openAmeTcpFrame*(S: var AmeSession, frame: openArray[uint8],
-    remote: transport_types.TcpAddress = default(transport_types.TcpAddress)):
-    AmeOpenResult {.role: orchestrator.} =
-  ## S/frame/remote: TCP-carried AME2 frame.
-  result = openDecoded(S, decodeProtectedFrame(S, frame), acrTcp,
-    remoteTcp = remote)
-
-proc openAmeDacFrame*(S: var AmeSession, frame: openArray[uint8],
-    remote: DacAddress = default(DacAddress)):
-    AmeOpenResult {.role: orchestrator.} =
-  ## S/frame/remote: DAC-carried AME2 frame. The datagram is the AME frame
-  ## itself; there is no outer header to strip or to disagree with it.
-  result = openDecoded(S, decodeProtectedFrame(S, frame), acrDac, remoteDac = remote)
+proc openAmeFrame*(S: var AmeSession, c: AmeCarrier, frame: openArray[uint8],
+    remote: TransportAddress = default(TransportAddress)): AmeOpenResult {.
+    role: orchestrator.} =
+  ## S: the session. c: the carrier. frame: one received AME frame (for DAC,
+  ## the whole datagram; there is no outer header to strip). remote: who sent
+  ## it, kept in the packet.
+  requireAmeCarrierBuilt(c)
+  result = openDecoded(S, decodeProtectedFrame(S, frame), c, remote = remote)
 
 proc sealControlFrame*(S: var AmeSession, kind: AmePacketKind,
     carrier: AmeCarrier, payload: openArray[uint8]): ByteSeq {.

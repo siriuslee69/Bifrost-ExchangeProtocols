@@ -295,7 +295,7 @@ suite "carrying the session key into the next handshake":
     ## The session key changed the key schedule, not only the hello.
     check second.client.auth.exchangeBinder != first.client.auth.exchangeBinder
     again = sessionPair(second, 32'u64)
-    opened = openAmeTcpFrame(again.b, sealAmeTcpFrame(again.a, @[byte 1, 2]))
+    opened = openAmeFrame(again.b, acrTcp, sealAmeFrame(again.a, acrTcp, @[byte 1, 2]))
     check opened.ok
     check opened.packet.payload == @[byte 1, 2]
 

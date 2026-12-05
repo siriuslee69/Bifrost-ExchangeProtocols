@@ -53,13 +53,13 @@ proc initAmeDacEndpoint*(socket: dac_transport.DacSocket,
   result.socket = socket
   result.relay = relay
 
-proc dacKeyFromAddress*(a: DacAddress): DacLinkKey {.role: truthBuilder.} =
+proc dacKeyFromAddress*(a: TransportAddress): DacLinkKey {.role: truthBuilder.} =
   ## a: the remote address the transport reported.
   result = initDacLinkKey(a.host, a.port, dlcDatagram)
 
-proc dacAddressFromKey*(k: DacLinkKey): DacAddress {.role: truthBuilder.} =
+proc dacAddressFromKey*(k: DacLinkKey): TransportAddress {.role: truthBuilder.} =
   ## k: peer key turned back into an address to send to.
-  result = initDacAddress(k.host, k.port)
+  result = initTransportAddress(k.host, k.port)
 
 proc flushRelayStep(E: var AmeDacEndpoint, step: AmeDacRelayStep): int {.
     role: orchestrator.} =
@@ -67,7 +67,7 @@ proc flushRelayStep(E: var AmeDacEndpoint, step: AmeDacRelayStep): int {.
   ## Returns how many left. A send that fails is counted rather than raised:
   ## one unreachable peer must not end the loop for every other peer.
   var
-    to: DacAddress = dacAddressFromKey(step.peer)
+    to: TransportAddress = dacAddressFromKey(step.peer)
     i: int = 0
   while i < step.send.len:
     try:

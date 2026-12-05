@@ -846,14 +846,14 @@ suite "AME with FOMKE":
       opened: AmeOpenResult
     check not tcpSender.fomkePregenerationEnabled
     check fomkePreparedMessages(tcpSender.fomkeSendCache) == 0
-    frame = sealAmeTcpFrame(tcpSender, @[byte 7, 8, 9])
-    opened = openAmeTcpFrame(tcpReceiver, frame)
+    frame = sealAmeFrame(tcpSender, acrTcp, @[byte 7, 8, 9])
+    opened = openAmeFrame(tcpReceiver, acrTcp, frame)
     check opened.ok
     check opened.packet.payload == @[byte 7, 8, 9]
     check tcpSender.fomke.lane1.nextIndex == 1'u64
     check tcpReceiver.fomke.lane1.nextIndex == 1'u64
-    frame = sealAmeDacFrame(dacSender, @[byte 10, 11])
-    opened = openAmeDacFrame(dacReceiver, frame)
+    frame = sealAmeFrame(dacSender, acrDac, @[byte 10, 11])
+    opened = openAmeFrame(dacReceiver, acrDac, frame)
     check opened.ok
     check opened.packet.payload == @[byte 10, 11]
 
@@ -868,17 +868,17 @@ suite "AME with FOMKE":
       second: ByteSeq = @[]
       third: ByteSeq = @[]
       opened: AmeOpenResult
-    first = sealAmeDacFrame(sender, @[byte 1])
-    second = sealAmeDacFrame(sender, @[byte 2])
-    third = sealAmeDacFrame(sender, @[byte 3])
-    opened = openAmeDacFrame(receiver, third)
+    first = sealAmeFrame(sender, acrDac, @[byte 1])
+    second = sealAmeFrame(sender, acrDac, @[byte 2])
+    third = sealAmeFrame(sender, acrDac, @[byte 3])
+    opened = openAmeFrame(receiver, acrDac, third)
     check opened.ok
     check opened.packet.payload == @[byte 3]
-    opened = openAmeDacFrame(receiver, first)
+    opened = openAmeFrame(receiver, acrDac, first)
     check opened.ok
-    opened = openAmeDacFrame(receiver, second)
+    opened = openAmeFrame(receiver, acrDac, second)
     check opened.ok
-    opened = openAmeDacFrame(receiver, first)
+    opened = openAmeFrame(receiver, acrDac, first)
     check not opened.ok
 
   # {.testKind: tkUnit.}
@@ -896,8 +896,8 @@ suite "AME with FOMKE":
     check fomkePreparedMessages(sender.fomkeSendCache) == 0
     setAmeFomkePregeneration(sender, true, 8)
     check fomkePreparedMessages(sender.fomkeSendCache) == 8
-    frame = sealAmeTcpFrame(sender, @[byte 21, 34, 55])
-    opened = openAmeTcpFrame(receiver, frame)
+    frame = sealAmeFrame(sender, acrTcp, @[byte 21, 34, 55])
+    opened = openAmeFrame(receiver, acrTcp, frame)
     check fomkePreparedMessages(sender.fomkeSendCache) == 7
     check opened.ok
     check opened.packet.payload == @[byte 21, 34, 55]
@@ -921,9 +921,9 @@ suite "AME with FOMKE":
     clearFomkeState(snapshot)
     prepareAmeFomkeSendCache(sender, 8)
     check fomkePreparedMessages(sender.fomkeSendCache) == 8
-    frame = sealAmeDacFrame(sender, @[byte 8, 13, 21])
+    frame = sealAmeFrame(sender, acrDac, @[byte 8, 13, 21])
     check fomkePreparedMessages(sender.fomkeSendCache) == 7
-    opened = openAmeDacFrame(receiver, frame)
+    opened = openAmeFrame(receiver, acrDac, frame)
     check opened.ok
     check opened.packet.payload == @[byte 8, 13, 21]
     check not installAmeFomkeSendCache(sender, stale)
@@ -942,28 +942,28 @@ suite "AME with FOMKE":
       readyFrame: ByteSeq = @[]
       opened: AmeOpenResult
     installSignaturePeers(client, server)
-    dataFrame = sealAmeTcpFrame(client, @[byte 1])
-    opened = openAmeTcpFrame(server, dataFrame)
+    dataFrame = sealAmeFrame(client, acrTcp, @[byte 1])
+    opened = openAmeFrame(server, acrTcp, dataFrame)
     check opened.ok
     prepareAmeFomkeSendCache(client, 8)
     prepareAmeFomkeSendCache(server, 8)
-    offerFrame = beginAmeTcpExchangeFrame(client, request)
-    replyFrame = answerAmeTcpExchangeFrame(server, offerFrame)
+    offerFrame = beginAmeExchangeFrame(client, acrTcp, request)
+    replyFrame = answerAmeExchangeFrame(server, acrTcp, offerFrame)
     check server.fomke.pending.active
     check fomkePreparedMessages(server.fomkeSendCache) == 0
-    readyFrame = finishAmeTcpExchangeFrame(client, replyFrame)
+    readyFrame = finishAmeExchangeFrame(client, acrTcp, replyFrame)
     check fomkePreparedMessages(client.fomkeSendCache) == 8
     check client.auth.current.epochId == 2'u32
     check client.fomke.epoch == 2'u32
-    confirmAmeTcpExchangeFrame(server, readyFrame)
+    confirmAmeExchangeFrame(server, acrTcp, readyFrame)
     check fomkePreparedMessages(server.fomkeSendCache) == 8
     check server.auth.current.epochId == 2'u32
     check server.fomke.epoch == 2'u32
     check client.fomke.lane1.chainKey == server.fomke.lane1.chainKey
     check client.fomke.lane2.chainKey == server.fomke.lane2.chainKey
-    dataFrame = sealAmeTcpFrame(client, @[byte 9, 9])
+    dataFrame = sealAmeFrame(client, acrTcp, @[byte 9, 9])
     check fomkePreparedMessages(client.fomkeSendCache) == 7
-    opened = openAmeTcpFrame(server, dataFrame)
+    opened = openAmeFrame(server, acrTcp, dataFrame)
     check opened.ok
     check opened.packet.payload == @[byte 9, 9]
 
@@ -1020,7 +1020,7 @@ suite "AME with FOMKE":
       connection: AmeSession = initAmeSession(fomkeAmeAuth(aerInitiator),
         peerTrustRequired = false)
     prepareAmeFomkeSendCache(connection, 8)
-    discard sealAmeDacFrame(connection, @[byte 1])
+    discard sealAmeFrame(connection, acrDac, @[byte 1])
     clearAmeSession(connection)
     check connection.fomke.lane1.chainKey.len == 0
     check fomkePreparedMessages(connection.fomkeSendCache) == 0

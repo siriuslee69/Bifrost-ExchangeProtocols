@@ -98,8 +98,8 @@ proc sealSlowData(S: var AmeSession, carrier: AmeCarrier,
     tag: "cryptoBoundary".} =
   ## S/carrier: the link it leaves on. body: one envelope.
   if carrier == acrDac:
-    return sealAmeDacFrame(S, body)
-  result = sealAmeTcpFrame(S, body)
+    return sealAmeFrame(S, acrDac, body)
+  result = sealAmeFrame(S, acrTcp, body)
 
 proc sealSlowForward*(S: var AmeSession, carrier: AmeCarrier, target: uint64,
     payload: openArray[uint8], hopsLeft: uint8 = ameRouteDefaultHops,
@@ -129,8 +129,8 @@ proc openSlowFrame*(S: var AmeSession, carrier: AmeCarrier,
   var
     opened: AmeOpenResult = default(AmeOpenResult)
   try:
-    opened = if carrier == acrDac: openAmeDacFrame(S, A)
-             else: openAmeTcpFrame(S, A)
+    opened = if carrier == acrDac: openAmeFrame(S, acrDac, A)
+             else: openAmeFrame(S, acrTcp, A)
   except CatchableError as exc:
     return AmeRouteFrame(err: exc.msg)
   if not opened.ok:

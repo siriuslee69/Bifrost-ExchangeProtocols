@@ -75,7 +75,7 @@ proc ameHandshakeDatagrams*(A: openArray[uint8], C: openArray[uint8] = []): seq[
     result.add encodeAmeFrame(kind, amcControl, 0,
       f.sessionId, 0, 0, f.step, body)
 
-proc sendAmeHandshakeDac*(sock: DacSocket, remote: DacAddress,
+proc sendAmeHandshakeDac*(sock: DacSocket, remote: TransportAddress,
     A: openArray[uint8], C: openArray[uint8] = []) {.role: dataWriter, tag: "appApi".} =
   ## sock/remote/A/C: send the record with the optional address cookie C.
   var
@@ -251,7 +251,7 @@ proc feedAmeHandshakeDatagram*(S: var AmeHandshakePackages,
     if key.len > 0: S.entries.del(key)
     result = AmeHandshakeFeed(err: exc.msg)
 
-proc recvAmeHandshakeDac*(sock: DacSocket, remote: DacAddress,
+proc recvAmeHandshakeDac*(sock: DacSocket, remote: TransportAddress,
     timeoutMs: int): DacFrameBytesResult {.role: dataFetcher, tag: "appApi".} =
   ## sock/remote/timeoutMs: one complete handshake from exactly the pinned endpoint.
   var

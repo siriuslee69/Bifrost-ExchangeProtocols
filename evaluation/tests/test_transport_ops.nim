@@ -102,7 +102,7 @@ proc nextUnusedUdpAddress(host: string): UdpAddress =
   close(sock)
   result = initUdpAddress(bound.host, uint16(bound.port))
 
-proc reopenDacPeerUntilFd(remote: DacAddress, wantedFd: int,
+proc reopenDacPeerUntilFd(remote: TransportAddress, wantedFd: int,
     attempts: int = 32): DacSocket {.role: orchestrator.} =
   ## remote: DAC endpoint to connect.
   ## wantedFd: socket fd that should be reused so the stale-registry path is exercised.
@@ -187,7 +187,7 @@ suite "transport ops":
   # {.testKind: tkEdgeCase.}
   test "dac parser rejects mismatched carrier scheme and unbracketed ipv6 authorities":
     var
-      p: tuple[ok: bool, a: DacAddress]
+      p: tuple[ok: bool, a: TransportAddress]
     p = parseDacAddress("udp://127.0.0.1:49007")
     check not p.ok
     p = parseDacAddress("dac://udp://127.0.0.1:49007")
@@ -208,20 +208,20 @@ suite "transport ops":
     expect ValueError:
       discard initUdpAddress("udp://127.0.0.1", 49003'u16)
     expect ValueError:
-      discard initDacAddress("dac://127.0.0.1", 49007'u16)
+      discard initTransportAddress("dac://127.0.0.1", 49007'u16)
 
   # {.testKind: tkIntegration.}
   test "separate host constructors normalize bracketed ipv6":
     check initTcpAddress("[::1]", 49005'u16).host == "::1"
     check initUdpAddress("[::1]", 49006'u16).host == "::1"
-    check initDacAddress("[2001:db8::7]", 49007'u16).host == "2001:db8::7"
+    check initTransportAddress("[2001:db8::7]", 49007'u16).host == "2001:db8::7"
 
   # {.testKind: tkEdgeCase.}
   test "string parsers reject userinfo and path-like host junk":
     var
       tcp: tuple[ok: bool, a: TcpAddress]
       udp: tuple[ok: bool, a: UdpAddress]
-      dac: tuple[ok: bool, a: DacAddress]
+      dac: tuple[ok: bool, a: TransportAddress]
     tcp = parseTcpAddress("tcp://user@127.0.0.1:49001")
     check not tcp.ok
     tcp = parseTcpAddress("tcp://127.0.0.1/path:49001")
@@ -605,21 +605,21 @@ suite "transport ops":
       payload: ByteSeq = @[byte 0xD0, byte 0xAC, byte 0x7F]
       staleRecv: DacFrameBytesResult
       targetRecv: DacFrameBytesResult
-    staleListener = openDacListener(initDacAddress("127.0.0.1", 0'u16))
+    staleListener = openDacListener(initTransportAddress("127.0.0.1", 0'u16))
     defer:
       closeDac(staleListener)
-    targetListener = openDacListener(initDacAddress("127.0.0.1", 0'u16))
+    targetListener = openDacListener(initTransportAddress("127.0.0.1", 0'u16))
     defer:
       closeDac(targetListener)
     staleBound = staleListener.getLocalAddr()
     targetBound = targetListener.getLocalAddr()
 
-    staleSock = openDacPeer(initDacAddress("localhost", uint16(staleBound.port)), 4000)
+    staleSock = openDacPeer(initTransportAddress("localhost", uint16(staleBound.port)), 4000)
     staleFd = int(staleSock.getFd())
     staleSock.close()
 
     candidate = reopenDacPeerUntilFd(
-      initDacAddress("127.0.0.1", uint16(targetBound.port)), staleFd)
+      initTransportAddress("127.0.0.1", uint16(targetBound.port)), staleFd)
     defer:
       closeDac(candidate)
 

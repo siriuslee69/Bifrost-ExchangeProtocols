@@ -266,12 +266,12 @@ suite "AME private handshake":
       peerTrust = clientDone.peerTrust)
     serverSession = initAmeSession(serverDone.auth,
       peerTrust = serverDone.peerTrust)
-    frame = sealAmeTcpFrame(clientSession, @[byte 1, 2, 3])
-    opened = openAmeTcpFrame(serverSession, frame)
+    frame = sealAmeFrame(clientSession, acrTcp, @[byte 1, 2, 3])
+    opened = openAmeFrame(serverSession, acrTcp, frame)
     check opened.ok
     check opened.packet.payload == @[byte 1, 2, 3]
-    frame = sealAmeTcpFrame(serverSession, @[byte 4, 5])
-    opened = openAmeTcpFrame(clientSession, frame)
+    frame = sealAmeFrame(serverSession, acrTcp, @[byte 4, 5])
+    opened = openAmeFrame(clientSession, acrTcp, frame)
     check opened.ok
     check opened.packet.payload == @[byte 4, 5]
 
@@ -344,9 +344,9 @@ suite "AME private handshake":
       peerTrust = clientDone.peerTrust)
     serverSession = initAmeSession(serverDone.auth,
       peerTrust = serverDone.peerTrust)
-    frame = sealAmeTcpFrame(clientSession, @[byte 1, 2, 3])
+    frame = sealAmeFrame(clientSession, acrTcp, @[byte 1, 2, 3])
     check (decodeAmeFrameHeader(frame).flags and ameFrameFlagPadded) != 0'u8
-    opened = openAmeTcpFrame(serverSession, frame)
+    opened = openAmeFrame(serverSession, acrTcp, frame)
     check opened.ok
     check opened.packet.payload == @[byte 1, 2, 3]
 
@@ -815,8 +815,8 @@ suite "AME handshake transport":
     check a.auth.current.epochId == 2'u32
     check b.auth.current.epochId == 2'u32
     ## And the rotated epoch still carries traffic both ways.
-    frame = sealAmeTcpFrame(a, @[byte 5, 6, 7])
-    opened = openAmeTcpFrame(b, frame)
+    frame = sealAmeFrame(a, acrTcp, @[byte 5, 6, 7])
+    opened = openAmeFrame(b, acrTcp, frame)
     check opened.ok
     check opened.packet.payload == @[byte 5, 6, 7]
     ## Proof bytes the frame-proved offer should not carry are refused.

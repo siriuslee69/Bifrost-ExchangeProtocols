@@ -88,7 +88,7 @@ type
     kind: AmePacketKind
     step: uint32
 
-proc peerIdBytes(a: DacAddress): ByteSeq {.role: helper.} =
+proc peerIdBytes(a: TransportAddress): ByteSeq {.role: helper.} =
   ## a: the remote address turned into stable bytes for the cookie.
   var
     text: string = formatDacAddress(a)
@@ -109,7 +109,7 @@ proc requireDatagramFits(frame: openArray[uint8], maxDatagramBytes: int) {.
 
 proc readHandshakeFrame(sock: DacSocket, timeoutMs: int,
     maxDatagramBytes: int): tuple[ok: bool, frame: AmeHandshakeFrame,
-    remote: DacAddress, err: string] {.role: dataFetcher.} =
+    remote: TransportAddress, err: string] {.role: dataFetcher.} =
   ## sock/timeoutMs/maxDatagramBytes: read one datagram and parse it as a
   ## handshake record. A datagram that is not one is reported, not raised,
   ## because on this carrier anybody can send anything at any time.
@@ -142,7 +142,7 @@ proc matchesExpected(f: AmeHandshakeFrame,
 
 proc awaitStep(sock: DacSocket, wanted: openArray[AmeHandshakeExpect],
     sessionId: uint64, timeoutMs, maxDatagramBytes: int,
-    remote: DacAddress):
+    remote: TransportAddress):
     tuple[ok: bool, frame: AmeHandshakeFrame, err: string] {.
     role: dataFetcher.} =
   ## Read until one of the wanted records arrives, a read times out, or too
@@ -157,8 +157,8 @@ proc awaitStep(sock: DacSocket, wanted: openArray[AmeHandshakeExpect],
   ## Skipping is bounded. An attacker who can reach the socket can otherwise
   ## keep this loop alive indefinitely by sending noise.
   var
-    got: tuple[ok: bool, frame: AmeHandshakeFrame, remote: DacAddress,
-      err: string] = (false, default(AmeHandshakeFrame), default(DacAddress), "")
+    got: tuple[ok: bool, frame: AmeHandshakeFrame, remote: TransportAddress,
+      err: string] = (false, default(AmeHandshakeFrame), default(TransportAddress), "")
     skipped: int = 0
   while skipped <= ameDacHandshakeMaxStray:
     got = readHandshakeFrame(sock, timeoutMs, maxDatagramBytes)
@@ -175,7 +175,7 @@ proc awaitStep(sock: DacSocket, wanted: openArray[AmeHandshakeExpect],
     return (true, got.frame, "")
   result.err = "AME handshake saw only unrelated datagrams"
 
-proc sendRecord(sock: DacSocket, remote: DacAddress, frame: ByteSeq,
+proc sendRecord(sock: DacSocket, remote: TransportAddress, frame: ByteSeq,
     maxDatagramBytes: int) {.role: dataWriter.} =
   ## sock/remote/frame/maxDatagramBytes: one record as one datagram.
   requireDatagramFits(frame, maxDatagramBytes)
@@ -196,7 +196,7 @@ proc validClientHello(f: AmeHandshakeFrame, c: AmeResponderPolicy,
     result = default(AmeClientHello)
 
 proc admitClientHello(sock: DacSocket, c: AmeResponderPolicy, f: AmeHandshakeFrame,
-    remote: DacAddress, maxDatagramBytes: int): AmeClientHello {.role: orchestrator.} =
+    remote: TransportAddress, maxDatagramBytes: int): AmeClientHello {.role: orchestrator.} =
   ## Answer the probe or return a hello from a peer that proved its address.
   var
     peer: ByteSeq = peerIdBytes(remote)
@@ -212,13 +212,13 @@ proc admitClientHello(sock: DacSocket, c: AmeResponderPolicy, f: AmeHandshakeFra
 
 proc awaitClientHello(sock: DacSocket, c: AmeResponderPolicy,
     timeoutMs, maxDatagramBytes, acceptTimeoutMs: int): tuple[
-    hello: AmeClientHello, remote: DacAddress] {.role: dataFetcher.} =
+    hello: AmeClientHello, remote: TransportAddress] {.role: dataFetcher.} =
   ## Answer probes without reserving a responder or waiting on that address.
   var
     deadline: MonoTime = getMonoTime() + initDuration(milliseconds = acceptTimeoutMs)
     remaining: int = 0
-    got: tuple[ok: bool, frame: AmeHandshakeFrame, remote: DacAddress, err: string] =
-      (false, default(AmeHandshakeFrame), default(DacAddress), "")
+    got: tuple[ok: bool, frame: AmeHandshakeFrame, remote: TransportAddress, err: string] =
+      (false, default(AmeHandshakeFrame), default(TransportAddress), "")
   while getMonoTime() < deadline:
     remaining = max(1, int((deadline - getMonoTime()).inMilliseconds))
     got = readHandshakeFrame(sock, min(max(1, timeoutMs), remaining), maxDatagramBytes)
@@ -234,7 +234,7 @@ proc ameDacServerHandshake*(sock: DacSocket, c: AmeResponderPolicy,
     sessionId: uint64 = 0'u64,
     maxDatagramBytes: int = ameDacHandshakeMaxDatagram,
     acceptTimeoutMs: int = ameDacHandshakeAcceptMs):
-    tuple[outcome: AmeHandshakeOutcome, remote: DacAddress] {.
+    tuple[outcome: AmeHandshakeOutcome, remote: TransportAddress] {.
     role: orchestrator, tag: "appApi|networkSurface".} =
   ## sock/c/nowUnix/timeoutMs/sessionId/maxDatagramBytes/acceptTimeoutMs: run
   ## the responder side to completion and hand back a session plus the address
@@ -323,7 +323,7 @@ proc ameDacServerHandshake*(sock: DacSocket, c: AmeResponderPolicy,
     peerTrust = accepted.peerTrust)
   result.outcome.ok = true
 
-proc awaitWithResend(sock: DacSocket, peer: DacAddress, frame: ByteSeq,
+proc awaitWithResend(sock: DacSocket, peer: TransportAddress, frame: ByteSeq,
     wanted: openArray[AmeHandshakeExpect], sessionId: uint64,
     timeoutMs, maxDatagramBytes: int, noAnswer, resendFailed: string):
     tuple[ok: bool, frame: AmeHandshakeFrame, err: string] {.
@@ -346,7 +346,7 @@ proc awaitWithResend(sock: DacSocket, peer: DacAddress, frame: ByteSeq,
   if not result.ok:
     result.err = noAnswer
 
-proc ameDacClientHandshake*(sock: DacSocket, remote: DacAddress,
+proc ameDacClientHandshake*(sock: DacSocket, remote: TransportAddress,
     c: AmeInitiatorPolicy, sessionId: uint64, nowUnix: int64,
     timeoutMs: int = 2000,
     maxDatagramBytes: int = ameDacHandshakeMaxDatagram):
@@ -364,7 +364,7 @@ proc ameDacClientHandshake*(sock: DacSocket, remote: DacAddress,
       ## rebuilding a hello would make fresh keys and void its cookie.
     serverHello: AmeServerHello = default(AmeServerHello)
     finished: AmeHandshakeResult = default(AmeHandshakeResult)
-    peer: DacAddress = remote
+    peer: TransportAddress = remote
 
   if sessionId == 0'u64:
     result.err = "AME client session id must be positive"

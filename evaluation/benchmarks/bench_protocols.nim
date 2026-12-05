@@ -337,12 +337,12 @@ proc benchAmeDacSeal(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
     endedAt: MonoTime
   sender = initBenchAmeSession(auth, 8)
   for _ in 0 ..< cfg.warmup:
-    frame = sealAmeDacFrame(sender, payload)
+    frame = sealAmeFrame(sender, acrDac, payload)
     mixSinkBytes(frame)
   sender = initBenchAmeSession(auth, 8)
   startedAt = getMonoTime()
   for _ in 0 ..< cfg.iterations:
-    frame = sealAmeDacFrame(sender, payload)
+    frame = sealAmeFrame(sender, acrDac, payload)
     mixSinkBytes(frame)
   endedAt = getMonoTime()
   result = initResult("ame_dac_seal", cfg, frame.len, frame, startedAt, endedAt)
@@ -365,7 +365,7 @@ proc benchAmeDacOpen(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
   warmupSender = initBenchAmeSession(auth, max(cfg.warmup, 8))
   warmupReceiver = initBenchAmeSession(peerAuth, max(cfg.warmup, 8))
   for _ in 0 ..< cfg.warmup:
-    opened = openAmeDacFrame(warmupReceiver, sealAmeDacFrame(warmupSender, payload))
+    opened = openAmeFrame(warmupReceiver, acrDac, sealAmeFrame(warmupSender, acrDac, payload))
     if not opened.ok:
       raise newException(ValueError, "AME DAC open benchmark warmup failed: " &
         opened.err)
@@ -373,11 +373,11 @@ proc benchAmeDacOpen(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
   frames = newSeq[ByteSeq](cfg.iterations)
   sender = initBenchAmeSession(auth, 8)
   for i in 0 ..< cfg.iterations:
-    frames[i] = sealAmeDacFrame(sender, payload)
+    frames[i] = sealAmeFrame(sender, acrDac, payload)
   receiver = initBenchAmeSession(peerAuth, max(cfg.iterations, 8))
   startedAt = getMonoTime()
   for i in 0 ..< cfg.iterations:
-    opened = openAmeDacFrame(receiver, frames[i])
+    opened = openAmeFrame(receiver, acrDac, frames[i])
     if not opened.ok:
       raise newException(ValueError, "AME DAC open benchmark failed: " &
         opened.err)

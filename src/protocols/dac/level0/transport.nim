@@ -10,7 +10,7 @@ import ../../transport/types as transport_types
 import ../../transport/udp_ops as udp_ops
 import runePragmas
 
-export DacAddress
+export TransportAddress, initTransportAddress
 
 type
   ## DacSocket: DAC endpoint handle. The concrete socket type remains hidden
@@ -21,7 +21,7 @@ type
   DacFrameBytesResult* {.role: truthState.} = object
     ok*: bool
     payload*: ByteSeq
-    remote*: DacAddress
+    remote*: TransportAddress
     err*: string
 
 type
@@ -174,26 +174,7 @@ proc stripDacScheme(s: string): string {.role: parser.} =
   if result.startsWith("dac://"):
     result = result[6 .. ^1]
 
-proc initDacAddress*(h: string, p: uint16): DacAddress {.role: configurator.} =
-  ## h: peer host name or IP address.
-  ## p: DAC service port.
-  var carrier = transport_types.initUdpAddress(h, p)
-  result.host = carrier.host
-  result.port = carrier.port
-
-proc carrierAddressFromDac(a: DacAddress): transport_types.UdpAddress {.
-    role: truthBuilder.} =
-  ## a: DAC endpoint to pass into the active packet carrier.
-  result.host = a.host
-  result.port = a.port
-
-proc dacAddressFromCarrier(a: transport_types.UdpAddress): DacAddress {.
-    role: truthBuilder.} =
-  ## a: carrier endpoint returned by the active packet backend.
-  result.host = a.host
-  result.port = a.port
-
-proc parseDacAddress*(s: string): tuple[ok: bool, a: DacAddress] {.
+proc parseDacAddress*(s: string): tuple[ok: bool, a: TransportAddress] {.
     role: parser.} =
   ## s: `dac://host:port` or `host:port`.
   var
@@ -207,41 +188,41 @@ proc parseDacAddress*(s: string): tuple[ok: bool, a: DacAddress] {.
     return
   parsed = udp_ops.parseUdpAddress(raw)
   result.ok = parsed.ok
-  result.a = dacAddressFromCarrier(parsed.a)
+  result.a = parsed.a
 
-proc formatDacAddress*(a: DacAddress): string {.role: truthBuilder.} =
+proc formatDacAddress*(a: TransportAddress): string {.role: truthBuilder.} =
   ## a: DAC endpoint to render.
-  result = "dac://" & udp_ops.formatUdpAddress(carrierAddressFromDac(a))
+  result = "dac://" & udp_ops.formatUdpAddress(a)
 
-proc openDacListener*(a: DacAddress,
+proc openDacListener*(a: TransportAddress,
     recvBufferBytes: int = 0): DacSocket {.role: truthBuilder.} =
   ## a: local DAC endpoint to bind for inbound frames.
   ## recvBufferBytes: how much the kernel should queue for this socket, or 0
   ## for its default. A server with many peers wants more than the default;
   ## `setUdpReceiveBuffer` explains what is lost without it, and how to see it.
-  result = udp_ops.bindUdp(carrierAddressFromDac(a), recvBufferBytes)
+  result = udp_ops.bindUdp(a, recvBufferBytes)
 
-proc openDacListenerShared*(a: DacAddress, recvBufferBytes: int = 0): tuple[
+proc openDacListenerShared*(a: TransportAddress, recvBufferBytes: int = 0): tuple[
     sock: DacSocket, warning: string] {.role: truthBuilder.} =
   ## a/recvBufferBytes: as `openDacListener`.
   ## For several forwarders on one machine: the port may already be held by
   ## another sharing listener. `warning` is "" or says it was. Read
   ## `bindUdpShared` first for what sharing means.
-  result = udp_ops.bindUdpShared(carrierAddressFromDac(a), recvBufferBytes)
+  result = udp_ops.bindUdpShared(a, recvBufferBytes)
 
-proc openDacPeer*(a: DacAddress, timeoutMs: int = 4000): DacSocket {.
+proc openDacPeer*(a: TransportAddress, timeoutMs: int = 4000): DacSocket {.
     role: orchestrator.} =
   ## a: remote DAC endpoint for outbound frames.
   ## timeoutMs: backend connect/setup timeout.
   if a.host.strip().toLowerAscii() == "localhost":
     discard timeoutMs
-    result = openDacListener(initDacAddress(udp_ops.wildcardUdpBindHost(a.host),
+    result = openDacListener(initTransportAddress(udp_ops.wildcardUdpBindHost(a.host),
       0'u16))
     rememberLocalhostDacPeer(result, a.port)
     return
-  result = udp_ops.connectUdp(carrierAddressFromDac(a), timeoutMs)
+  result = udp_ops.connectUdp(a, timeoutMs)
 
-proc sendDacFrameBytes*(sock: DacSocket, a: DacAddress,
+proc sendDacFrameBytes*(sock: DacSocket, a: TransportAddress,
     bs: ByteSeq) {.role: orchestrator.}
 
 proc closeDac*(sock: DacSocket) {.role: orchestrator.} =
@@ -249,7 +230,7 @@ proc closeDac*(sock: DacSocket) {.role: orchestrator.} =
   forgetDacPeer(sock)
   sock.close()
 
-proc pinLocalhostDacPeer*(sock: DacSocket, a: DacAddress,
+proc pinLocalhostDacPeer*(sock: DacSocket, a: TransportAddress,
     timeoutMs: int = 4000) {.role: orchestrator.} =
   ## sock: DAC socket returned by `openDacPeer("localhost", ...)`.
   ## a: concrete peer endpoint that authenticated on the loopback socket.
@@ -269,7 +250,7 @@ proc sendDacFrameBytes*(sock: DacSocket, bs: ByteSeq) {.role: orchestrator.} =
     peer: tuple[ok: bool, port: uint16] = (false, 0'u16)
   peer = lookupLocalhostDacPeer(sock)
   if peer.ok:
-    sendDacFrameBytes(sock, initDacAddress("localhost", peer.port), bs)
+    sendDacFrameBytes(sock, initTransportAddress("localhost", peer.port), bs)
     return
   udp_ops.sendUdpDatagram(sock, bs)
 
@@ -279,17 +260,17 @@ proc sendLocalhostFanout(sock: DacSocket, port: uint16, bs: ByteSeq) {.
   var
     sent: bool = false
     lastErr: string = "failed to send UDP datagram"
-  for alias in [initDacAddress("::1", port), initDacAddress("127.0.0.1",
+  for alias in [initTransportAddress("::1", port), initTransportAddress("127.0.0.1",
       port)]:
     try:
-      udp_ops.sendUdpDatagram(sock, carrierAddressFromDac(alias), bs)
+      udp_ops.sendUdpDatagram(sock, alias, bs)
       sent = true
     except CatchableError as e:
       lastErr = e.msg
   if not sent:
     raise newException(IOError, lastErr)
 
-proc sendDacFrameBytes*(sock: DacSocket, a: DacAddress,
+proc sendDacFrameBytes*(sock: DacSocket, a: TransportAddress,
     bs: ByteSeq) {.role: orchestrator.} =
   ## sock: DAC endpoint handle.
   ## a: remote DAC endpoint.
@@ -304,7 +285,7 @@ proc sendDacFrameBytes*(sock: DacSocket, a: DacAddress,
   if host == "localhost":
     sendLocalhostFanout(sock, a.port, bs)
     return
-  udp_ops.sendUdpDatagram(sock, carrierAddressFromDac(a), bs)
+  udp_ops.sendUdpDatagram(sock, a, bs)
 
 proc recvDacFrameBytes*(sock: DacSocket, maxBytes: int,
     timeoutMs: int = 4000): DacFrameBytesResult {.role: orchestrator.} =
@@ -316,5 +297,5 @@ proc recvDacFrameBytes*(sock: DacSocket, maxBytes: int,
   r = udp_ops.recvUdpDatagram(sock, maxBytes, timeoutMs)
   result.ok = r.ok
   result.payload = r.payload
-  result.remote = dacAddressFromCarrier(r.remote)
+  result.remote = r.remote
   result.err = r.err

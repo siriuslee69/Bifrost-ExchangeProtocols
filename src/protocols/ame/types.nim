@@ -562,8 +562,7 @@ type
   AmePacket* {.role: truthState.} = object
     payload*: ByteSeq
     carrier*: AmeCarrier
-    remoteDac*: dac_types.DacAddress
-    remoteTcp*: transport_types.TcpAddress
+    remote*: TransportAddress  ## who sent it (either carrier)
     sessionId*: uint64
     rootLaneId*: uint32
     laneId*: uint32

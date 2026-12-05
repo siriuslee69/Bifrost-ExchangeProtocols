@@ -81,7 +81,7 @@ type
   SoakPeer {.role: truthState, expectedCount: [1, 256], lifeCycle: lcSession.} = object
     sock: DacSocket
     relay: AmeDacRelay
-    server: DacAddress
+    server: TransportAddress
     key: DacLinkKey
     rng: SoakRng
     tag: uint32
@@ -227,13 +227,13 @@ proc openPeer(P: var SoakPeer, a: SoakClientArgs): bool {.
     bindHost: string = unpackSoakHost(a.bindHost)
     serverHost: string = unpackSoakHost(a.serverHost)
     worker: int = a.index mod max(1, a.workers)
-    acceptAddr: DacAddress = initDacAddress(serverHost,
+    acceptAddr: TransportAddress = initTransportAddress(serverHost,
       uint16(a.basePort + worker * 2))
     outcome: AmeHandshakeOutcome = default(AmeHandshakeOutcome)
-  P.server = initDacAddress(serverHost, uint16(a.basePort + worker * 2 + 1))
+  P.server = initTransportAddress(serverHost, uint16(a.basePort + worker * 2 + 1))
   P.key = dacKeyFromAddress(P.server)
   try:
-    P.sock = openDacListener(initDacAddress(bindHost, 0'u16),
+    P.sock = openDacListener(initTransportAddress(bindHost, 0'u16),
       soakClientRecvBufferBytes)
   except CatchableError as e:
     bumpSoak(scExceptions)

@@ -143,8 +143,8 @@ proc runProbe(): tuple[ok: bool, frame: int] {.role: orchestrator.} =
     return
   a = initAmeSession(cDone.auth, path, sessionId, peerTrust = cDone.peerTrust)
   b = initAmeSession(sDone.auth, path, sessionId, peerTrust = sDone.peerTrust)
-  frame = sealAmeDacFrame(a, [byte 1, 2, 3, 4, 5, 6, 7, 8])
-  opened = openAmeDacFrame(b, frame)
+  frame = sealAmeFrame(a, acrDac, [byte 1, 2, 3, 4, 5, 6, 7, 8])
+  opened = openAmeFrame(b, acrDac, frame)
   result.ok = opened.ok
   result.frame = frame.len
 

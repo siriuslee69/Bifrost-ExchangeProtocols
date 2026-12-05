@@ -63,45 +63,45 @@ proc takes(S: var AmeSession, frame: openArray[uint8]): bool {.role: actor.} =
   ## true when the frame was accepted. A malformed header raises out of the
   ## decoder and a bad tag comes back as ok = false: both are a refusal.
   try:
-    result = openAmeTcpFrame(S, @frame).ok
+    result = openAmeFrame(S, acrTcp, @frame).ok
   except CatchableError:
     result = false
 
 suite "a frame that is not accepted changes nothing":
-  # {.testKind: tkRegression, covers: "openAmeTcpFrame",
+  # {.testKind: tkRegression, covers: "openAmeFrame",
   #   pins: "advisories where a replayed or failed packet moved the receiver's state".}
   test "(1) a replayed frame, fifty times, leaves the receiver as it was; the next frames open":
     var
       sender: AmeSession = session(aerInitiator)
       receiver: AmeSession = session(aerResponder)
-      f1: ByteSeq = sealAmeTcpFrame(sender, payload(1))
-      f2: ByteSeq = sealAmeTcpFrame(sender, payload(2))
-      f3: ByteSeq = sealAmeTcpFrame(sender, payload(3))
+      f1: ByteSeq = sealAmeFrame(sender, acrTcp, payload(1))
+      f2: ByteSeq = sealAmeFrame(sender, acrTcp, payload(2))
+      f3: ByteSeq = sealAmeFrame(sender, acrTcp, payload(3))
       before: AmeSession = AmeSession()
       o: AmeOpenResult = AmeOpenResult()
-    check openAmeTcpFrame(receiver, f1).ok
+    check openAmeFrame(receiver, acrTcp, f1).ok
     before = receiver
     for i in 0 ..< 50:
       check not receiver.takes(f1)
     receiver.lastErr = before.lastErr
     check receiver == before
-    o = openAmeTcpFrame(receiver, f2)
+    o = openAmeFrame(receiver, acrTcp, f2)
     check o.ok and o.packet.payload == payload(2)
-    o = openAmeTcpFrame(receiver, f3)
+    o = openAmeFrame(receiver, acrTcp, f3)
     check o.ok and o.packet.payload == payload(3)
 
-  # {.testKind: tkFuzz, covers: "openAmeTcpFrame".}
+  # {.testKind: tkFuzz, covers: "openAmeFrame".}
   test "(3) every single-byte corruption of the next frame is refused, and none moves a counter":
     var
       sender: AmeSession = session(aerInitiator)
       receiver: AmeSession = session(aerResponder)
-      f1: ByteSeq = sealAmeTcpFrame(sender, payload(1))
-      f2: ByteSeq = sealAmeTcpFrame(sender, payload(2))
+      f1: ByteSeq = sealAmeFrame(sender, acrTcp, payload(1))
+      f2: ByteSeq = sealAmeFrame(sender, acrTcp, payload(2))
       bad: ByteSeq = @[]
       before: AmeSession = AmeSession()
       o: AmeOpenResult = AmeOpenResult()
       accepted: int = 0
-    check openAmeTcpFrame(receiver, f1).ok
+    check openAmeFrame(receiver, acrTcp, f1).ok
     before = receiver
     for pos in 0 ..< f2.len:
       for mask in [0x01'u8, 0x80'u8, 0xFF'u8]:
@@ -112,15 +112,15 @@ suite "a frame that is not accepted changes nothing":
     receiver.lastErr = before.lastErr
     check accepted == 0
     check receiver == before
-    o = openAmeTcpFrame(receiver, f2)
+    o = openAmeFrame(receiver, acrTcp, f2)
     check o.ok and o.packet.payload == payload(2)
 
-  # {.testKind: tkEdgeCase, covers: "openAmeTcpFrame".}
+  # {.testKind: tkEdgeCase, covers: "openAmeFrame".}
   test "(3) a frame cut short, a frame with a tail, and the sender's own frame fed back: refused, state unchanged":
     var
       sender: AmeSession = session(aerInitiator)
       receiver: AmeSession = session(aerResponder)
-      f1: ByteSeq = sealAmeTcpFrame(sender, payload(1))
+      f1: ByteSeq = sealAmeFrame(sender, acrTcp, payload(1))
       before: AmeSession = receiver
     for cut in 0 ..< f1.len:
       check not receiver.takes(f1[0 ..< cut])
@@ -128,7 +128,7 @@ suite "a frame that is not accepted changes nothing":
     check not sender.takes(f1)         ## reflected to its own sender
     receiver.lastErr = before.lastErr
     check receiver == before
-    check openAmeTcpFrame(receiver, f1).ok
+    check openAmeFrame(receiver, acrTcp, f1).ok
 
 suite "a hello's lists are capped by a number":
   # {.testKind: tkFuzz, covers: "decodeAmeSuiteLayout",

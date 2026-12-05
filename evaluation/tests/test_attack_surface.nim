@@ -256,10 +256,10 @@ suite "attacks on one AME frame":
     var
       sender: AmeSession = atSession(aerInitiator)
       receiver: AmeSession = atSession(aerResponder)
-      frame: ByteSeq = sealAmeTcpFrame(sender, secretBytes())
+      frame: ByteSeq = sealAmeFrame(sender, acrTcp, secretBytes())
       opened: AmeOpenResult = default(AmeOpenResult)
     frame[4] = uint8(ord(ampkEpochReady))
-    opened = openAmeTcpFrame(receiver, frame)
+    opened = openAmeFrame(receiver, acrTcp, frame)
     check not opened.ok
     check opened.err == "AME expected lane data"
 
@@ -274,12 +274,12 @@ suite "attacks on one AME frame":
       victimA: AmeSession = atSession(aerInitiator, 7'u8)
       victimB: AmeSession = atSession(aerResponder, 7'u8)
       attacker: AmeSession = atSession(aerResponder, 200'u8)
-      frame: ByteSeq = sealAmeTcpFrame(victimA, secretBytes())
+      frame: ByteSeq = sealAmeFrame(victimA, acrTcp, secretBytes())
       opened: AmeOpenResult = default(AmeOpenResult)
-    opened = openAmeTcpFrame(attacker, frame)
+    opened = openAmeFrame(attacker, acrTcp, frame)
     check not opened.ok
     ## The real peer opens it, so the frame itself was never malformed.
-    check openAmeTcpFrame(victimB, frame).ok
+    check openAmeFrame(victimB, acrTcp, frame).ok
 
   # {.testKind: tkRegression, covers: "openFrameBody".}
   test "a frame from before the rotation is refused after it":
@@ -291,14 +291,14 @@ suite "attacks on one AME frame":
     var
       client: AmeSession = atSession(aerInitiator)
       server: AmeSession = atSession(aerResponder)
-      held: ByteSeq = sealAmeDacFrame(client, secretBytes())
+      held: ByteSeq = sealAmeFrame(client, acrDac, secretBytes())
       opened: AmeOpenResult = default(AmeOpenResult)
-    check openAmeDacFrame(server, held).ok
-    held = sealAmeDacFrame(client, secretBytes())
+    check openAmeFrame(server, acrDac, held).ok
+    held = sealAmeFrame(client, acrDac, secretBytes())
     rotateAmeTier(server, initAmeExchangeRequest(atKems,
       atTier(server.auth.current.layout), 0b11000000'u8),
       [@[byte 40, 41, 42, 43], @[byte 50, 51, 52, 53]], @[byte 1, 2, 3, 4])
-    opened = openAmeDacFrame(server, held)
+    opened = openAmeFrame(server, acrDac, held)
     check not opened.ok
     check opened.err.len > 0
 
@@ -311,9 +311,9 @@ suite "attacks on one AME frame":
     var
       sender: AmeSession = atSession(aerInitiator)
       receiver: AmeSession = atSession(aerResponder)
-      frame: ByteSeq = sealAmeTcpFrame(sender, secretBytes())
+      frame: ByteSeq = sealAmeFrame(sender, acrTcp, secretBytes())
       cut: ByteSeq = frame[0 ..< frame.len - 8]
-      opened: AmeOpenResult = openAmeTcpFrame(receiver, cut)
+      opened: AmeOpenResult = openAmeFrame(receiver, acrTcp, cut)
     check not opened.ok
 
   # {.testKind: tkRegression, covers: "unmaskedAmeFrameSequence", pins: "masking must not be mistaken for authentication".}
@@ -333,11 +333,11 @@ suite "attacks on one AME frame":
     while i < ameHeaderMaskLen:
       sender = atSession(aerInitiator)
       receiver = atSession(aerResponder)
-      frame = sealAmeTcpFrame(sender, secretBytes())
+      frame = sealAmeFrame(sender, acrTcp, secretBytes())
       edited = frame
       edited[ameHeaderMaskOffset + i] =
         edited[ameHeaderMaskOffset + i] xor 0x80'u8
-      check not openAmeTcpFrame(receiver, edited).ok
+      check not openAmeFrame(receiver, acrTcp, edited).ok
       i = i + 1
 
   # {.testKind: tkRegression.}
@@ -350,13 +350,13 @@ suite "attacks on one AME frame":
     var
       sender: AmeSession = atSession(aerInitiator)
       receiver: AmeSession = atSession(aerResponder)
-      first: ByteSeq = sealAmeTcpFrame(sender, secretBytes())
-      second: ByteSeq = sealAmeTcpFrame(sender, patterned(64))
+      first: ByteSeq = sealAmeFrame(sender, acrTcp, secretBytes())
+      second: ByteSeq = sealAmeFrame(sender, acrTcp, patterned(64))
       spliced: ByteSeq = @[]
       opened: AmeOpenResult = default(AmeOpenResult)
     spliced = first[0 ..< ameFrameHeaderLen] &
       second[ameFrameHeaderLen ..< second.len]
-    opened = openAmeTcpFrame(receiver, spliced)
+    opened = openAmeFrame(receiver, acrTcp, spliced)
     check not opened.ok
 
   # {.testKind: tkRegression, covers: "acceptsSessionId".}
@@ -370,7 +370,7 @@ suite "attacks on one AME frame":
     var
       sender: AmeSession = atSession(aerInitiator, 200'u8)
       receiver: AmeSession = atSession(aerResponder, 7'u8)
-      frame: ByteSeq = sealAmeTcpFrame(sender, secretBytes())
+      frame: ByteSeq = sealAmeFrame(sender, acrTcp, secretBytes())
       h: AmeFrameHeader = decodeAmeFrameHeader(frame)
       rebuilt: ByteSeq = @[]
       opened: AmeOpenResult = default(AmeOpenResult)
@@ -379,7 +379,7 @@ suite "attacks on one AME frame":
     h.laneId = receiver.laneId
     rebuilt = encodeAmeFrameHeader(h) &
       frame[ameFrameHeaderLen ..< frame.len]
-    opened = openAmeTcpFrame(receiver, rebuilt)
+    opened = openAmeFrame(receiver, acrTcp, rebuilt)
     check not opened.ok
     check opened.err.startsWith("AME authentication failed")
 
@@ -398,9 +398,9 @@ suite "attacks on one AME frame":
     var
       sender: AmeSession = atSession(aerInitiator)
       receiver: AmeSession = atSession(aerResponder)
-      frame: ByteSeq = sealAmeDacFrame(sender, secretBytes())
-    check openAmeDacFrame(receiver, frame).ok
-    check not openAmeDacFrame(receiver, frame).ok
+      frame: ByteSeq = sealAmeFrame(sender, acrDac, secretBytes())
+    check openAmeFrame(receiver, acrDac, frame).ok
+    check not openAmeFrame(receiver, acrDac, frame).ok
     check receiver.lastErr ==
       "AME authentication failed: FOMKE message key is unavailable or replayed"
 
@@ -416,10 +416,10 @@ suite "attacks on one AME frame":
       receiver: AmeSession = initAmeSession(atAuth(aerResponder, 7'u8,
         AmeRuntimeParams(authTagLen: aatl32, padding: apadBlock64)),
         peerTrustRequired = false)
-      frame: ByteSeq = sealAmeTcpFrame(sender, secretBytes())
+      frame: ByteSeq = sealAmeFrame(sender, acrTcp, secretBytes())
     check (frame[5] and ameFrameFlagPadded) != 0'u8
     frame[5] = frame[5] and not ameFrameFlagPadded
-    check not openAmeTcpFrame(receiver, frame).ok
+    check not openAmeFrame(receiver, acrTcp, frame).ok
 
 suite "attacks through the relay":
   # {.testKind: tkRegression, covers: "fromNas".}
@@ -529,7 +529,7 @@ suite "what the relay does NOT hide":
       sender: AmeSession = atSession(aerInitiator)
       F: RelaySuperFastUdp = initRelaySuperFastUdp(
         initUdpAddress("10.0.0.2", 9000'u16))
-      frame: ByteSeq = sealAmeDacFrame(sender, secretBytes())
+      frame: ByteSeq = sealAmeFrame(sender, acrDac, secretBytes())
       step: UdpForwardStep = fromClient(F,
         initUdpAddress("203.0.113.7", 40000'u16), frame, 1_000'u64)
     check step.send[0].payload == frame
@@ -548,7 +548,7 @@ suite "what the relay does NOT hide":
       current: uint32 = 0'u32
       i: int = 0
     while i < 16:
-      frame = sealAmeDacFrame(sender, patterned(32))
+      frame = sealAmeFrame(sender, acrDac, patterned(32))
       current = decodeAmeFrameHeader(frame).sequence
       if current == uint32(i):
         inPlace = inPlace + 1
@@ -687,13 +687,13 @@ suite "losing things, and getting them back":
       seen: seq[int] = @[]
       i: int = 0
     while i < 8:
-      frames.add(sealAmeDacFrame(client, @[byte uint8(i), 0xAA'u8]))
+      frames.add(sealAmeFrame(client, acrDac, @[byte uint8(i), 0xAA'u8]))
       i = i + 1
     ## Delivered back to front, which is the deepest reordering possible for
     ## eight frames.
     i = frames.len - 1
     while i >= 0:
-      opened = openAmeDacFrame(server, frames[i])
+      opened = openAmeFrame(server, acrDac, frames[i])
       check opened.ok
       seen.add(int(opened.packet.payload[0]))
       i = i - 1
@@ -712,19 +712,19 @@ suite "losing things, and getting them back":
       opened: AmeOpenResult = default(AmeOpenResult)
       i: int = 0
     while i < 6:
-      frames.add(sealAmeDacFrame(client, @[byte uint8(i)]))
+      frames.add(sealAmeFrame(client, acrDac, @[byte uint8(i)]))
       i = i + 1
     i = 0
     while i < frames.len:
       if i != 2:
-        opened = openAmeDacFrame(server, frames[i])
+        opened = openAmeFrame(server, acrDac, frames[i])
         check opened.ok
         check opened.packet.payload == @[byte uint8(i)]
       i = i + 1
     ## One key is still parked, waiting for a datagram that will never come.
     check ameSessionSkippedMessages(server) == 1
     ## And it is still claimable if the datagram does turn up after all.
-    opened = openAmeDacFrame(server, frames[2])
+    opened = openAmeFrame(server, acrDac, frames[2])
     check opened.ok
     check opened.packet.payload == @[byte 2]
     check ameSessionSkippedMessages(server) == 0
@@ -743,19 +743,19 @@ suite "losing things, and getting them back":
       given: int = 0
       i: int = 0
     while i < 10:
-      frames.add(sealAmeDacFrame(client, @[byte uint8(i)]))
+      frames.add(sealAmeFrame(client, acrDac, @[byte uint8(i)]))
       i = i + 1
     ## Only the last one is delivered: nine keys get parked at once.
-    opened = openAmeDacFrame(server, frames[9])
+    opened = openAmeFrame(server, acrDac, frames[9])
     check opened.ok
     check ameSessionSkippedMessages(server) == 9
     given = discardAmeSessionSkipped(server)
     check given == 9
     check ameSessionSkippedMessages(server) == 0
     ## The abandoned messages stay shut for good, even if they do arrive.
-    check not openAmeDacFrame(server, frames[3]).ok
+    check not openAmeFrame(server, acrDac, frames[3]).ok
     ## And the session carries on from where it is.
-    check openAmeDacFrame(server, sealAmeDacFrame(client, @[byte 77])).ok
+    check openAmeFrame(server, acrDac, sealAmeFrame(client, acrDac, @[byte 77])).ok
 
   # {.testKind: tkIntegration.}
   test "loss does not desynchronise the two directions":
@@ -770,13 +770,13 @@ suite "losing things, and getting them back":
     while i < 5:
       ## Client to server: every other frame is thrown away in flight.
       if i mod 2 == 0:
-        opened = openAmeDacFrame(server, sealAmeDacFrame(client,
+        opened = openAmeFrame(server, acrDac, sealAmeFrame(client, acrDac,
           @[byte uint8(i)]))
         check opened.ok
       else:
-        discard sealAmeDacFrame(client, @[byte uint8(i)])
+        discard sealAmeFrame(client, acrDac, @[byte uint8(i)])
       ## Server to client: nothing is lost, and every one must still open.
-      opened = openAmeDacFrame(client, sealAmeDacFrame(server,
+      opened = openAmeFrame(client, acrDac, sealAmeFrame(server, acrDac,
         @[byte uint8(100 + i)]))
       check opened.ok
       check opened.packet.payload == @[byte uint8(100 + i)]

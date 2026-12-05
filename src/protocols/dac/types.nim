@@ -3,6 +3,8 @@
 ## -------------------------------------------------------------------------
 
 import ../types
+import ../transport/types as transport_types
+export transport_types.TransportAddress, transport_types.initTransportAddress
 import runePragmas
 
 const
@@ -55,13 +57,6 @@ listener -- so the two loops control disjoint things and cannot fight.
 """
 
 type
-  ## DacAddress: public DAC endpoint. It lives here rather than beside the
-  ## socket helpers so a module can name a DAC peer without compiling the
-  ## datagram transport, which carries sockets and a peer registry.
-  DacAddress* {.role: truthState.} = object
-    host*: string
-    port*: uint16
-
   ## DacMessageKind: the twelve words DAC can say, besides `dmkUnknown`.
   ##
   ## Every one of them except `dmkUnknown` has a branch in `feedDacMessage`.

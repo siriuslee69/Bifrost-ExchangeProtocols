@@ -55,13 +55,13 @@ suite "AME DAC endpoint over loopback":
   # {.testKind: tkIntegration.}
   test "a package crosses two real sockets and commits":
     var
-      senderSock: DacSocket = openDacListener(initDacAddress("127.0.0.1",
+      senderSock: DacSocket = openDacListener(initTransportAddress("127.0.0.1",
         0'u16))
-      receiverSock: DacSocket = openDacListener(initDacAddress("127.0.0.1",
+      receiverSock: DacSocket = openDacListener(initTransportAddress("127.0.0.1",
         0'u16))
-      senderAddr: DacAddress = initDacAddress("127.0.0.1",
+      senderAddr: TransportAddress = initTransportAddress("127.0.0.1",
         dacLocalPort(senderSock).port)
-      receiverAddr: DacAddress = initDacAddress("127.0.0.1",
+      receiverAddr: TransportAddress = initTransportAddress("127.0.0.1",
         dacLocalPort(receiverSock).port)
       a: AmeSession = initAmeSession(exactAuth(aerInitiator),
         peerTrustRequired = false)
@@ -104,7 +104,7 @@ suite "AME DAC endpoint over loopback":
   # {.testKind: tkIntegration.}
   test "a receive timeout is quiet, not an error":
     var
-      sock: DacSocket = openDacListener(initDacAddress("127.0.0.1", 0'u16))
+      sock: DacSocket = openDacListener(initTransportAddress("127.0.0.1", 0'u16))
       E: AmeDacEndpoint = initAmeDacEndpoint(sock,
         initAmeDacRelay(dacDefaultsFor(dscCleanLan), 3'u64))
       step: AmeDacRelayStep = pumpAmeDacEndpoint(E, 0'u32, timeoutMs = 20)
@@ -116,11 +116,11 @@ suite "AME DAC endpoint over loopback":
   # {.testKind: tkEdgeCase.}
   test "a datagram from an unknown address is dropped, not admitted":
     var
-      listenSock: DacSocket = openDacListener(initDacAddress("127.0.0.1",
+      listenSock: DacSocket = openDacListener(initTransportAddress("127.0.0.1",
         0'u16))
-      strangerSock: DacSocket = openDacListener(initDacAddress("127.0.0.1",
+      strangerSock: DacSocket = openDacListener(initTransportAddress("127.0.0.1",
         0'u16))
-      listenAddr: DacAddress = initDacAddress("127.0.0.1",
+      listenAddr: TransportAddress = initTransportAddress("127.0.0.1",
         dacLocalPort(listenSock).port)
       E: AmeDacEndpoint = initAmeDacEndpoint(listenSock,
         initAmeDacRelay(dacDefaultsFor(dscCleanLan), 4'u64, capacity = 4))

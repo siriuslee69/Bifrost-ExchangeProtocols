@@ -82,7 +82,7 @@ type
   SoakAdmission {.role: preparedData, expectedCount: [0, 256],
       lifeCycle: lcJob.} = object
     session: AmeSession
-    remote: DacAddress
+    remote: TransportAddress
 
   ## SoakHandover: the one place two threads touch the same memory.
   ## Everything else in this program is share-nothing.
@@ -147,11 +147,11 @@ proc soakAcceptThread(a: SoakServerArgs) {.role: orchestrator, thread.} =
   var
     host: string = unpackSoakHost(a.host)
     sock: DacSocket = default(DacSocket)
-    done: tuple[outcome: AmeHandshakeOutcome, remote: DacAddress] =
-      default(tuple[outcome: AmeHandshakeOutcome, remote: DacAddress])
+    done: tuple[outcome: AmeHandshakeOutcome, remote: TransportAddress] =
+      default(tuple[outcome: AmeHandshakeOutcome, remote: TransportAddress])
     adm: SoakAdmission = default(SoakAdmission)
   try:
-    sock = openDacListener(initDacAddress(host, uint16(a.basePort + a.index * 2)))
+    sock = openDacListener(initTransportAddress(host, uint16(a.basePort + a.index * 2)))
   except CatchableError as e:
     echo "worker ", a.index, " could not bind its accept port: ", e.msg
     bumpSoak(scExceptions)
@@ -338,7 +338,7 @@ proc soakServeThread(a: SoakServerArgs) {.role: orchestrator, thread.} =
     lastSent: uint64 = 0'u64
     lastRecv: uint64 = 0'u64
   try:
-    sock = openDacListener(initDacAddress(host,
+    sock = openDacListener(initTransportAddress(host,
       uint16(a.basePort + a.index * 2 + 1)), a.recvBufferBytes)
   except CatchableError as e:
     echo "worker ", a.index, " could not bind its data port: ", e.msg

@@ -77,7 +77,7 @@ suite "AME header protection":
       inPlace: int = 0
       i: int = 0
     while i < 8:
-      frame = sealAmeTcpFrame(sender, @[byte 1, 2, 3])
+      frame = sealAmeFrame(sender, acrTcp, @[byte 1, 2, 3])
       if decodeAmeFrameHeader(frame).sequence == uint32(i):
         inPlace = inPlace + 1
       i = i + 1
@@ -90,7 +90,7 @@ suite "AME header protection":
       frame: ByteSeq = @[]
       i: int = 0
     while i < 8:
-      frame = sealAmeTcpFrame(sender, @[byte 9])
+      frame = sealAmeFrame(sender, acrTcp, @[byte 9])
       check unmaskedAmeFrameSequence(frame, sender.headerKeySend) ==
         uint32(i)
       i = i + 1
@@ -102,7 +102,7 @@ suite "AME header protection":
     ## the wrong way round.
     var
       sender: AmeSession = hpSession(aerInitiator)
-      frame: ByteSeq = sealAmeTcpFrame(sender, @[byte 4, 5, 6])
+      frame: ByteSeq = sealAmeFrame(sender, acrTcp, @[byte 4, 5, 6])
       original: ByteSeq = frame
     maskAmeFrameHeader(frame, sender.headerKeySend)
     check frame != original
@@ -116,8 +116,8 @@ suite "AME header protection":
     ## instead, the counter would be back in the clear one step removed.
     var
       sender: AmeSession = hpSession(aerInitiator)
-      first: ByteSeq = sealAmeTcpFrame(sender, @[byte 1, 1, 1, 1])
-      second: ByteSeq = sealAmeTcpFrame(sender, @[byte 1, 1, 1, 1])
+      first: ByteSeq = sealAmeFrame(sender, acrTcp, @[byte 1, 1, 1, 1])
+      second: ByteSeq = sealAmeFrame(sender, acrTcp, @[byte 1, 1, 1, 1])
     check @(first[ameHeaderMaskOffset ..<
       ameHeaderMaskOffset + ameHeaderMaskLen]) !=
       @(second[ameHeaderMaskOffset ..<
@@ -132,8 +132,8 @@ suite "AME header protection":
       opened: AmeOpenResult = default(AmeOpenResult)
       i: int = 0
     while i < 4:
-      frame = sealAmeTcpFrame(sender, @[byte uint8(i)])
-      opened = openAmeTcpFrame(receiver, frame)
+      frame = sealAmeFrame(sender, acrTcp, @[byte uint8(i)])
+      opened = openAmeFrame(receiver, acrTcp, frame)
       check opened.ok
       check opened.packet.payload == @[byte uint8(i)]
       check opened.packet.ameSequence == uint32(i)
@@ -148,10 +148,10 @@ suite "AME header protection":
     var
       sender: AmeSession = hpSession(aerInitiator)
       receiver: AmeSession = hpSession(aerResponder)
-      frame: ByteSeq = sealAmeTcpFrame(sender, @[byte 3, 3, 3])
+      frame: ByteSeq = sealAmeFrame(sender, acrTcp, @[byte 3, 3, 3])
       opened: AmeOpenResult = default(AmeOpenResult)
     frame[ameHeaderMaskOffset] = frame[ameHeaderMaskOffset] xor 0x01'u8
-    opened = openAmeTcpFrame(receiver, frame)
+    opened = openAmeFrame(receiver, acrTcp, frame)
     check not opened.ok
 
   # {.testKind: tkEdgeCase.}
@@ -167,7 +167,7 @@ suite "AME header protection":
       i: int = 0
     check sender.headerKeySend != stranger.headerKeyRecv
     while i < 8:
-      frame = sealAmeTcpFrame(sender, @[byte 2])
+      frame = sealAmeFrame(sender, acrTcp, @[byte 2])
       if unmaskedAmeFrameSequence(frame, stranger.headerKeyRecv) ==
           uint32(i):
         matched = matched + 1
@@ -240,13 +240,13 @@ suite "AME session id rotation":
       assign: ByteSeq = @[]
       frame: ByteSeq = @[]
       opened: AmeOpenResult = default(AmeOpenResult)
-    frame = sealAmeDacFrame(client, @[byte 1])
-    check openAmeDacFrame(server, frame).ok
+    frame = sealAmeFrame(client, acrDac, @[byte 1])
+    check openAmeFrame(server, acrDac, frame).ok
     request = beginAmeSessionIdRotation(client, acrDac)
     assign = answerAmeSessionIdRotation(server, request, acrDac)
     discard finishAmeSessionIdRotation(client, assign, acrDac)
-    frame = sealAmeDacFrame(client, @[byte 2])
-    opened = openAmeDacFrame(server, frame)
+    frame = sealAmeFrame(client, acrDac, @[byte 2])
+    opened = openAmeFrame(server, acrDac, frame)
     check opened.ok
     check opened.packet.payload == @[byte 2]
     check opened.packet.sessionId == server.sessionId
@@ -265,13 +265,13 @@ suite "AME session id rotation":
       assign: ByteSeq = @[]
       opened: AmeOpenResult = default(AmeOpenResult)
     ## Sealed FIRST, under the old id, and held back.
-    overtaken = sealAmeDacFrame(client, @[byte 7, 7])
+    overtaken = sealAmeFrame(client, acrDac, @[byte 7, 7])
     request = beginAmeSessionIdRotation(client, acrDac)
     assign = answerAmeSessionIdRotation(server, request, acrDac)
     discard finishAmeSessionIdRotation(client, assign, acrDac)
     check server.previousSessionIdFramesLeft > 0
     ## Now it turns up, late, carrying an id the server has already moved off.
-    opened = openAmeDacFrame(server, overtaken)
+    opened = openAmeFrame(server, acrDac, overtaken)
     check opened.ok
     check opened.packet.payload == @[byte 7, 7]
 
@@ -280,7 +280,7 @@ suite "AME session id rotation":
     var
       client: AmeSession = hpSession(aerInitiator)
       server: AmeSession = hpSession(aerResponder)
-      overtaken: ByteSeq = sealAmeDacFrame(client, @[byte 8])
+      overtaken: ByteSeq = sealAmeFrame(client, acrDac, @[byte 8])
       request: ByteSeq = beginAmeSessionIdRotation(client, acrDac)
       assign: ByteSeq = @[]
       opened: AmeOpenResult = default(AmeOpenResult)
@@ -288,14 +288,14 @@ suite "AME session id rotation":
     assign = answerAmeSessionIdRotation(server, request, acrDac)
     discard finishAmeSessionIdRotation(client, assign, acrDac)
     while i < ameSessionIdGraceFrames:
-      check openAmeDacFrame(server, sealAmeDacFrame(client, @[byte 1])).ok
+      check openAmeFrame(server, acrDac, sealAmeFrame(client, acrDac, @[byte 1])).ok
       i = i + 1
     check server.previousSessionIdFramesLeft == 0
     check server.previousSessionId == 0'u64
     ## Past the window the late frame is refused rather than opened. That is
     ## the right answer: it costs one datagram the transport can re-send, and
     ## the alternative is answering to an old label forever.
-    opened = openAmeDacFrame(server, overtaken)
+    opened = openAmeFrame(server, acrDac, overtaken)
     check not opened.ok
     check opened.err == "AME frame binding mismatch"
 

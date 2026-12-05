@@ -46,14 +46,14 @@ proc pairSessions(): tuple[a, b: AmeSession] {.role: configurator.} =
   result.b = initAmeSession(pairAuth(aerResponder), peerTrustRequired = false)
 
 const
-  unreachable: DacAddress = DacAddress(host: "::1", port: 9'u16)
+  unreachable: TransportAddress = TransportAddress(host: "::1", port: 9'u16)
     ## An IPv6 address; an IPv4 socket cannot write to it.
 
-proc listener(): tuple[sock: DacSocket, a: DacAddress] {.
+proc listener(): tuple[sock: DacSocket, a: TransportAddress] {.
     role: configurator.} =
   ## A bound datagram socket and its address.
-  result.sock = openDacListener(initDacAddress("127.0.0.1", 0'u16))
-  result.a = initDacAddress("127.0.0.1", dacLocalPort(result.sock).port)
+  result.sock = openDacListener(initTransportAddress("127.0.0.1", 0'u16))
+  result.a = initTransportAddress("127.0.0.1", dacLocalPort(result.sock).port)
 
 proc nextDatagram(sock: DacSocket): ByteSeq {.role: dataFetcher.} =
   ## sock: the next datagram's bytes (empty on timeout).
@@ -67,10 +67,10 @@ suite "AME send failures":
   test "a refused seal leaves the ratchet where it was":
     var
       p: tuple[a, b: AmeSession] = pairSessions()
-      tx: DacSocket = openDacListener(initDacAddress("127.0.0.1", 0'u16))
+      tx: DacSocket = openDacListener(initTransportAddress("127.0.0.1", 0'u16))
       before: uint64 = p.a.fomke.lane1.nextIndex
     ## Sending is refused while this side waits for an answer.
-    discard beginAmeTcpExchangeFrame(p.a, ameAddExchangeRequest(p.a,
+    discard beginAmeExchangeFrame(p.a, acrTcp, ameAddExchangeRequest(p.a,
       [akaLightSaber]))
     before = p.a.fomke.lane1.nextIndex
     expect ValueError:
@@ -94,8 +94,8 @@ suite "AME send failures":
   test "a failed DAC write keeps the bytes; the next send repeats them first":
     var
       p: tuple[a, b: AmeSession] = pairSessions()
-      rx: tuple[sock: DacSocket, a: DacAddress] = listener()
-      tx: DacSocket = openDacListener(initDacAddress("127.0.0.1", 0'u16))
+      rx: tuple[sock: DacSocket, a: TransportAddress] = listener()
+      tx: DacSocket = openDacListener(initTransportAddress("127.0.0.1", 0'u16))
       kept: ByteSeq = @[]
       first: ByteSeq = @[]
       second: ByteSeq = @[]
@@ -111,8 +111,8 @@ suite "AME send failures":
     ## The repeat is the SAME bytes, not a new seal at the same step.
     check first == kept
     check not ameHasUnsentFrame(p.a)
-    check openAmeDacFrame(p.b, first).packet.payload == @[byte 1, 1, 1]
-    check openAmeDacFrame(p.b, second).packet.payload == @[byte 2, 2, 2]
+    check openAmeFrame(p.b, acrDac, first).packet.payload == @[byte 1, 1, 1]
+    check openAmeFrame(p.b, acrDac, second).packet.payload == @[byte 2, 2, 2]
     tx.close()
     rx.sock.close()
 
@@ -120,15 +120,15 @@ suite "AME send failures":
   test "a given-up DAC frame is a lost message; the receiver steps past":
     var
       p: tuple[a, b: AmeSession] = pairSessions()
-      rx: tuple[sock: DacSocket, a: DacAddress] = listener()
-      tx: DacSocket = openDacListener(initDacAddress("127.0.0.1", 0'u16))
+      rx: tuple[sock: DacSocket, a: TransportAddress] = listener()
+      tx: DacSocket = openDacListener(initTransportAddress("127.0.0.1", 0'u16))
       got: AmeOpenResult = default(AmeOpenResult)
     expect CatchableError:
       sendAmeDac(tx, unreachable, p.a, [byte 1])
     discardAmeUnsentFrame(p.a)
     check not ameHasUnsentFrame(p.a)
     sendAmeDac(tx, rx.a, p.a, [byte 2])
-    got = openAmeDacFrame(p.b, nextDatagram(rx.sock))
+    got = openAmeFrame(p.b, acrDac, nextDatagram(rx.sock))
     check got.ok
     check got.packet.payload == @[byte 2]
     check ameSessionSkippedMessages(p.b) == 1

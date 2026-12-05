@@ -14,7 +14,7 @@
 ##                                           cookie retry
 ##                                           server hello
 ##                                           finish, sent twice
-##   sealAmeDacFrame echo           <->  sealAmeDacFrame / openAmeDacFrame
+##   sealAmeFrame echo              <->  sealAmeFrame / openAmeFrame (acrDac)
 ##
 ## As in the TCP suite, nothing crosses the thread boundary but plain values
 ## and bytes on a socket: both sides rebuild the same authority from seeds.
@@ -123,15 +123,15 @@ proc waitForServer(): uint16 =
 proc runDacServer(a: DacServerArgs) {.thread.} =
   ## a: responder behaviour, as plain values.
   var
-    sock: DacSocket = openDacListener(initDacAddress("127.0.0.1", 0'u16))
+    sock: DacSocket = openDacListener(initTransportAddress("127.0.0.1", 0'u16))
     bound: tuple[ok: bool, port: uint16] = dacLocalPort(sock)
     layout: AmeSuiteLayout = dacLayout()
     tier: AmeMaskTier = dacTier(layout)
     authority: AmeAuthorityKey = authorityFor(1)
     serverKey: AmeIdentityKey = identityFor("dac-server", 3)
     config: AmeResponderPolicy = default(AmeResponderPolicy)
-    done: tuple[outcome: AmeHandshakeOutcome, remote: DacAddress] =
-      (default(AmeHandshakeOutcome), default(DacAddress))
+    done: tuple[outcome: AmeHandshakeOutcome, remote: TransportAddress] =
+      (default(AmeHandshakeOutcome), default(TransportAddress))
     got: DacFrameBytesResult = default(DacFrameBytesResult)
     session: AmeSession = default(AmeSession)
     opened: AmeOpenResult = default(AmeOpenResult)
@@ -166,14 +166,14 @@ proc runDacServer(a: DacServerArgs) {.thread.} =
     reportErr("responder receive failed: " & got.err)
     clearAmeSession(session)
     return
-  opened = openAmeDacFrame(session, got.payload)
+  opened = openAmeFrame(session, acrDac, got.payload)
   if not opened.ok:
     reportErr("responder open failed: " & opened.err)
     clearAmeSession(session)
     return
   try:
     sendDacFrameBytes(sock, done.remote,
-      sealAmeDacFrame(session, opened.packet.payload))
+      sealAmeFrame(session, acrDac, opened.packet.payload))
     serverReport.echoed = true
   except CatchableError as e:
     reportErr("responder send failed: " & e.msg)
@@ -204,22 +204,22 @@ proc runClientAgainst(args: DacServerArgs, payload: ByteSeq):
   var
     th: Thread[DacServerArgs] = default(Thread[DacServerArgs])
     sock: DacSocket = default(DacSocket)
-    peer: DacAddress = default(DacAddress)
+    peer: TransportAddress = default(TransportAddress)
     got: DacFrameBytesResult = default(DacFrameBytesResult)
   serverReport = default(DacServerReport)
   serverReady.store(false)
   serverPort.store(0)
   createThread(th, runDacServer, args)
-  peer = initDacAddress("127.0.0.1", waitForServer())
-  sock = openDacListener(initDacAddress("127.0.0.1", 0'u16))
+  peer = initTransportAddress("127.0.0.1", waitForServer())
+  sock = openDacListener(initTransportAddress("127.0.0.1", 0'u16))
   result.outcome = ameDacClientHandshake(sock, peer, clientPolicy(), 7'u64,
     nowUnix, handshakeTimeoutMs)
   if result.outcome.ok:
     sendDacFrameBytes(sock, peer,
-      sealAmeDacFrame(result.outcome.connection, payload))
+      sealAmeFrame(result.outcome.connection, acrDac, payload))
     got = recvDacFrameBytes(sock, 65535, handshakeTimeoutMs)
     if got.ok:
-      result.echoed = openAmeDacFrame(result.outcome.connection, got.payload)
+      result.echoed = openAmeFrame(result.outcome.connection, acrDac, got.payload)
   joinThread(th)
   closeDac(sock)
 
@@ -274,7 +274,7 @@ suite "records that no datagram can carry":
   # {.testKind: tkEdgeCase.}
   test "a record over the datagram limit is refused at the sender":
     var
-      sock: DacSocket = openDacListener(initDacAddress("127.0.0.1", 0'u16))
+      sock: DacSocket = openDacListener(initTransportAddress("127.0.0.1", 0'u16))
       outcome: AmeHandshakeOutcome = default(AmeHandshakeOutcome)
     defer:
       closeDac(sock)
@@ -282,7 +282,7 @@ suite "records that no datagram can carry":
     ## hand the socket something that would be dropped somewhere out on the
     ## path with no error anybody could act on.
     outcome = ameDacClientHandshake(sock,
-      initDacAddress("127.0.0.1", 9'u16), clientPolicy(), 7'u64, nowUnix,
+      initTransportAddress("127.0.0.1", 9'u16), clientPolicy(), 7'u64, nowUnix,
       200, 64)
     check not outcome.ok
     check outcome.err.len > 0
@@ -291,8 +291,8 @@ suite "records that no datagram can carry":
   # {.testKind: tkIntegration.}
   test "an unanswered probe gives up instead of retrying forever":
     var
-      sock: DacSocket = openDacListener(initDacAddress("127.0.0.1", 0'u16))
-      silent: DacSocket = openDacListener(initDacAddress("127.0.0.1", 0'u16))
+      sock: DacSocket = openDacListener(initTransportAddress("127.0.0.1", 0'u16))
+      silent: DacSocket = openDacListener(initTransportAddress("127.0.0.1", 0'u16))
       bound: tuple[ok: bool, port: uint16] = dacLocalPort(silent)
       outcome: AmeHandshakeOutcome = default(AmeHandshakeOutcome)
     defer:
@@ -302,7 +302,7 @@ suite "records that no datagram can carry":
     ## A bound port that never answers, so the datagrams arrive and are simply
     ## ignored. The driver must exhaust its retries and return an error.
     outcome = ameDacClientHandshake(sock,
-      initDacAddress("127.0.0.1", bound.port), clientPolicy(), 7'u64,
+      initTransportAddress("127.0.0.1", bound.port), clientPolicy(), 7'u64,
       nowUnix, 60)
     check not outcome.ok
     check outcome.err.len > 0

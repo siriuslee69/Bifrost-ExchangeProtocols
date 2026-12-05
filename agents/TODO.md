@@ -95,3 +95,17 @@ An item that is done is removed here and named in PROGRESS.md.
   done when: nim-check prints nothing for the file.
   needs: nobody
   plan: `= nil` for Socket, `= default(T)` for objects; run the file after.
+
+- [ ] The handshake is driven twice: ame/level3/handshake_tcp.nim and handshake_dac.nim each walk hello -> retry -> answer -> finish -> accept, and AmeTcpClient / AmeDacClient (ame/level2/carriers/) are two clients for one job.
+  why: a fix to the step order in one driver does not reach the other. Seal, open and the exchange frames were already merged (carrier as a value, 2026-12-05); these two are what is left of the TCP/DAC twins.
+  start: ../Otter-RepoEvaluation/tools/agent_hooks/otter-build.sh; then `<otter> kinds . | grep -A2 AmeDacClient`
+  done when: one driver walks the steps and takes two hooks (send one frame, receive one frame with its deadline); the DAC hook adds packages, cookie shards and resend; one AmeClient {carrier, session, remote, socket by carrier}; test_ame_tcp_handshake and test_ame_dac_handshake pass unchanged, and a run between two machines (src/clients) still connects.
+  needs: nobody
+  plan: bottom first: write the driver against the hooks in a new level3/handshake_driver.nim, move the TCP side onto it (smaller), then the DAC side. Keep the client a `case carrier` object so a -d:bifrostCarriers=dac build still compiles no std/net stream socket.
+
+- [ ] TcpAddress and UdpAddress are aliases of TransportAddress (transport/types.nim): three names for one type. DacAddress is gone (2026-12-05).
+  why: a reader looks for three types where there is one; the conventions allow no alias kept for callers.
+  start: grep -rnw 'TcpAddress\|UdpAddress' src | wc -l
+  done when: only TransportAddress is left, in Bifrost and in Nebel, Eris and Fjord.
+  needs: nobody
+  plan: rename with sed across tls13, http, smtp, relay and transport in one commit; initTcpAddress / initUdpAddress go too (both call initTransportAddress).

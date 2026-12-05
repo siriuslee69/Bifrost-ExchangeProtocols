@@ -81,14 +81,13 @@ proc switchVia(requester, responder: var AmeSession,
   ## requester/responder/r: one whole accepted change over TCP frames.
   var
     ready: ByteSeq = @[]
-  ready = finishAmeTcpExchangeFrame(requester, answerAmeTcpExchangeFrame(
-    responder, beginAmeTcpExchangeFrame(requester, r)))
-  confirmAmeTcpExchangeFrame(responder, ready)
+  ready = finishAmeExchangeFrame(requester, acrTcp, answerAmeExchangeFrame(responder, acrTcp, beginAmeExchangeFrame(requester, acrTcp, r)))
+  confirmAmeExchangeFrame(responder, acrTcp, ready)
 
 proc talks(a, b: var AmeSession): bool {.role: orchestrator.} =
   ## a/b: true when one frame goes each way and opens.
-  result = openAmeTcpFrame(b, sealAmeTcpFrame(a, [byte 1, 2, 3])).ok and
-    openAmeTcpFrame(a, sealAmeTcpFrame(b, [byte 4, 5, 6])).ok
+  result = openAmeFrame(b, acrTcp, sealAmeFrame(a, acrTcp, [byte 1, 2, 3])).ok and
+    openAmeFrame(a, acrTcp, sealAmeFrame(b, acrTcp, [byte 4, 5, 6])).ok
 
 suite "AME layouts: one order":
   # {.testKind: tkUnit, covers: "sortedByWireId".}
@@ -192,13 +191,13 @@ suite "AME change requests: deny and wait":
     defer: applyBifrostConfig(saved)
     permissive.ameMinPqKems = 0
     applyBifrostConfig(permissive)
-    offer = beginAmeTcpExchangeFrame(p.a, ameChangeRequest(p.a,
+    offer = beginAmeExchangeFrame(p.a, acrTcp, ameChangeRequest(p.a,
       ameSelection(p.a, kems = [akaX25519])))
     strict.ameMinPqKems = 1
     applyBifrostConfig(strict)
-    answer = answerAmeTcpExchangeFrame(p.b, offer)
+    answer = answerAmeExchangeFrame(p.b, acrTcp, offer)
     check not p.b.pendingIncoming.active
-    check finishAmeTcpExchangeFrame(p.a, answer).len == 0
+    check finishAmeExchangeFrame(p.a, acrTcp, answer).len == 0
     check p.a.lastExchangeDenial.len > 0
     check not p.a.pendingExchange.active
     check p.a.auth.current.epochId == 1'u32
@@ -209,21 +208,21 @@ suite "AME change requests: deny and wait":
   test "a requester sends nothing until its request is answered":
     var
       p: tuple[a, b: AmeSession] = pairSessions()
-      offer: ByteSeq = beginAmeTcpExchangeFrame(p.a,
+      offer: ByteSeq = beginAmeExchangeFrame(p.a, acrTcp,
         ameAddExchangeRequest(p.a, [akaFireSaber]))
       reply: ByteSeq = @[]
       ready: ByteSeq = @[]
     expect ValueError:
-      discard sealAmeTcpFrame(p.a, [byte 1])
-    reply = answerAmeTcpExchangeFrame(p.b, offer)
+      discard sealAmeFrame(p.a, acrTcp, [byte 1])
+    reply = answerAmeExchangeFrame(p.b, acrTcp, offer)
     ## The responder replied and is switching: it waits for epoch-ready.
     expect ValueError:
-      discard sealAmeTcpFrame(p.b, [byte 2])
-    ready = finishAmeTcpExchangeFrame(p.a, reply)
+      discard sealAmeFrame(p.b, acrTcp, [byte 2])
+    ready = finishAmeExchangeFrame(p.a, acrTcp, reply)
     ## The requester got its answer: it may send, on the new algorithms.
-    check sealAmeTcpFrame(p.a, [byte 3]).len > 0
-    confirmAmeTcpExchangeFrame(p.b, ready)
-    check sealAmeTcpFrame(p.b, [byte 4]).len > 0
+    check sealAmeFrame(p.a, acrTcp, [byte 3]).len > 0
+    confirmAmeExchangeFrame(p.b, acrTcp, ready)
+    check sealAmeFrame(p.b, acrTcp, [byte 4]).len > 0
 
 suite "AME exchange requests: ids on the wire":
   # {.testKind: tkUnit, covers: "encodeAmeExchangeRequest".}
@@ -297,7 +296,7 @@ suite "AME exchange requests: proof":
       p: tuple[a, b: AmeSession] = pairSessions()
     p.a.auth.localSignatureSecretKeys = @[]
     expect ValueError:
-      discard beginAmeTcpExchangeFrame(p.a, ameAddExchangeRequest(p.a,
+      discard beginAmeExchangeFrame(p.a, acrTcp, ameAddExchangeRequest(p.a,
         [akaFireSaber], signed = true))
 
   # {.testKind: tkIntegration, covers: "ameRequestPolicyError".}
@@ -306,14 +305,14 @@ suite "AME exchange requests: proof":
       p: tuple[a, b: AmeSession] = pairSessions()
       saved: BifrostConfig = currentBifrostConfig()
       strict: BifrostConfig = currentBifrostConfig()
-      offer: ByteSeq = beginAmeTcpExchangeFrame(p.a,
+      offer: ByteSeq = beginAmeExchangeFrame(p.a, acrTcp,
         ameAddExchangeRequest(p.a, [akaFireSaber]))
       answer: ByteSeq = @[]
     strict.ameSignedExchanges = true
     applyBifrostConfig(strict)
-    answer = answerAmeTcpExchangeFrame(p.b, offer)
+    answer = answerAmeExchangeFrame(p.b, acrTcp, offer)
     applyBifrostConfig(saved)
-    check finishAmeTcpExchangeFrame(p.a, answer).len == 0
+    check finishAmeExchangeFrame(p.a, acrTcp, answer).len == 0
     check p.a.lastExchangeDenial.len > 0
     check p.b.auth.current.epochId == 1'u32
     check talks(p.a, p.b)

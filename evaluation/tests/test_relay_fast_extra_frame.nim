@@ -117,7 +117,7 @@ suite "AME route wire":
   test "an ordinary AME frame is not a route frame":
     var
       link: RtPair = rtPair(3'u8)
-    check not isAmeRouteFrame(sealAmeDacFrame(link.left, @[byte 1, 2, 3]))
+    check not isAmeRouteFrame(sealAmeFrame(link.left, acrDac, @[byte 1, 2, 3]))
     check not isAmeRouteFrame(@[byte 0x41, 0x52, 0x54, 1])
 
   # {.testKind: tkRegression, covers: "openAmeRouteFrame", pins: "a captured route frame could be sent again".}
@@ -560,8 +560,8 @@ suite "relayFastExtraFrame, two hops":
       0x5151'u64, peerTrust = clientDone.peerTrust)
     e2eNas = initAmeSession(serverDone.auth, initAmeTierPath(L, [t]),
       0x5151'u64, peerTrust = serverDone.peerTrust)
-    sealed = sealAmeDacFrame(e2ePhone, secret)
-    opened = openAmeDacFrame(e2eNas, toNas(sealed))
+    sealed = sealAmeFrame(e2ePhone, acrDac, secret)
+    opened = openAmeFrame(e2eNas, acrDac, toNas(sealed))
     check opened.ok
     check opened.packet.payload == secret
     check not containsWindow(sealed, secret)

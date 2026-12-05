@@ -104,7 +104,7 @@ proc frameRejects(S: var AmeSession, frame: openArray[uint8]): bool =
   var
     opened: AmeOpenResult
   try:
-    opened = openAmeTcpFrame(S, @frame)
+    opened = openAmeFrame(S, acrTcp, @frame)
     result = not opened.ok
   except CatchableError:
     result = true
@@ -116,7 +116,7 @@ suite "MITM on a live session":
       sender: AmeSession = initAmeSession(mitmAuth(aerInitiator),
         peerTrustRequired = false)
       plaintext: ByteSeq = secretBytes()
-      frame: ByteSeq = sealAmeTcpFrame(sender, plaintext)
+      frame: ByteSeq = sealAmeFrame(sender, acrTcp, plaintext)
     ## The whole secret, and every four-byte piece of it.
     check not windowFound(frame, plaintext, plaintext.len)
     check not windowFound(frame, plaintext, 4)
@@ -141,7 +141,7 @@ suite "MITM on a live session":
       sender: AmeSession = initAmeSession(mitmAuth(aerInitiator),
         peerTrustRequired = false)
       plaintext: ByteSeq = secretBytes()
-      frame: ByteSeq = sealAmeTcpFrame(sender, plaintext)
+      frame: ByteSeq = sealAmeFrame(sender, acrTcp, plaintext)
       h: AmeFrameHeader = decodeAmeFrameHeader(frame)
     ## These are the fields an eavesdropper legitimately learns, and they are
     ## the ONLY things allowed to match a value the sender holds. Listing
@@ -176,8 +176,8 @@ suite "MITM on a live session":
       sender: AmeSession = initAmeSession(mitmAuth(aerInitiator),
         peerTrustRequired = false)
       plaintext: ByteSeq = secretBytes()
-      first: ByteSeq = sealAmeTcpFrame(sender, plaintext)
-      second: ByteSeq = sealAmeTcpFrame(sender, plaintext)
+      first: ByteSeq = sealAmeFrame(sender, acrTcp, plaintext)
+      second: ByteSeq = sealAmeFrame(sender, acrTcp, plaintext)
       opaqueAt: int = ameFrameHeaderLen + fomkeHeaderLen
       shared: int = 0
       i: int = opaqueAt
@@ -206,11 +206,11 @@ suite "MITM on a live session":
       ## except the one thing he does not have.
       attacker: AmeSession = initAmeSession(mitmAuth(aerResponder, 99'u8),
         peerTrustRequired = false)
-      frame: ByteSeq = sealAmeTcpFrame(sender, secretBytes())
+      frame: ByteSeq = sealAmeFrame(sender, acrTcp, secretBytes())
     check frameRejects(attacker, frame)
     ## The honest receiver still opens it, so the frame was fine and it was
     ## the attacker's missing secret that stopped him.
-    var opened: AmeOpenResult = openAmeTcpFrame(receiver, frame)
+    var opened: AmeOpenResult = openAmeFrame(receiver, acrTcp, frame)
     check opened.ok
     check opened.packet.payload == secretBytes()
 
@@ -221,7 +221,7 @@ suite "MITM on a live session":
         peerTrustRequired = false)
       receiver: AmeSession = initAmeSession(mitmAuth(aerResponder),
         peerTrustRequired = false)
-      frame: ByteSeq = sealAmeTcpFrame(sender, secretBytes())
+      frame: ByteSeq = sealAmeFrame(sender, acrTcp, secretBytes())
       edited: ByteSeq = @[]
       accepted: int = 0
       i: int = 0
@@ -237,7 +237,7 @@ suite "MITM on a live session":
     check accepted == 0
     ## A failed open leaves the ratchet where it was, so the real frame still
     ## works after all that.
-    var opened: AmeOpenResult = openAmeTcpFrame(receiver, frame)
+    var opened: AmeOpenResult = openAmeFrame(receiver, acrTcp, frame)
     check opened.ok
     check opened.packet.payload == secretBytes()
 
@@ -248,8 +248,8 @@ suite "MITM on a live session":
         peerTrustRequired = false)
       receiver: AmeSession = initAmeSession(mitmAuth(aerResponder),
         peerTrustRequired = false)
-      frame: ByteSeq = sealAmeTcpFrame(sender, secretBytes())
-    check openAmeTcpFrame(receiver, frame).ok
+      frame: ByteSeq = sealAmeFrame(sender, acrTcp, secretBytes())
+    check openAmeFrame(receiver, acrTcp, frame).ok
     ## Replay: the key that opened it was destroyed on use.
     check frameRejects(receiver, frame)
     ## Reflection: bounced back at the sender, who sends on the other lane.
@@ -262,7 +262,7 @@ suite "MITM on a live session":
         peerTrustRequired = false)
       receiver: AmeSession = initAmeSession(mitmAuth(aerResponder),
         peerTrustRequired = false)
-      frame: ByteSeq = sealAmeTcpFrame(sender, secretBytes())
+      frame: ByteSeq = sealAmeFrame(sender, acrTcp, secretBytes())
       forged: ByteSeq = frame[0 ..< ameFrameHeaderLen + fomkeHeaderLen]
       i: int = 0
     ## The attacker copies a real header and a real envelope header, then
@@ -284,7 +284,7 @@ suite "MITM against padded traffic":
       receiver: AmeSession = initAmeSession(mitmAuth(aerResponder, 7'u8,
         padded), peerTrustRequired = false)
       plaintext: ByteSeq = secretBytes()
-      frame: ByteSeq = sealAmeTcpFrame(sender, plaintext)
+      frame: ByteSeq = sealAmeFrame(sender, acrTcp, plaintext)
       body: ByteSeq = @[]
       opened: AmeOpenResult
     ## The user-visible property: what is encrypted is NOT the message. It is
@@ -296,7 +296,7 @@ suite "MITM against padded traffic":
     check body.len == amePaddedLen(plaintext.len, apadBlock64)
     check body.len > plaintext.len
     check not windowFound(frame, plaintext, 4)
-    opened = openAmeTcpFrame(receiver, frame)
+    opened = openAmeFrame(receiver, acrTcp, frame)
     check opened.ok
     check opened.packet.payload == plaintext
     check opened.packet.payload.len == 64
@@ -312,7 +312,7 @@ suite "MITM against padded traffic":
       widths: seq[int] = @[]
       i: int = 0
     while i < sizes.len:
-      widths.add(sealAmeTcpFrame(sender, newSeq[byte](sizes[i])).len)
+      widths.add(sealAmeFrame(sender, acrTcp, newSeq[byte](sizes[i])).len)
       i = i + 1
     i = 1
     while i < widths.len:
@@ -320,7 +320,7 @@ suite "MITM against padded traffic":
       i = i + 1
     ## And the step to the next block is visible, which is the honest limit
     ## of what padding buys: sizes are hidden within a block, not between.
-    check sealAmeTcpFrame(sender, newSeq[byte](64)).len > widths[0]
+    check sealAmeFrame(sender, acrTcp, newSeq[byte](64)).len > widths[0]
 
 suite "MITM against the handshake":
   # {.testKind: tkRegression.}
@@ -576,25 +576,25 @@ suite "loss, drops, and real repair":
         peerTrustRequired = false)
       receiver: AmeSession = initAmeSession(mitmAuth(aerResponder),
         peerTrustRequired = false)
-      first: ByteSeq = sealAmeDacFrame(sender, @[byte 1])
-      second: ByteSeq = sealAmeDacFrame(sender, @[byte 2])
-      third: ByteSeq = sealAmeDacFrame(sender, @[byte 3])
+      first: ByteSeq = sealAmeFrame(sender, acrDac, @[byte 1])
+      second: ByteSeq = sealAmeFrame(sender, acrDac, @[byte 2])
+      third: ByteSeq = sealAmeFrame(sender, acrDac, @[byte 3])
       opened: AmeOpenResult
     ## Datagrams, not a stream. On TCP a gap means the stream itself broke
     ## and the session says so; on DAC a gap is ordinary weather.
-    check openAmeDacFrame(receiver, first).ok
+    check openAmeFrame(receiver, acrDac, first).ok
     ## The attacker drops the second datagram entirely.
-    opened = openAmeDacFrame(receiver, third)
+    opened = openAmeFrame(receiver, acrDac, third)
     check opened.ok
     check opened.packet.payload == @[byte 3]
     ## It turns up late and still opens, from the skipped-key cache.
     ## Delivery order is the network's business, not the ratchet's.
-    opened = openAmeDacFrame(receiver, second)
+    opened = openAmeFrame(receiver, acrDac, second)
     check opened.ok
     check opened.packet.payload == @[byte 2]
     ## Once used, that key is gone like any other, so a replay of a genuine
     ## datagram is refused by the ratchet and by the replay window both.
-    opened = openAmeDacFrame(receiver, second)
+    opened = openAmeFrame(receiver, acrDac, second)
     check not opened.ok
 
   # {.testKind: tkRegression.}
@@ -604,12 +604,12 @@ suite "loss, drops, and real repair":
         peerTrustRequired = false)
       receiver: AmeSession = initAmeSession(mitmAuth(aerResponder),
         peerTrustRequired = false)
-      first: ByteSeq = sealAmeTcpFrame(sender, @[byte 1])
-      second: ByteSeq = sealAmeTcpFrame(sender, @[byte 2])
-      third: ByteSeq = sealAmeTcpFrame(sender, @[byte 3])
+      first: ByteSeq = sealAmeFrame(sender, acrTcp, @[byte 1])
+      second: ByteSeq = sealAmeFrame(sender, acrTcp, @[byte 2])
+      third: ByteSeq = sealAmeFrame(sender, acrTcp, @[byte 3])
     check unmaskedAmeFrameSequence(second, sender.headerKeySend) == 1'u32
     check unmaskedAmeFrameSequence(third, sender.headerKeySend) == 2'u32
-    check openAmeTcpFrame(receiver, first).ok
+    check openAmeFrame(receiver, acrTcp, first).ok
     ## TCP already guarantees order, so a missing frame is not loss -- it is
     ## an attacker deleting from the stream, or a broken connection. Either
     ## way the right answer is to stop, not to carry on with a hole.
@@ -646,9 +646,9 @@ suite "loss, drops, and real repair":
     client.auth.peerSignaturePublicKeys = keys.publicKeys
     server.auth.localSignatureSecretKeys = keys.secretKeys
     server.auth.peerSignaturePublicKeys = keys.publicKeys
-    offerFrame = beginAmeTcpExchangeFrame(client, request)
-    replyFrame = answerAmeTcpExchangeFrame(server, offerFrame)
-    readyFrame = finishAmeTcpExchangeFrame(client, replyFrame)
+    offerFrame = beginAmeExchangeFrame(client, acrTcp, request)
+    replyFrame = answerAmeExchangeFrame(server, acrTcp, offerFrame)
+    readyFrame = finishAmeExchangeFrame(client, acrTcp, replyFrame)
     check readyFrame.len > 0
     ## The attacker drops epoch-ready. The initiator has moved on; the
     ## responder has not, and must not.
@@ -656,7 +656,7 @@ suite "loss, drops, and real repair":
     check server.auth.current.epochId == 1'u32
     ## The responder can still open what the initiator sealed under the OLD
     ## epoch before the rotation, because that epoch is still current for it.
-    opened = openAmeTcpFrame(server, sealAmeTcpFrame(client, @[byte 9]))
+    opened = openAmeFrame(server, acrTcp, sealAmeFrame(client, acrTcp, @[byte 9]))
     check not opened.ok
     ## ...and cannot open the new epoch's traffic, which is the correct
     ## outcome: a dropped commit stalls the rotation instead of splitting

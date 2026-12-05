@@ -131,8 +131,8 @@ suite "AME mask-tier sessions":
       payload: ByteSeq = @[byte 1, 2, 3, 4]
       frame: ByteSeq = @[]
       opened: AmeOpenResult = default(AmeOpenResult)
-    frame = sealAmeTcpFrame(sender, payload)
-    opened = openAmeTcpFrame(receiver, frame)
+    frame = sealAmeFrame(sender, acrTcp, payload)
+    opened = openAmeFrame(receiver, acrTcp, frame)
     check opened.ok
     check opened.packet.payload == payload
     check receiver.pending == 1
@@ -147,17 +147,17 @@ suite "AME mask-tier sessions":
       tcpFrame: ByteSeq = @[]
       dacFrame: ByteSeq = @[]
       opened: AmeOpenResult = default(AmeOpenResult)
-    tcpFrame = sealAmeTcpFrame(sender, @[byte 1, 2])
-    opened = openAmeTcpFrame(sender, tcpFrame)
+    tcpFrame = sealAmeFrame(sender, acrTcp, @[byte 1, 2])
+    opened = openAmeFrame(sender, acrTcp, tcpFrame)
     check not opened.ok
     check opened.err.startsWith("AME authentication failed")
-    opened = openAmeTcpFrame(receiver, tcpFrame)
+    opened = openAmeFrame(receiver, acrTcp, tcpFrame)
     check opened.ok
-    dacFrame = sealAmeDacFrame(sender, @[byte 3, 4])
-    opened = openAmeDacFrame(sender, dacFrame)
+    dacFrame = sealAmeFrame(sender, acrDac, @[byte 3, 4])
+    opened = openAmeFrame(sender, acrDac, dacFrame)
     check not opened.ok
     check opened.err.startsWith("AME authentication failed")
-    opened = openAmeDacFrame(receiver, dacFrame)
+    opened = openAmeFrame(receiver, acrDac, dacFrame)
     check opened.ok
 
   # {.testKind: tkUnit.}
@@ -196,13 +196,13 @@ suite "AME mask-tier sessions":
       payload: ByteSeq = @[byte 5, 6, 7]
       frame: ByteSeq = @[]
       opened: AmeOpenResult = default(AmeOpenResult)
-    frame = sealAmeDacFrame(sender, payload)
-    opened = openAmeDacFrame(receiver, frame)
+    frame = sealAmeFrame(sender, acrDac, payload)
+    opened = openAmeFrame(receiver, acrDac, frame)
     check opened.ok
     check opened.packet.payload == payload
     frame[^1] = frame[^1] xor 1'u8
     receiver = initAmeSession(exactAuth(aerResponder), peerTrustRequired = false)
-    opened = openAmeDacFrame(receiver, frame)
+    opened = openAmeFrame(receiver, acrDac, frame)
     check not opened.ok
 
   # {.testKind: tkUnit.}
@@ -215,7 +215,7 @@ suite "AME mask-tier sessions":
       frame: ByteSeq = @[]
       decoded: AmeDecodedFrame = default(AmeDecodedFrame)
       opened: AmeOpenResult = default(AmeOpenResult)
-    frame = sealAmeDacFrame(sender, @[byte 5, 6, 7])
+    frame = sealAmeFrame(sender, acrDac, @[byte 5, 6, 7])
     decoded = decodeAmeFrame(frame)
     check decoded.header.sessionId == sender.sessionId
     check decoded.header.laneId == sender.laneId
@@ -225,7 +225,7 @@ suite "AME mask-tier sessions":
     ## existed and a datagram could plausibly have been either. There is only
     ## one framing now, so the check is that it is the right one.
     check @(frame[0 ..< 3]) == @ameMagic
-    opened = openAmeDacFrame(receiver, frame)
+    opened = openAmeFrame(receiver, acrDac, frame)
     check opened.ok
     check opened.packet.payload == @[byte 5, 6, 7]
 
@@ -239,7 +239,7 @@ suite "AME mask-tier sessions":
       frame: ByteSeq = @[]
       body: FomkeMessage = default(FomkeMessage)
       opened: AmeOpenResult = default(AmeOpenResult)
-    frame = sealAmeDacFrame(sender, @[byte 5, 6, 7])
+    frame = sealAmeFrame(sender, acrDac, @[byte 5, 6, 7])
     body = decodeFomkeMessage(decodeAmeFrame(frame).payload, sender.fomke.tagLen)
     check body.epoch == sender.fomke.epoch
     check body.senderLane == flLane1
@@ -249,7 +249,7 @@ suite "AME mask-tier sessions":
     check frame.len == ameFrameHeaderLen + fomkeHeaderLen +
       int(ord(body.tagLen)) + 3
     frame[24] = frame[24] xor 0x01'u8
-    opened = openAmeDacFrame(receiver, frame)
+    opened = openAmeFrame(receiver, acrDac, frame)
     check not opened.ok
 
   # {.testKind: tkEdgeCase.}
@@ -263,8 +263,8 @@ suite "AME mask-tier sessions":
       opened: AmeOpenResult = default(AmeOpenResult)
     sender.auth.current.epochId = uint32(high(uint16)) + 7'u32
     receiver.auth.current.epochId = sender.auth.current.epochId
-    frame = sealAmeDacFrame(sender, @[byte 5])
-    opened = openAmeDacFrame(receiver, frame)
+    frame = sealAmeFrame(sender, acrDac, @[byte 5])
+    opened = openAmeFrame(receiver, acrDac, frame)
     check opened.ok
     check opened.packet.payload == @[byte 5]
 
@@ -285,10 +285,10 @@ suite "AME mask-tier sessions":
         peerTrustRequired = false)
       receiver = initAmeSession(exactAuth(aerResponder), pathLane = lanes[i],
         peerTrustRequired = false)
-      frame = sealAmeDacFrame(sender, payload)
+      frame = sealAmeFrame(sender, acrDac, payload)
       check frame.len == ameFrameHeaderLen +
         decodeAmeFrame(frame).payload.len
-      opened = openAmeDacFrame(receiver, frame)
+      opened = openAmeFrame(receiver, acrDac, frame)
       check opened.ok
       check opened.packet.payload == payload
       i = i + 1
@@ -362,7 +362,7 @@ suite "AME mask-tier sessions":
     check openAmeDacControl(receiver, frame).ok
     check not openAmeDacControl(receiver, frame).ok
 
-  # {.testKind: tkRegression, covers: "openAmeTcpFrame", pins: "live traffic erased the epoch a stored package needs".}
+  # {.testKind: tkRegression, covers: "openAmeFrame", pins: "live traffic erased the epoch a stored package needs".}
   test "live traffic does not expire the retiring epoch":
     ## The retiring epoch is what opens a SEALED PACKAGE stored before the
     ## last rotation. A package has no ratchet, no sequence, and no sender
@@ -385,8 +385,8 @@ suite "AME mask-tier sessions":
     receiver.auth.retiring = receiver.auth.current
     receiver.auth.current.epochId = receiver.auth.current.epochId + 1'u32
     while i < 150:
-      frame = sealAmeTcpFrame(sender, @[byte 3, 2, 1])
-      opened = openAmeTcpFrame(receiver, frame)
+      frame = sealAmeFrame(sender, acrTcp, @[byte 3, 2, 1])
+      opened = openAmeFrame(receiver, acrTcp, frame)
       check opened.ok
       i = i + 1
     check receiver.auth.retiring.epochId == 1'u32
@@ -450,17 +450,17 @@ suite "AME mask-tier sessions":
       replyFrame: ByteSeq = @[]
       readyFrame: ByteSeq = @[]
     installSignaturePeers(client, server)
-    offerFrame = beginAmeTcpExchangeFrame(client, request)
-    replyFrame = answerAmeTcpExchangeFrame(server, offerFrame)
+    offerFrame = beginAmeExchangeFrame(client, acrTcp, request)
+    replyFrame = answerAmeExchangeFrame(server, acrTcp, offerFrame)
     check server.auth.current.epochId == 1'u32
     check server.pendingIncoming.active
-    readyFrame = finishAmeTcpExchangeFrame(client, replyFrame)
+    readyFrame = finishAmeExchangeFrame(client, acrTcp, replyFrame)
     check client.auth.current.epochId == 2'u32
     check client.auth.current.tier.tierId == 2'u32
     check client.auth.current.transcriptSalt ==
       server.pendingIncoming.candidate.transcriptSalt
     check server.auth.current.epochId == 1'u32
-    confirmAmeTcpExchangeFrame(server, readyFrame)
+    confirmAmeExchangeFrame(server, acrTcp, readyFrame)
     check server.auth.current.epochId == 2'u32
     check server.auth.current.tier.masks[afKem] == 0b11000000'u8
     check client.auth.current.exchange.stackedSecrets[1] ==
@@ -496,11 +496,11 @@ suite "AME mask-tier sessions":
       offerFrame: ByteSeq = @[]
       replyFrame: ByteSeq = @[]
     installSignaturePeers(client, server)
-    offerFrame = beginAmeTcpExchangeFrame(client, request)
-    replyFrame = answerAmeTcpExchangeFrame(server, offerFrame)
+    offerFrame = beginAmeExchangeFrame(client, acrTcp, request)
+    replyFrame = answerAmeExchangeFrame(server, acrTcp, offerFrame)
     check server.auth.current.exchange.stackedSecrets[0] == before
     check server.pendingIncoming.candidate.exchange.stackedSecrets[0] != before
-    discard finishAmeTcpExchangeFrame(client, replyFrame)
+    discard finishAmeExchangeFrame(client, acrTcp, replyFrame)
 
   # {.testKind: tkFuzz.}
   test "receiver rejects either KEM offer signature before candidate mutation":
@@ -631,15 +631,15 @@ suite "AME mask-tier sessions":
       replyFrame: ByteSeq = @[]
       readyFrame: ByteSeq = default(ByteSeq)
     installSignaturePeers(client, server)
-    offerFrame = beginAmeTcpExchangeFrame(client, request)
-    replyFrame = answerAmeTcpExchangeFrame(server, offerFrame)
+    offerFrame = beginAmeExchangeFrame(client, acrTcp, request)
+    replyFrame = answerAmeExchangeFrame(server, acrTcp, offerFrame)
     check server.auth.current.tier.tierId == 1'u32
     check server.pendingIncoming.candidate.tier.tierId == 2'u32
-    readyFrame = finishAmeTcpExchangeFrame(client, replyFrame)
+    readyFrame = finishAmeExchangeFrame(client, acrTcp, replyFrame)
     check client.auth.current.tier.masks[afCipher] == 0b11000000'u8
     check client.auth.current.exchange.stackedSecrets[0] == secret
     check server.auth.current.tier.tierId == 1'u32
-    confirmAmeTcpExchangeFrame(server, readyFrame)
+    confirmAmeExchangeFrame(server, acrTcp, readyFrame)
     check server.auth.current.tier.masks[afKdf] == 0b11000000'u8
     check server.auth.current.exchange.stackedSecrets[0] == secret
     check client.fomke.epoch == 2'u32
@@ -659,16 +659,16 @@ suite "AME mask-tier sessions":
       replyFrame: ByteSeq = @[]
       readyFrame: ByteSeq = @[]
     installSignaturePeers(client, server)
-    offerFrame = beginAmeDacExchangeFrame(client, request)
+    offerFrame = beginAmeExchangeFrame(client, acrDac, request)
     tampered = offerFrame
     tampered[^1] = tampered[^1] xor 1'u8
     expect ValueError:
-      discard answerAmeDacExchangeFrame(server, tampered)
-    replyFrame = answerAmeDacExchangeFrame(server, offerFrame)
+      discard answerAmeExchangeFrame(server, acrDac, tampered)
+    replyFrame = answerAmeExchangeFrame(server, acrDac, offerFrame)
     expect ValueError:
-      discard answerAmeDacExchangeFrame(server, offerFrame)
-    readyFrame = finishAmeDacExchangeFrame(client, replyFrame)
-    confirmAmeDacExchangeFrame(server, readyFrame)
+      discard answerAmeExchangeFrame(server, acrDac, offerFrame)
+    readyFrame = finishAmeExchangeFrame(client, acrDac, replyFrame)
+    confirmAmeExchangeFrame(server, acrDac, readyFrame)
     check client.auth.current.epochId == server.auth.current.epochId
 
   # {.testKind: tkUnit.}
@@ -682,10 +682,10 @@ suite "AME mask-tier sessions":
         target, 0b01000000'u8)
       offerFrame: ByteSeq = @[]
     installSignaturePeers(client, server)
-    offerFrame = beginAmeDacExchangeFrame(client, request)
+    offerFrame = beginAmeExchangeFrame(client, acrDac, request)
     offerFrame[19] = offerFrame[19] xor 0x01'u8
     expect ValueError:
-      discard answerAmeDacExchangeFrame(server, offerFrame)
+      discard answerAmeExchangeFrame(server, acrDac, offerFrame)
 
   # {.testKind: tkUnit.}
   test "cancelled trigger exchange returns its mask to due":
@@ -719,13 +719,13 @@ suite "AME mask-tier sessions":
       first: ByteSeq = @[]
       second: ByteSeq = @[]
       opened: AmeOpenResult = default(AmeOpenResult)
-    first = sealAmeDacFrame(sender, @[byte 1])
-    second = sealAmeDacFrame(sender, @[byte 2])
-    opened = openAmeDacFrame(receiver, second)
+    first = sealAmeFrame(sender, acrDac, @[byte 1])
+    second = sealAmeFrame(sender, acrDac, @[byte 2])
+    opened = openAmeFrame(receiver, acrDac, second)
     check opened.ok
-    opened = openAmeDacFrame(receiver, first)
+    opened = openAmeFrame(receiver, acrDac, first)
     check opened.ok
-    opened = openAmeDacFrame(receiver, first)
+    opened = openAmeFrame(receiver, acrDac, first)
     check not opened.ok
     ## The ratchet catches this before the header's replay window is even
     ## consulted: the one-time key for that position was destroyed when the
@@ -758,7 +758,7 @@ suite "AME mask-tier sessions":
       discard decodeFomkeMessage(envelope, aatl32)
     connection.nextAmeSequence = high(uint32)
     expect ValueError:
-      discard sealAmeTcpFrame(connection, @[byte 1])
+      discard sealAmeFrame(connection, acrTcp, @[byte 1])
 
   # {.testKind: tkEdgeCase.}
   test "trigger threshold multiplication rejects overflow":
@@ -945,17 +945,17 @@ suite "AME payload padding":
         peerTrustRequired = false)
       receiver: AmeSession = initAmeSession(paddedAuth(aerResponder),
         peerTrustRequired = false)
-      short: ByteSeq = sealAmeTcpFrame(sender, @[byte 1])
-      longer: ByteSeq = sealAmeTcpFrame(sender, newSeq[byte](40))
+      short: ByteSeq = sealAmeFrame(sender, acrTcp, @[byte 1])
+      longer: ByteSeq = sealAmeFrame(sender, acrTcp, newSeq[byte](40))
       opened: AmeOpenResult = default(AmeOpenResult)
     ## One byte and forty bytes leave the same size frame.
     check short.len == longer.len
     check ameFrameOverheadBytes(sender) ==
       ameFrameHeaderLen + fomkeWireLen(0, aatl32) + 64
-    opened = openAmeTcpFrame(receiver, short)
+    opened = openAmeFrame(receiver, acrTcp, short)
     check opened.ok
     check opened.packet.payload == @[byte 1]
-    opened = openAmeTcpFrame(receiver, longer)
+    opened = openAmeFrame(receiver, acrTcp, longer)
     check opened.ok
     check opened.packet.payload == newSeq[byte](40)
 
@@ -966,8 +966,8 @@ suite "AME payload padding":
         peerTrustRequired = false)
       plain: AmeSession = initAmeSession(exactAuth(aerInitiator),
         peerTrustRequired = false)
-      padded: ByteSeq = sealAmeTcpFrame(sender, @[byte 1, 2, 3])
-      bare: ByteSeq = sealAmeTcpFrame(plain, @[byte 1, 2, 3])
+      padded: ByteSeq = sealAmeFrame(sender, acrTcp, @[byte 1, 2, 3])
+      bare: ByteSeq = sealAmeFrame(plain, acrTcp, @[byte 1, 2, 3])
       receiver: AmeSession = initAmeSession(exactAuth(aerResponder),
         peerTrustRequired = false)
       opened: AmeOpenResult = default(AmeOpenResult)
@@ -975,7 +975,7 @@ suite "AME payload padding":
     check decodeAmeFrameHeader(bare).flags == 0'u8
     ## An endpoint that did not agree to padding refuses the frame instead of
     ## handing 61 bytes of filler up as data.
-    opened = openAmeTcpFrame(receiver, padded)
+    opened = openAmeFrame(receiver, acrTcp, padded)
     check not opened.ok
 
   # {.testKind: tkEdgeCase.}
@@ -983,7 +983,7 @@ suite "AME payload padding":
     var
       plain: AmeSession = initAmeSession(exactAuth(aerInitiator),
         peerTrustRequired = false)
-      frame: ByteSeq = sealAmeTcpFrame(plain, @[byte 1, 2, 3])
+      frame: ByteSeq = sealAmeFrame(plain, acrTcp, @[byte 1, 2, 3])
     ## Bit 4 means nothing today. A build that meets it must stop, because a
     ## flag it cannot honour may change what the payload means.
     frame[5] = frame[5] or 0x10'u8
@@ -1028,27 +1028,27 @@ suite "AME payload padding":
     setAmePadding(client, apadBlock64)
     check nextAmeParams(client).padding == apadBlock64
     check ameParams(client).padding == apadNone
-    frame = sealAmeTcpFrame(client, @[byte 1])
+    frame = sealAmeFrame(client, acrTcp, @[byte 1])
     check decodeAmeFrameHeader(frame).flags == 0'u8
-    check openAmeTcpFrame(server, frame).ok
+    check openAmeFrame(server, acrTcp, frame).ok
     ## The staged value rides in the exchange request, so the responder
     ## adopts it and the two rotate onto it together.
     request = initAmeExchangeRequest(exactKems, target, 0b01000000'u8,
       nextAmeParams(client))
-    offerFrame = beginAmeTcpExchangeFrame(client, request)
-    replyFrame = answerAmeTcpExchangeFrame(server, offerFrame)
+    offerFrame = beginAmeExchangeFrame(client, acrTcp, request)
+    replyFrame = answerAmeExchangeFrame(server, acrTcp, offerFrame)
     ## Epoch-ready is the first frame of the NEW epoch, so it is already
     ## padded, and the responder has to strip it with the policy it has only
     ## staged -- not the one still in force on its side.
-    readyFrame = finishAmeTcpExchangeFrame(client, replyFrame)
+    readyFrame = finishAmeExchangeFrame(client, acrTcp, replyFrame)
     check (decodeAmeFrameHeader(readyFrame).flags and
       ameFrameFlagPadded) != 0'u8
-    confirmAmeTcpExchangeFrame(server, readyFrame)
+    confirmAmeExchangeFrame(server, acrTcp, readyFrame)
     check ameParams(client).padding == apadBlock64
     check ameParams(server).padding == apadBlock64
-    frame = sealAmeTcpFrame(client, @[byte 2, 3])
+    frame = sealAmeFrame(client, acrTcp, @[byte 2, 3])
     check (decodeAmeFrameHeader(frame).flags and ameFrameFlagPadded) != 0'u8
-    opened = openAmeTcpFrame(server, frame)
+    opened = openAmeFrame(server, acrTcp, frame)
     check opened.ok
     check opened.packet.payload == @[byte 2, 3]
 
@@ -1159,16 +1159,16 @@ suite "the session-level skip and cache controls":
     ## The datagram carrier is where this arises: the TCP carrier requires
     ## an exact sequence, so a gap there is refused outright, while DAC uses
     ## a replay window and lets a later frame through.
-    lost = sealAmeDacFrame(a, @[byte 1])
-    arrived = sealAmeDacFrame(a, @[byte 2])
+    lost = sealAmeFrame(a, acrDac, @[byte 1])
+    arrived = sealAmeFrame(a, acrDac, @[byte 2])
     discard lost
-    opened = openAmeDacFrame(b, arrived)
+    opened = openAmeFrame(b, acrDac, arrived)
     check opened.ok
     check ameSessionSkippedMessages(b) == 1
     check discardAmeSessionSkipped(b) == 1
     check ameSessionSkippedMessages(b) == 0
     ## The message given up on stays shut even if it does turn up.
-    opened = openAmeDacFrame(b, lost)
+    opened = openAmeFrame(b, acrDac, lost)
     check not opened.ok
 
   # {.testKind: tkUnit.}
@@ -1207,10 +1207,10 @@ suite "the inbox modes":
     check inboxCapacity(fixed) == 64
     check inboxCapacity(growing) == 0
     check inboxCapacity(none) == 0
-    frame = sealAmeDacFrame(sender, @[byte 7])
-    check openAmeDacFrame(fixed, frame).ok
-    check openAmeDacFrame(growing, frame).ok
-    opened = openAmeDacFrame(none, frame)
+    frame = sealAmeFrame(sender, acrDac, @[byte 7])
+    check openAmeFrame(fixed, acrDac, frame).ok
+    check openAmeFrame(growing, acrDac, frame).ok
+    opened = openAmeFrame(none, acrDac, frame)
     check opened.ok
     check opened.packet.payload == @[byte 7]
     check pending(fixed) == 1
@@ -1228,12 +1228,12 @@ suite "the inbox modes":
         peerTrustRequired = false)
       receiver: AmeSession = initAmeSession(exactAuth(aerResponder),
         peerTrustRequired = false)
-    check openAmeDacFrame(receiver, sealAmeDacFrame(sender, @[byte 1])).ok
+    check openAmeFrame(receiver, acrDac, sealAmeFrame(sender, acrDac, @[byte 1])).ok
     check pending(receiver) == 1
     setAmeInbox(receiver, ameNoInbox)
     check pending(receiver) == 0
     check not receiver.keepsInbox
-    check openAmeDacFrame(receiver, sealAmeDacFrame(sender, @[byte 2])).ok
+    check openAmeFrame(receiver, acrDac, sealAmeFrame(sender, acrDac, @[byte 2])).ok
     check pending(receiver) == 0
     expect ValueError:
       setAmeInbox(receiver, -2)

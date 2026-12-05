@@ -34,43 +34,13 @@
 ##                                      A carrier left out raises here rather
 ##                                      than reaching a socket it lacks.
 
-import std/strutils
-
-import ../../types
 import ../types
+import ../level1/carrier_set
 import ./framing
 import runePragmas
 
-## `framing` re-exports `session`, so one line here hands a caller both
-## halves: what a connection knows, and what one message looks like.
+export carrier_set
 export framing
-
-const
-  bifrostCarriers* {.strdefine.}: string = ""
-    ## Comma-separated carriers to compile. Empty (the default) is both.
-
-proc parseAmeCarriers(s: string): set[AmeCarrier] {.role: parser.} =
-  ## s: comma-separated carrier names from `-d:bifrostCarriers=`.
-  ## Runs while compiling; an unknown name stops the build.
-  var
-    t: string = ""
-  if s.strip().len == 0:
-    return {acrTcp, acrDac}
-  for raw in s.split(','):
-    t = raw.strip()
-    case t
-    of "tcp": result.incl(acrTcp)
-    of "dac": result.incl(acrDac)
-    else:
-      raise newException(ValueError, "unknown -d:bifrostCarriers entry '" & t &
-        "' (expected: tcp, dac, or omit the flag for both)")
-  if result == {}:
-    raise newException(ValueError,
-      "-d:bifrostCarriers= selected no carrier; omit the flag to keep both")
-
-const
-  ameCarriersBuilt* = parseAmeCarriers(bifrostCarriers)
-    ## The carriers this build actually carries.
 
 when acrTcp in ameCarriersBuilt:
   import ./carriers/tcp as ame_tcp
@@ -78,79 +48,3 @@ when acrTcp in ameCarriersBuilt:
 when acrDac in ameCarriersBuilt:
   import ./carriers/dac as ame_dac
   export ame_dac
-
-proc raiseExcludedCarrier(c: AmeCarrier) {.role: helper, noreturn, used.} =
-  ## c: carrier this build left out.
-  raise newException(ValueError, "AME carrier '" &
-    (if c == acrTcp: "tcp" else: "dac") &
-    "' is not in this build; add it to -d:bifrostCarriers= or omit the flag")
-
-proc ameCarrierBuilt*(c: AmeCarrier): bool {.role: parser.} =
-  ## c: carrier. True when this build can actually speak it.
-  result = c in ameCarriersBuilt
-
-proc sealAmeFrame*(S: var AmeSession, c: AmeCarrier,
-    payload: openArray[uint8]): ByteSeq {.role: orchestrator.} =
-  ## S/c/payload: session, carrier chosen while running, and plaintext.
-  case c
-  of acrTcp:
-    when acrTcp in ameCarriersBuilt: result = sealAmeTcpFrame(S, payload)
-    else: raiseExcludedCarrier(c)
-  of acrDac:
-    when acrDac in ameCarriersBuilt: result = sealAmeDacFrame(S, payload)
-    else: raiseExcludedCarrier(c)
-
-proc openAmeFrame*(S: var AmeSession, c: AmeCarrier,
-    frame: openArray[uint8]): AmeOpenResult {.role: orchestrator.} =
-  ## S/c/frame: session, carrier chosen while running, and one received frame.
-  case c
-  of acrTcp:
-    when acrTcp in ameCarriersBuilt: result = openAmeTcpFrame(S, frame)
-    else: raiseExcludedCarrier(c)
-  of acrDac:
-    when acrDac in ameCarriersBuilt: result = openAmeDacFrame(S, frame)
-    else: raiseExcludedCarrier(c)
-
-proc beginAmeExchangeFrame*(S: var AmeSession, c: AmeCarrier,
-    r: AmeExchangeRequest): ByteSeq {.role: orchestrator.} =
-  ## S/c/r: initiator, carrier chosen while running, and the exact request.
-  case c
-  of acrTcp:
-    when acrTcp in ameCarriersBuilt: result = beginAmeTcpExchangeFrame(S, r)
-    else: raiseExcludedCarrier(c)
-  of acrDac:
-    when acrDac in ameCarriersBuilt: result = beginAmeDacExchangeFrame(S, r)
-    else: raiseExcludedCarrier(c)
-
-proc answerAmeExchangeFrame*(S: var AmeSession, c: AmeCarrier,
-    frame: openArray[uint8]): ByteSeq {.role: orchestrator.} =
-  ## S/c/frame: responder, carrier chosen while running, and the offer frame.
-  case c
-  of acrTcp:
-    when acrTcp in ameCarriersBuilt: result = answerAmeTcpExchangeFrame(S, frame)
-    else: raiseExcludedCarrier(c)
-  of acrDac:
-    when acrDac in ameCarriersBuilt: result = answerAmeDacExchangeFrame(S, frame)
-    else: raiseExcludedCarrier(c)
-
-proc finishAmeExchangeFrame*(S: var AmeSession, c: AmeCarrier,
-    frame: openArray[uint8]): ByteSeq {.role: orchestrator.} =
-  ## S/c/frame: initiator, carrier chosen while running, and the reply frame.
-  case c
-  of acrTcp:
-    when acrTcp in ameCarriersBuilt: result = finishAmeTcpExchangeFrame(S, frame)
-    else: raiseExcludedCarrier(c)
-  of acrDac:
-    when acrDac in ameCarriersBuilt: result = finishAmeDacExchangeFrame(S, frame)
-    else: raiseExcludedCarrier(c)
-
-proc confirmAmeExchangeFrame*(S: var AmeSession, c: AmeCarrier,
-    frame: openArray[uint8]) {.role: orchestrator.} =
-  ## S/c/frame: responder, carrier chosen while running, and epoch-ready.
-  case c
-  of acrTcp:
-    when acrTcp in ameCarriersBuilt: confirmAmeTcpExchangeFrame(S, frame)
-    else: raiseExcludedCarrier(c)
-  of acrDac:
-    when acrDac in ameCarriersBuilt: confirmAmeDacExchangeFrame(S, frame)
-    else: raiseExcludedCarrier(c)

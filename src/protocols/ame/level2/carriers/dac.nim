@@ -17,7 +17,7 @@ type
     ## One AME session and the DAC endpoint carrying it.
     connection*: AmeSession
     socket*: dac_transport.DacSocket
-    remote*: dac_transport.DacAddress
+    remote*: dac_transport.TransportAddress
 
 template writeKeepingUnsent(S: var AmeSession, frame: ByteSeq, n: int,
     write: untyped) {.role: dataWriter.} =
@@ -42,7 +42,7 @@ template sendAmeDacVia(S: var AmeSession, payload: openArray[uint8],
     send
     sentAmeUnsentFrame(S)
   ameSealTransaction(S):
-    frame = sealAmeDacFrame(S, payload)
+    frame = sealAmeFrame(S, acrDac, payload)
   writeKeepingUnsent(S, frame, payload.len):
     send
 
@@ -54,7 +54,7 @@ proc sendAmeDac*(sock: dac_transport.DacSocket, S: var AmeSession,
     sendDacFrameBytes(sock, frame)
 
 proc sendAmeDac*(sock: dac_transport.DacSocket,
-    remote: dac_transport.DacAddress, S: var AmeSession,
+    remote: dac_transport.TransportAddress, S: var AmeSession,
     payload: openArray[uint8]) {.role: orchestrator.} =
   ## sock/remote/S/payload: unconnected-DAC send, same rules.
   sendAmeDacVia(S, payload):
@@ -69,9 +69,9 @@ proc recvAmeDac*(sock: dac_transport.DacSocket, S: var AmeSession,
     result.err = received.err
     S.lastErr = result.err
     return
-  result = openAmeDacFrame(S, received.payload, received.remote)
+  result = openAmeFrame(S, acrDac, received.payload, received.remote)
 
-proc connectAmeDacClient*(remote: dac_transport.DacAddress,
+proc connectAmeDacClient*(remote: dac_transport.TransportAddress,
     S: AmeSession, timeoutMs: int = 4000): AmeDacClient {.
     role: orchestrator.} =
   ## remote/S/timeoutMs: DAC endpoint and pre-negotiated AME state.

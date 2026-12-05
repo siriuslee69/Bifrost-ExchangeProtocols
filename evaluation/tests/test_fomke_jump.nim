@@ -214,17 +214,17 @@ suite "AME lane jump":
       i: int = 0
       res: FomkeJumpResult = default(FomkeJumpResult)
     while i < 100:
-      discard sealAmeDacFrame(p.alice, @[byte 0])
+      discard sealAmeFrame(p.alice, acrDac, @[byte 0])
       i = i + 1
-    check not openAmeDacFrame(p.bob, sealAmeDacFrame(p.alice, @[byte 1])).ok
+    check not openAmeFrame(p.bob, acrDac, sealAmeFrame(p.alice, acrDac, @[byte 1])).ok
     check ameSessionBehind(p.bob)
     res = openAmeJump(p.bob, acrDac, answerAmeJumpAsk(p.alice, acrDac,
       sealAmeJumpAsk(p.bob, acrDac)))
     check res.ok
     check res.gaveUp == 101'u64
     check not ameSessionBehind(p.bob)
-    check openAmeDacFrame(p.bob, sealAmeDacFrame(p.alice, @[byte 2])).ok
-    check openAmeDacFrame(p.alice, sealAmeDacFrame(p.bob, @[byte 3])).ok
+    check openAmeFrame(p.bob, acrDac, sealAmeFrame(p.alice, acrDac, @[byte 2])).ok
+    check openAmeFrame(p.alice, acrDac, sealAmeFrame(p.bob, acrDac, @[byte 3])).ok
 
   # {.testKind: tkEdgeCase, covers: "openAmeJump".}
   test "an edited jump frame or one from another session is refused":

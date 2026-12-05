@@ -212,6 +212,11 @@ suite "AME build flags":
       expect ValueError:
         discard sealAmeFrame(S, acrTcp, @[byte 1, 2, 3])
 
+const
+  builtCarrier: AmeCarrier = (if acrTcp in ameCarriersBuilt: acrTcp else: acrDac)
+    ## A carrier this build speaks: the tag-length checks below are about
+    ## bytes, not about which carrier, so they run in every build profile.
+
 suite "AME runtime parameters":
   # {.testKind: tkUnit.}
   test "only the three defined tag lengths exist":
@@ -234,7 +239,7 @@ suite "AME runtime parameters":
     for n in [aatl16, aatl24, aatl32]:
       var
         S: AmeSession = tagLenSession(n)
-        frame: ByteSeq = sealAmeTcpFrame(S, @[byte 1, 2, 3, 4])
+        frame: ByteSeq = sealAmeFrame(S, builtCarrier, @[byte 1, 2, 3, 4])
       lens[i] = frame.len
       i = i + 1
     check lens[1] - lens[0] == 8
@@ -246,8 +251,8 @@ suite "AME runtime parameters":
       sender: AmeSession = tagLenSession(aatl16)
       receiver: AmeSession = tagLenSession(aatl16, aerResponder)
       payload: ByteSeq = @[byte 7, 7, 7]
-      frame: ByteSeq = sealAmeTcpFrame(sender, payload)
-      opened: AmeOpenResult = openAmeTcpFrame(receiver, frame)
+      frame: ByteSeq = sealAmeFrame(sender, builtCarrier, payload)
+      opened: AmeOpenResult = openAmeFrame(receiver, builtCarrier, frame)
     check opened.ok
     check opened.packet.payload == payload
 
@@ -258,8 +263,8 @@ suite "AME runtime parameters":
     var
       sender: AmeSession = tagLenSession(aatl16)
       receiver: AmeSession = tagLenSession(aatl32, aerResponder)
-      frame: ByteSeq = sealAmeTcpFrame(sender, @[byte 1])
-      opened: AmeOpenResult = openAmeTcpFrame(receiver, frame)
+      frame: ByteSeq = sealAmeFrame(sender, builtCarrier, @[byte 1])
+      opened: AmeOpenResult = openAmeFrame(receiver, builtCarrier, frame)
     check not opened.ok
 
   # {.testKind: tkEdgeCase.}
@@ -267,21 +272,21 @@ suite "AME runtime parameters":
     var
       sender: AmeSession = tagLenSession(aatl32)
       receiver: AmeSession = tagLenSession(aatl32, aerResponder)
-      frame: ByteSeq = sealAmeTcpFrame(sender, @[byte 1, 2])
+      frame: ByteSeq = sealAmeFrame(sender, builtCarrier, @[byte 1, 2])
       short: ByteSeq = frame
     ## The frame carries no length field any more, so a byte lopped off the
     ## end is not a parse error -- it is simply one byte less ciphertext, and
     ## what refuses it is the tag. That is the better of the two failures:
     ## the check that rejects it is the authenticated one.
     short.setLen(short.len - 1)
-    check not openAmeTcpFrame(receiver, short).ok
+    check not openAmeFrame(receiver, builtCarrier, short).ok
     ## Cut past the tag and there is nothing left to authenticate, so the
     ## decoder stops before any key work happens.
     short.setLen(fomkeHeaderLen)
     expect ValueError:
-      discard openAmeTcpFrame(receiver, short)
+      discard openAmeFrame(receiver, builtCarrier, short)
     ## The whole frame still opens, so the truncations were what failed.
-    check openAmeTcpFrame(receiver, frame).ok
+    check openAmeFrame(receiver, builtCarrier, frame).ok
 
   # {.testKind: tkUnit.}
   test "setting a tag length stages it instead of breaking the live epoch":
@@ -291,8 +296,8 @@ suite "AME runtime parameters":
     check ameParams(S).authTagLen == aatl32
     check nextAmeParams(S).authTagLen == aatl16
     var other: AmeSession = tagLenSession(aatl32)
-    check sealAmeTcpFrame(S, @[byte 1]).len ==
-      sealAmeTcpFrame(other, @[byte 1]).len
+    check sealAmeFrame(S, builtCarrier, @[byte 1]).len ==
+      sealAmeFrame(other, builtCarrier, @[byte 1]).len
 
 suite "AME build flags: one slot at a time":
   # {.testKind: tkUnit, covers: "parseAmeKemSlots".}

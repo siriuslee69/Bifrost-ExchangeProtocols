@@ -31,11 +31,11 @@ proc pairAuth(role: AmeEndpointRole): AmeAuthPackage {.role: configurator.} =
     tier.masks[afKem]), [@[byte 4, 3, 2, 1]])
   result = initAmeAuthPackage(layout, tier, state, endpointRole = role)
 
-proc listener(): tuple[sock: DacSocket, a: DacAddress] {.
+proc listener(): tuple[sock: DacSocket, a: TransportAddress] {.
     role: configurator.} =
   ## A bound datagram socket and its address.
-  result.sock = openDacListener(initDacAddress("127.0.0.1", 0'u16))
-  result.a = initDacAddress("127.0.0.1", dacLocalPort(result.sock).port)
+  result.sock = openDacListener(initTransportAddress("127.0.0.1", 0'u16))
+  result.a = initTransportAddress("127.0.0.1", dacLocalPort(result.sock).port)
 
 proc peerOf(sock: DacSocket): bool {.role: parser.} =
   ## sock: true when the OS socket is connected to one peer.
@@ -51,7 +51,7 @@ suite "AME DAC client":
     var
       server: AmeSession = initAmeSession(pairAuth(aerResponder),
         peerTrustRequired = false)
-      rx: tuple[sock: DacSocket, a: DacAddress] = listener()
+      rx: tuple[sock: DacSocket, a: TransportAddress] = listener()
       client: AmeDacClient = connectAmeDacClient(rx.a, initAmeSession(
         pairAuth(aerInitiator), peerTrustRequired = false))
       got: DacFrameBytesResult = DacFrameBytesResult()
@@ -59,7 +59,7 @@ suite "AME DAC client":
     send(client, [byte 1, 2, 3])
     got = recvDacFrameBytes(rx.sock, 65536, 2000)
     check got.ok
-    opened = openAmeDacFrame(server, got.payload)
+    opened = openAmeFrame(server, acrDac, got.payload)
     check opened.ok
     check opened.packet.payload == @[byte 1, 2, 3]
     sendAmeDac(rx.sock, got.remote, server, [byte 9])
@@ -74,8 +74,8 @@ suite "DAC localhost pinning":
   # {.testKind: tkIntegration, covers: "pinLocalhostDacPeer".}
   test "a localhost socket is connected to the address that answered":
     var
-      rx: tuple[sock: DacSocket, a: DacAddress] = listener()
-      sock: DacSocket = openDacPeer(initDacAddress("localhost", rx.a.port))
+      rx: tuple[sock: DacSocket, a: TransportAddress] = listener()
+      sock: DacSocket = openDacPeer(initTransportAddress("localhost", rx.a.port))
       got: DacFrameBytesResult = DacFrameBytesResult()
     check not peerOf(sock)
     sendDacFrameBytes(sock, @[byte 7])
@@ -92,8 +92,8 @@ suite "DAC localhost pinning":
   # {.testKind: tkEdgeCase, covers: "pinLocalhostDacPeer".}
   test "a socket opened to a real address is left alone":
     var
-      rx: tuple[sock: DacSocket, a: DacAddress] = listener()
-      other: tuple[sock: DacSocket, a: DacAddress] = listener()
+      rx: tuple[sock: DacSocket, a: TransportAddress] = listener()
+      other: tuple[sock: DacSocket, a: TransportAddress] = listener()
       sock: DacSocket = openDacPeer(rx.a)
     pinLocalhostDacPeer(sock, other.a)
     check sock.getPeerAddr()[1] == Port(rx.a.port)

@@ -130,7 +130,7 @@ suite "AME liveness frames":
     var
       p: LPair = lPair(5'u8)
       L: AmeLiveness = initAmeLiveness(0'u64)
-      data: ByteSeq = sealAmeDacFrame(p.alice, @[byte 1, 2, 3])
+      data: ByteSeq = sealAmeFrame(p.alice, acrDac, @[byte 1, 2, 3])
     check handleAmeLivenessFrame(p.bob, L, acrDac, data, 1'u64).step == alfNone
 
 suite "AME liveness close":
@@ -147,4 +147,4 @@ suite "AME liveness close":
     check steps == @[alsProbe, alsProbe, alsProbe, alsClose]
     check p.bob.fomke.tightKey.len == 0
     expect ValueError:
-      discard sealAmeDacFrame(p.bob, @[byte 9])
+      discard sealAmeFrame(p.bob, acrDac, @[byte 9])

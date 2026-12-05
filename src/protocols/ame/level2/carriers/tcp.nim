@@ -43,7 +43,7 @@ proc sendAmeTcp*(sock: Socket, S: var AmeSession,
   var
     frame: ByteSeq = @[]
   ameSealTransaction(S):
-    frame = sealAmeTcpFrame(S, payload)
+    frame = sealAmeFrame(S, acrTcp, payload)
     requireTcpFrameSendable(frame.len)
   try:
     sendTcpFrame(sock, frame)
@@ -59,7 +59,7 @@ proc recvAmeTcp*(sock: Socket, S: var AmeSession, timeoutMs: int = 4000,
   if not frame.ok:
     result.err = frame.err
     return
-  result = openAmeTcpFrame(S, frame.payload)
+  result = openAmeFrame(S, acrTcp, frame.payload)
 
 proc wrapAmeTcpClient*(sock: Socket, S: AmeSession,
     remote: transport_types.TcpAddress = default(transport_types.TcpAddress),

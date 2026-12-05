@@ -116,6 +116,6 @@ when isMainModule:
   echo "end to end     AM1P handshake done through the router"
 
   ## 3. A message on the end-to-end session, through the router.
-  echo "nas got        \"", text(e2eNas.openAmeDacFrame(phoneToNas(
-    e2ePhone.sealAmeDacFrame("hello nas".toOpenArrayByte(0, 8)))).packet.payload),
+  echo "nas got        \"", text(e2eNas.openAmeFrame(acrDac, phoneToNas(
+    e2ePhone.sealAmeFrame(acrDac, "hello nas".toOpenArrayByte(0, 8)))).packet.payload),
     "\" from 0x", toHex(idPhone, 2)
