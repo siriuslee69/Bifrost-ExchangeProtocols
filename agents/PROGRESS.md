@@ -29,6 +29,27 @@ machine's 107 usable roots (11 skipped). Still green: test_tls13_foundation 16, 
 NOT run: Fjord's tests against this Bifrost (Fjord pins its own Bifrost and does not build against this sibling
 here: a missing Fylgia path); Windows (there is no system bundle: `loadRootsFile("path")` names one).
 
+## 2026-11-26 PLAN: the ACME client (RFC 8555) in `protocols/acme`
+
+Job: get a certificate for names the caller owns, with no certbot. Torii will call it; it never opens a window,
+a daemon or a disk file (the caller reads and writes files and serves the challenge answers).
+
+```text
+  acme/types.nim              AcmeConfig, AcmeAccountKey, AcmeHooks, AcmeResult (shapes)
+  acme/level0/jose_ops.nim    base64url, JWK, thumbprint, ES256 envelope        (done, RFC 7515 A.3)
+  acme/level0/reply_ops.nim   the CA's JSON -> typed values; every URL must be on the directory's own host
+  acme/level1/session_ops.nim directory, nonce (badNonce retried), signed POST, account
+  acme/level1/sender_ops.nim  the real transport: httpsRequest behind a closure (tests pass a fake one)
+  acme/level2/order_ops.nim   order -> http-01 -> finalize -> download -> check key and chain load
+  http/level0/https_url_ops   https URL -> host, port, path; same-origin test
+```
+
+Hostile input: the CA's bytes. JSON depth and size bounded; a URL on another host is refused (no request is
+steered into the machine's own network); a token is base64url or it never reaches the hook (it becomes a file
+name in Torii); Retry-After is clamped; every wait is counted. Tests: offline (a fake CA that verifies every
+signature, replays nonces, answers badNonce, invalid, garbage) and live against Pebble (nix: pebble 2.6.0).
+Torii switches over only after the user's staging run; certbot stays its default until then.
+
 ## 2026-11-20 one request could end a web server (found by Torii's attack lab)
 
 `parseChunkSize` (src/protocols/http/level1/chunked_ops.nim) multiplied up to 16 hex digits into an

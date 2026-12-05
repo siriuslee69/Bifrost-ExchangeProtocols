@@ -23,7 +23,7 @@
 
 import std/strutils
 
-import tyr/certs/[der, pem, x509, chain]
+import tyr/certs/[der, pem, x509, chain, ec_private_key]
 import tyr/certs/keys
 import tyr/certs/rsa
 import tyr/signatures/ed25519
@@ -65,28 +65,6 @@ proc splitPemBlocks(s, label: string, maxBlocks: int): PemSplit {.
     a = s.find(startMark, at)
   result.ok = true
 
-proc ecScalarOfSec1(A: openArray[byte]): tuple[ok: bool, scalar: seq[byte],
-    err: string] {.role: parser, tag: "tls|config"} =
-  ## A: DER of a SEC1 ECPrivateKey: SEQUENCE { 1, OCTET STRING scalar, ... }.
-  var
-    R: DerReadResult = readDerElement(A, 0)
-    C: tuple[ok: bool, children: seq[DerElement], err: string] = (false, @[], "")
-  if not R.ok or R.element.endOffset != A.len:
-    result.err = "the EC private key is not one DER block"
-    return
-  result.err = requireDerShape(R.element, dcUniversal, derTagSequence, true)
-  if result.err.len > 0:
-    return
-  C = readDerChildren(A, R.element)
-  if not C.ok or C.children.len < 2:
-    result.err = "the EC private key has too few fields"
-    return
-  result.err = requireDerShape(C.children[1], dcUniversal, derTagOctetString, false)
-  if result.err.len > 0:
-    return
-  result.scalar = derContent(A, C.children[1])
-  result.ok = true
-
 proc ecScalarOfPkcs8(A: openArray[byte]): tuple[ok: bool, scalar: seq[byte],
     err: string] {.role: parser, tag: "tls|config"} =
   ## A: DER of a PKCS#8 PrivateKeyInfo that wraps an SEC1 EC key:
@@ -109,7 +87,7 @@ proc ecScalarOfPkcs8(A: openArray[byte]): tuple[ok: bool, scalar: seq[byte],
   if result.err.len > 0:
     return
   inner = derContent(A, C.children[2])
-  result = ecScalarOfSec1(inner)
+  result = parseEcPrivateKeySec1(inner)
 
 proc ecIntoConfig(ec: tuple[ok: bool, scalar: seq[byte], err: string],
     cfg: var Tls13ServerConfig): string {.role: actor,
@@ -141,7 +119,7 @@ proc keyIntoConfig(label: string, der: seq[byte], cfg: var Tls13ServerConfig): s
   of "RSA PRIVATE KEY":
     cfg.rsaPrivateKeyDer = der
   of "EC PRIVATE KEY":
-    result = ecIntoConfig(ecScalarOfSec1(der), cfg)
+    result = ecIntoConfig(parseEcPrivateKeySec1(der), cfg)
   of "ENCRYPTED PRIVATE KEY":
     result = "the key is protected by a password: remove it first " &
       "(openssl pkey -in key.pem -out plain.pem)"
