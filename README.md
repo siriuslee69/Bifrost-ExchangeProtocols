@@ -1316,6 +1316,51 @@ peer routed through Nebel, the route's peer ID is used as the source.
 system clock and judges certificates by it is worse than one that makes the
 caller name the time source.
 
+### One walk, many carriers
+
+**Definitions**
+
+- `driver` := the one routine that walks the records in order:
+  `driveAmeInitiator` and `driveAmeResponder` (ame/level3/handshake_driver.nim).
+- `link` := how records travel. Any value that answers two calls:
+  `sendAmeHandshakeRecord(link, frame, cookie)` and
+  `receiveAmeHandshakeRecord(link, wanted, sessionId, resend)`.
+- `admission` := deciding whose hello is worth key work. It stays with the
+  carrier, because a stream has one peer and a datagram socket has many.
+
+```text
+  link                  opens with   resends    admission
+  --------------------  -----------  ---------  ------------------------------
+  TCP (handshake_tcp)   a hello      never      hello, then retry if no cookie
+  DAC (handshake_dac)   a probe      yes        stateless probe answers
+  Nebel's link path     a probe      never      (client only; packages repair)
+```
+
+The step order lives in one file. A fix to it reaches every carrier, and a new
+carrier writes a link (two calls), not a second walk. The four calls above
+(`ameTcpServerHandshake`, ...) are those links plus their admission.
+
+### One client for both carriers
+
+**Definitions**
+
+- `AmeClient` := one session plus its socket: `carrier`, `connection`,
+  `socket`, `remote`, `tls` (tcp only).
+
+```nim
+var C: AmeClient = connectAmeClient(acrDac, peer, session)
+C.send(payload)
+var got: Answer[AmePacket] = C.receive(timeoutMs = 2000)
+C.close()                     # closes the socket, erases the session keys
+```
+
+`wrapAmeClient(acrTcp, sock, session, remote)` takes a socket the caller
+opened. A carrier left out with `-d:bifrostCarriers=` raises at connect, send
+and receive.
+
+A received datagram is `Answer[Datagram]`: `got.value.payload` and
+`got.value.remote` when `got.ok`, `got.err` when nothing came.
+
 ## Secure Packages
 
 **Definitions**

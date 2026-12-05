@@ -39,7 +39,7 @@ An item that is done is removed here and named in PROGRESS.md.
   needs: nobody
   plan: after Nebel's item 2 puts the byte module into Fylgia-Utils (add readU16Le/readU32Le/readU64Le there; its own `ByteSeq` is the same type as ours, but a second symbol of that name makes every file that imports both ambiguous, so import with `from ... import`), Bifrost imports it and byte_codec loses its copies. Bifrost kept its own copy now because its src imports no Fylgia module yet and Fylgia has no readers.
 
-- [ ] Otter lists six oversized files: ame/level3/handshake_dac.nim (296 code lines, 10 routines), bfx2/reader.nim (397), ame/level3/handshake_tcp.nim (4 routines, avg 43 lines), tls13/controlled_handshake.nim (3 routines, avg 54 lines), tools/run_tls13_openssl_interop.nim and tools/run_tls13_openssl_client_interop.nim.
+- [ ] Otter lists six oversized files (measured before 2026-12-06; handshake_dac.nim and handshake_tcp.nim were cut to a link plus admission that day, measure again): ame/level3/handshake_dac.nim (296 code lines, 10 routines), bfx2/reader.nim (397), ame/level3/handshake_tcp.nim (4 routines, avg 43 lines), tls13/controlled_handshake.nim (3 routines, avg 54 lines), tools/run_tls13_openssl_interop.nim and tools/run_tls13_openssl_client_interop.nim.
   why: long routines are where a missed case hides; controlled_handshake.nim's three routines are the whole TLS handshake driver.
   start: ../Otter-RepoEvaluation/tools/agent_hooks/otter-gate.sh --force . | grep -A8 "OVERSIZED FILES"
   done when: Otter no longer lists them.
@@ -53,7 +53,7 @@ An item that is done is removed here and named in PROGRESS.md.
   needs: nobody
   plan: one file per pass, the longest spread first (ame/level2/epochs.nim: five routines spread over 494 lines). FAMILIES that are `case`-style dispatchers over build flags (ame/level1/symmetric) may stay: say so in the file's header.
 
-- [ ] Otter lists 20 routines without a role, 35 dead and 30 never-set configurator fields, 13 entries written and never read (AmeSession.lastExchangeDenial, the chunk tasks' ok and err fields) and 7 unused public routines (sendAmeHandshakeDac, recvAmeHandshakeDac, dumpDelivered, dumpWaiting, openDacListenerShared, applyRelayLoad, clearArchiveSpace).
+- [ ] Otter lists 20 routines without a role, 35 dead and 30 never-set configurator fields, 13 entries written and never read (AmeSession.lastExchangeDenial, the chunk tasks' ok and err fields) and 7 unused public routines (sendAmeHandshakeDac and recvAmeHandshakeDac -- used by Nebel transport.nim, keep --, dumpDelivered, dumpWaiting, openDacListenerShared, applyRelayLoad, clearArchiveSpace).
   why: dead fields and routines are claims nobody checks.
   start: ../Otter-RepoEvaluation/tools/agent_hooks/otter-gate.sh --force . | grep -A12 "ROLES\|CONFIG\|STATE\|DEAD CODE"
   done when: each is used, deleted or written down as meant for callers outside this repo (the README's public surface).
@@ -95,24 +95,3 @@ An item that is done is removed here and named in PROGRESS.md.
   done when: nim-check prints nothing for the file.
   needs: nobody
   plan: `= nil` for Socket, `= default(T)` for objects; run the file after.
-
-- [ ] The handshake is driven twice: ame/level3/handshake_tcp.nim and handshake_dac.nim each walk hello -> retry -> answer -> finish -> accept, and AmeTcpClient / AmeDacClient (ame/level2/carriers/) are two clients for one job.
-  why: a fix to the step order in one driver does not reach the other. Seal, open and the exchange frames were already merged (carrier as a value, 2026-12-05); these two are what is left of the TCP/DAC twins.
-  start: ../Otter-RepoEvaluation/tools/agent_hooks/otter-build.sh; then `<otter> kinds . | grep -A2 AmeDacClient`
-  done when: one driver walks the steps and takes two hooks (send one frame, receive one frame with its deadline); the DAC hook adds packages, cookie shards and resend; one AmeClient {carrier, session, remote, socket by carrier}; test_ame_tcp_handshake and test_ame_dac_handshake pass unchanged, and a run between two machines (src/clients) still connects.
-  needs: nobody
-  plan: bottom first: write the driver against the hooks in a new level3/handshake_driver.nim, move the TCP side onto it (smaller), then the DAC side. Keep the client a `case carrier` object so a -d:bifrostCarriers=dac build still compiles no std/net stream socket.
-
-- [ ] TcpAddress and UdpAddress are aliases of TransportAddress (transport/types.nim): three names for one type. DacAddress is gone (2026-12-05).
-  why: a reader looks for three types where there is one; the conventions allow no alias kept for callers.
-  start: grep -rnw 'TcpAddress\|UdpAddress' src | wc -l
-  done when: only TransportAddress is left, in Bifrost and in Nebel, Eris and Fjord.
-  needs: nobody
-  plan: rename with sed across tls13, http, smtp, relay and transport in one commit; initTcpAddress / initUdpAddress go too (both call initTransportAddress).
-
-- [ ] DacFrameBytesResult (dac/level0/transport.nim) and UdpDatagramResult (transport/types.nim) are the same {ok, payload, remote, err}; both want Answer[Datagram] with Datagram {payload, remote} (rawData) in transport/types.
-  why: two result shapes for one received datagram; Otter KINDS lists them in one generic group.
-  start: <otter> kinds . | grep -A2 DacFrameBytesResult
-  done when: both are Answer[Datagram]; Nebel (about 50 call sites, mostly `raw.payload` / `raw.remote` on inferred variables) reads `.value.payload`.
-  needs: nobody
-  plan: change the two types, then let the compiler list every reader (nim check src/nebel.nim) and fix each line it names; one commit in Bifrost, one pin move plus the fixes in Nebel.

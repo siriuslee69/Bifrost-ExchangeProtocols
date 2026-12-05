@@ -1,6 +1,36 @@
-Commit Message: AME and DAC compressed: one byte reader, generic algorithm lists, DacShard, carrier as a value, Answer[T], roles by what a type is
+Commit Message: The rest of the TCP/DAC twins: one address type, Answer[Datagram], one handshake driver, one AmeClient
 
-## 2026-12-05 PLAN: the rest of the TCP/DAC twins (the three TODO items left below)
+## 2026-12-06 DONE: the rest of the TCP/DAC twins (the plan below)
+
+```text
+  step  what changed                                             commit
+  ────  ───────────────────────────────────────────────────────  ───────
+  1     TcpAddress, UdpAddress, initTcpAddress, initUdpAddress    7bc4099
+          gone; TransportAddress / initTransportAddress only
+  2     Datagram {payload, remote}; recvUdpDatagram,              a50f91e
+          recvDacFrameBytes, recvAmeHandshakeDac answer
+          Answer[Datagram]
+  3     handshake_driver.nim: driveAmeInitiator /                 18b2511
+          driveAmeResponder over a link (sendAmeHandshakeRecord,
+          receiveAmeHandshakeRecord; generic, no closures).
+          handshake_tcp/dac keep only their link and admission
+  4     AmeClient {carrier, connection, socket, remote, tls};     be6cc89
+          connectAmeClient(c, ...), wrapAmeClient(c, ...)
+```
+
+Checked: nimble test 1027 OK, 0 failed (same count as before); testMinimalAme 135,
+testHandshakeFlags 28, testPresetLayout 16, all OK. test_ame_tcp_handshake and
+test_ame_dac_handshake pass unchanged (only the client test names changed). No wire byte
+changed: TCP still opens with a hello, DAC with a probe.
+
+What a TCP initiator checks got stricter by one line: a retry's cookie is now read by
+readAmeHandshakeCookie (session id and cookie length checked), as DAC already did.
+Nebel's client walk (its third copy) now runs on the same driver through its own link.
+Two DAC texts changed: a silent wait now ends with "AME handshake got no <record>: <last
+error>" (the old "did not arrive" stays inside it, which soak_server.nim matches), and a
+responder whose one resend of its server hello fails now stops instead of waiting again.
+
+### The plan (written before the code)
 
 ```text
   step  what                                                      where
