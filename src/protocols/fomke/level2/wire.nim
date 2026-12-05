@@ -51,9 +51,9 @@ proc validateFomkeUpgradeShape(c: FomkeUpgradeCommit) {.role: parser,
     selected: bool = false
   if c.requestId == 0'u32 or c.baseEpoch == 0'u32 or
       c.targetEpoch != c.baseEpoch + 1'u32 or c.targetTier.tierId == 0'u32 or
-      c.targetTier.masks.kem == 0'u8 or c.targetTier.masks.cipher == 0'u8 or
-      c.targetTier.masks.mac == 0'u8 or c.targetTier.masks.hash == 0'u8 or
-      c.targetTier.masks.signature == 0'u8 or c.targetTier.masks.kdf == 0'u8 or
+      c.targetTier.masks[afKem] == 0'u8 or c.targetTier.masks[afCipher] == 0'u8 or
+      c.targetTier.masks[afMac] == 0'u8 or c.targetTier.masks[afHash] == 0'u8 or
+      c.targetTier.masks[afSignature] == 0'u8 or c.targetTier.masks[afKdf] == 0'u8 or
       c.confirmationTag.len != xhkdfBlockBytes:
     raise newException(ValueError, "FOMKE upgrade commit is invalid")
   while i < ameMaxAlgorithmSlots:
@@ -155,12 +155,12 @@ proc encodeFomkeUpgradeCommit*(c: FomkeUpgradeCommit): ByteSeq {.
   appendU32Le(result, c.baseEpoch)
   appendU32Le(result, c.targetEpoch)
   appendU32Le(result, c.targetTier.tierId)
-  result.add(c.targetTier.masks.kem)
-  result.add(c.targetTier.masks.cipher)
-  result.add(c.targetTier.masks.mac)
-  result.add(c.targetTier.masks.hash)
-  result.add(c.targetTier.masks.signature)
-  result.add(c.targetTier.masks.kdf)
+  result.add(c.targetTier.masks[afKem])
+  result.add(c.targetTier.masks[afCipher])
+  result.add(c.targetTier.masks[afMac])
+  result.add(c.targetTier.masks[afHash])
+  result.add(c.targetTier.masks[afSignature])
+  result.add(c.targetTier.masks[afKdf])
   result.add(c.exchangeMask)
   appendU64Le(result, c.lane1Index)
   appendU64Le(result, c.lane2Index)
@@ -187,12 +187,12 @@ proc decodeFomkeUpgradeCommit*(A: openArray[uint8]): FomkeUpgradeCommit {.
   result.baseEpoch = readFomkeU32(A, 8)
   result.targetEpoch = readFomkeU32(A, 12)
   result.targetTier.tierId = readFomkeU32(A, 16)
-  result.targetTier.masks.kem = A[20]
-  result.targetTier.masks.cipher = A[21]
-  result.targetTier.masks.mac = A[22]
-  result.targetTier.masks.hash = A[23]
-  result.targetTier.masks.signature = A[24]
-  result.targetTier.masks.kdf = A[25]
+  result.targetTier.masks[afKem] = A[20]
+  result.targetTier.masks[afCipher] = A[21]
+  result.targetTier.masks[afMac] = A[22]
+  result.targetTier.masks[afHash] = A[23]
+  result.targetTier.masks[afSignature] = A[24]
+  result.targetTier.masks[afKdf] = A[25]
   result.exchangeMask = A[26]
   result.lane1Index = readFomkeU64(A, 27)
   result.lane2Index = readFomkeU64(A, 35)

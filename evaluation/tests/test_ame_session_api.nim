@@ -208,7 +208,7 @@ suite "carrier chosen while running":
     check server.auth.current.epochId == 1'u32
     confirmAmeExchangeFrame(server, acrTcp, readyFrame)
     check server.auth.current.epochId == 2'u32
-    check server.auth.current.tier.masks.kem == 0b11000000'u8
+    check server.auth.current.tier.masks[afKem] == 0b11000000'u8
     check client.auth.current.transcriptSalt == server.auth.current.transcriptSalt
 
   # {.testKind: tkUnit.}

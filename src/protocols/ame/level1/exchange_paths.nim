@@ -62,29 +62,6 @@ proc requireWireOrder*(previous, id: uint8, what: string) {.role: parser.} =
     raise newException(ValueError, "AME " & what &
       " layout is not in wire-id order")
 
-proc initAmeKemAlgorithms*(A: openArray[AmeKemAlgorithm]): AmeKemAlgorithms {.
-    role: configurator.} =
-  ## A: immutable ordered KEM slots. Repeated entries remain independent.
-  ## The slots are kept in wire-id order (`sortedByWireId`), however they
-  ## were written.
-  ## A slot whose family this build left out is refused here, so a session is
-  ## never configured with a KEM the binary cannot execute.
-  var
-    i: int = 0
-    S: seq[AmeKemAlgorithm] = sortedByWireId(A)
-  if A.len == 0 or A.len > ameMaxAlgorithmSlots:
-    raise newException(ValueError, "AME KEM layout must contain 1..8 slots")
-  result.length = uint8(A.len)
-  while i < A.len:
-    requireAmeKemBuilt(A[i])
-    result.algorithms[i] = S[i]
-    i = i + 1
-
-converter toAmeKemAlgorithms*[N: static[int]](
-    A: array[N, AmeKemAlgorithm]): AmeKemAlgorithms {.role: helper.} =
-  ## A: compile-time-friendly immutable KEM layout.
-  result = initAmeKemAlgorithms(A)
-
 proc `[]`*(A: AmeKemAlgorithms, i: int): AmeKemAlgorithm {.role: parser.} =
   ## A/i: immutable KEM layout and occupied slot index.
   if i < 0 or i >= int(A.length):
@@ -104,10 +81,10 @@ proc kemLayoutsEquivalent*(A, B: AmeKemAlgorithms): bool {.role: parser.} =
 
 proc requireExchangeTierShape(t: AmeMaskTier) {.role: parser.} =
   ## t: target tier shape checked without the non-KEM suite layout.
-  if t.tierId == 0'u32 or t.masks.kem == 0'u8 or
-      t.masks.cipher == 0'u8 or t.masks.mac == 0'u8 or
-      t.masks.hash == 0'u8 or t.masks.signature == 0'u8 or
-      t.masks.kdf == 0'u8:
+  if t.tierId == 0'u32 or t.masks[afKem] == 0'u8 or
+      t.masks[afCipher] == 0'u8 or t.masks[afMac] == 0'u8 or
+      t.masks[afHash] == 0'u8 or t.masks[afSignature] == 0'u8 or
+      t.masks[afKdf] == 0'u8:
     raise newException(ValueError, "AME exchange target tier is incomplete")
 
 proc algorithmSlotSelected*(m: uint8, i: int): bool {.role: parser.} =
@@ -135,9 +112,9 @@ proc initAmeExchangeRequest*(A: AmeKemAlgorithms, targetTier: AmeMaskTier,
   ## proof: how the request and its reply are proved (AmeExchangeProof).
   var occupied: uint8 = validAmeKemMask(A)
   requireExchangeTierShape(targetTier)
-  if (targetTier.masks.kem and not occupied) != 0'u8:
+  if (targetTier.masks[afKem] and not occupied) != 0'u8:
     raise newException(ValueError, "AME target KEM mask selects an empty slot")
-  if (exchangeMask and not targetTier.masks.kem) != 0'u8:
+  if (exchangeMask and not targetTier.masks[afKem]) != 0'u8:
     raise newException(ValueError,
       "AME exchange mask must be contained in the target KEM mask")
   result.targetTier = targetTier
@@ -207,12 +184,12 @@ proc appendExchangeTier(A: var ByteSeq, t: AmeMaskTier) {.
   ## A/t: destination and compact stable target-tier fields.
   requireExchangeTierShape(t)
   appendU32Le(A, t.tierId)
-  A.add(t.masks.kem)
-  A.add(t.masks.cipher)
-  A.add(t.masks.mac)
-  A.add(t.masks.hash)
-  A.add(t.masks.signature)
-  A.add(t.masks.kdf)
+  A.add(t.masks[afKem])
+  A.add(t.masks[afCipher])
+  A.add(t.masks[afMac])
+  A.add(t.masks[afHash])
+  A.add(t.masks[afSignature])
+  A.add(t.masks[afKdf])
 
 ## ╭⟢ which KEMs run an exchange: ids on the wire
 ##
@@ -273,7 +250,7 @@ proc generateAmeExchangeKeys*(A: AmeKemAlgorithms,
   ## A/r: immutable slots and exact fresh exchanges receiving keypairs.
   var
     i: int = 0
-    keypair: AmeKemKeypair = default(AmeKemKeypair)
+    keypair: AmeKeypair = default(AmeKeypair)
   discard initAmeExchangeRequest(A, r.targetTier, r.exchangeMask)
   result.request = r
   while i < int(A.length):
@@ -343,7 +320,7 @@ proc initAmeExchangeState*(A: AmeKemAlgorithms): AmeExchangeState {.
 proc encodeAmeExchangeRequest*(r: AmeExchangeRequest): ByteSeq {.
     role: dataWriter.} =
   ## r: request -> the bytes in the box above.
-  if (r.exchangeMask and not r.targetTier.masks.kem) != 0'u8 or
+  if (r.exchangeMask and not r.targetTier.masks[afKem]) != 0'u8 or
       r.exchangeIds.len != selectedAlgorithmCount(r):
     raise newException(ValueError, "AME exchange request mask is invalid")
   appendExchangeTier(result, r.targetTier)
@@ -465,17 +442,17 @@ proc decodeAmeExchangeRequest*(A: AmeKemAlgorithms, current: uint8,
     raise newException(ValueError, "AME exchange request length mismatch")
   t.tierId = uint32(B[0]) or (uint32(B[1]) shl 8) or
     (uint32(B[2]) shl 16) or (uint32(B[3]) shl 24)
-  t.masks.kem = B[4]
-  t.masks.cipher = B[5]
-  t.masks.mac = B[6]
-  t.masks.hash = B[7]
-  t.masks.signature = B[8]
-  t.masks.kdf = B[9]
+  t.masks[afKem] = B[4]
+  t.masks[afCipher] = B[5]
+  t.masks[afMac] = B[6]
+  t.masks[afHash] = B[7]
+  t.masks[afSignature] = B[8]
+  t.masks[afKdf] = B[9]
   while ids.len < n:
     ids.add(algorithmFromId(B[11 + ids.len]))
   o = 11 + n
   result = initAmeExchangeRequest(A, t,
-    exchangeMaskFromIds(A, t.masks.kem, current, ids),
+    exchangeMaskFromIds(A, t.masks[afKem], current, ids),
     AmeRuntimeParams(authTagLen: ameAuthTagLenFromId(B[o + 1]),
     padding: amePaddingPolicyFromId(B[o + 2])),
     exchangeProofFromId(B[o]))

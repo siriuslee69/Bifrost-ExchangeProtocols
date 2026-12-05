@@ -229,9 +229,9 @@ suite "AEAD presets":
     ## a chain of XORs has to be checked against.
     while i < 3:
       narrow = initAmeMaskTier(L, 1'u32, initAmeTierMasks(
-        full.masks.kem, full.masks.cipher and not slotMask(i),
-        full.masks.mac, full.masks.hash, full.masks.signature,
-        full.masks.kdf))
+        full.masks[afKem], full.masks[afCipher] and not slotMask(i),
+        full.masks[afMac], full.masks[afHash], full.masks[afSignature],
+        full.masks[afKdf]))
       partial = ameTierCrypt(L, narrow, deriveXhkdf(@[byte 9, 9, 9, 9],
         @[], @[byte 1], ameTierKeyMaterialLen(L, narrow)), plaintext)
       check partial != whole

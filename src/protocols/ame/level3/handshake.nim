@@ -116,7 +116,7 @@ proc openServerIdentity(S: AmeClientHandshake, h: AmeServerHello,
     opened: tuple[ok: bool, payload: ByteSeq] = (ok: false, payload: @[])
     r: WireReader = wireReader("AME certificate")
   try:
-    rows = secretRows(S.hello.layout.kems, S.hello.initialTier.masks.kem,
+    rows = secretRows(S.hello.layout.kems, S.hello.initialTier.masks[afKem],
       secrets)
     appendBinderRow(rows, a)
     material = handshakeKeyMaterial(S.hello.layout, S.hello.initialTier, rows,
@@ -259,7 +259,7 @@ proc sealClientIdentity(S: AmeClientHandshake, h: AmeServerHello,
   body = clientIdentityBlockBytes(S, a, descriptor, identity, transcriptHash)
   body = padAmeMessage(body, h.params.padding)
   try:
-    rows = secretRows(S.hello.layout.kems, S.hello.initialTier.masks.kem,
+    rows = secretRows(S.hello.layout.kems, S.hello.initialTier.masks[afKem],
       secrets)
     appendBinderRow(rows, a)
     material = handshakeKeyMaterial(S.hello.layout, S.hello.initialTier, rows,
@@ -508,7 +508,7 @@ proc openClientFinish(S: AmeServerHandshake,
   full = serverHelloFullSubject(S.clientHello, S.serverHello)
   try:
     rows = secretRows(S.clientHello.layout.kems,
-      S.clientHello.initialTier.masks.kem, S.sharedSecrets)
+      S.clientHello.initialTier.masks[afKem], S.sharedSecrets)
     appendBinderRow(rows, a)
     material = handshakeKeyMaterial(S.clientHello.layout,
       S.clientHello.initialTier, rows, full, "AME-HANDSHAKE-C2S-v1")

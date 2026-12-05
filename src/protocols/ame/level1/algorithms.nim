@@ -75,7 +75,7 @@ const
   ameKemSlotsBuilt* = parseAmeKemSlots(bifrostKems) + presetKemSlotSet
     ## The exact slots this build may run: the flag, plus whatever the
     ## pinned layout names (see preset_layout.nim).
-  ameKemsBuilt* = ameKemFamiliesOf(ameKemSlotsBuilt)
+  ameKemsBuilt* = familiesOf(ameKemSlotsBuilt, ameKemInfo)
     ## The families that serve them -- what is actually compiled.
 
 when kemsAddedByPreset != {} and defined(bifrostStrictConfig):
@@ -112,7 +112,7 @@ proc raiseExcludedKem(a: AmeKemAlgorithm) {.role: helper, noreturn.} =
       " is larger than this build's -d:saberMaxRank; raise it or omit it")
   raise newException(ValueError, "AME KEM " & ameKemName(a) &
     " is not in this build; add '" & ameKemToken(a) & "' (or its family '" &
-    ameKemFamilyName(ameKemFamily(a)) & "') to -d:bifrostKems, or omit " &
+    ameKemFamilyNames[ameKemFamily(a)] & "') to -d:bifrostKems, or omit " &
     "the flag to build every slot")
 
 proc ameKemBuilt*(a: AmeKemAlgorithm): bool {.role: parser.} =
@@ -134,7 +134,7 @@ proc builtDefaultSlot(f: AmeKemFamily): AmeKemAlgorithm {.role: configurator.} =
     if ameKemFamily(a) == f and ameKemBuilt(a):
       return a
   raise newException(ValueError, "AME builds no runnable slot of " &
-    ameKemFamilyName(f))
+    ameKemFamilyNames[f])
 
 const
   ameKemPqPreference: array[5, AmeKemFamily] = [
@@ -161,7 +161,7 @@ proc defaultAmeKemSlots*(): seq[AmeKemAlgorithm] {.role: configurator.} =
 
 ## ╭⟢ keypair
 
-proc ameKemKeypair*(a: AmeKemAlgorithm): AmeKemKeypair {.role: truthBuilder.} =
+proc ameKemKeypair*(a: AmeKemAlgorithm): AmeKeypair {.role: truthBuilder.} =
   ## a: exact KEM slot, named by a value only known while running.
   requireAmeKemBuilt(a)
   case ameKemFamily(a)
@@ -184,7 +184,7 @@ proc ameKemKeypair*(a: AmeKemAlgorithm): AmeKemKeypair {.role: truthBuilder.} =
     when akfHqc in ameKemsBuilt: result = hqcAmeKeypair(a)
     else: raiseExcludedKem(a)
 
-proc ameKemKeypair*(a: static AmeKemAlgorithm): AmeKemKeypair {.role: truthBuilder.} =
+proc ameKemKeypair*(a: static AmeKemAlgorithm): AmeKeypair {.role: truthBuilder.} =
   ## a: exact KEM slot, named by a constant, so the family is settled while
   ## compiling and no branch survives into the binary.
   when not ameKemBuilt(a):

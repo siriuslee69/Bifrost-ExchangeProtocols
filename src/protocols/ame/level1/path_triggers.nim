@@ -70,7 +70,7 @@ proc ameInitTierPath*(A: AmeKemAlgorithms): AmeTierPath {.role: truthBuilder.} =
     occupiedAmeMask(L.macs.length), occupiedAmeMask(L.hashes.length),
     occupiedAmeMask(L.signatures.length), occupiedAmeMask(L.kdfs.length))
   while i < int(A.length):
-    masks.kem = masks.kem or slotMask(i)
+    masks[afKem] = masks[afKem] or slotMask(i)
     T[i] = initAmeMaskTier(L, uint32(i + 1), masks)
     i = i + 1
   result = initAmeTierPath(L, T.toOpenArray(0, int(A.length) - 1))
@@ -153,9 +153,9 @@ proc transitionExchangeMask(S: AmeTierPath, target: AmeMaskTier,
     rekeyMask: uint8): uint8 {.role: truthBuilder.} =
   ## S/target/rekeyMask: newly active KEM slots plus requested active rekeys.
   var current: AmeMaskTier = currentTier(S)
-  if (rekeyMask and not target.masks.kem) != 0'u8:
+  if (rekeyMask and not target.masks[afKem]) != 0'u8:
     raise newException(ValueError, "AME rekey mask is outside the target tier")
-  result = (target.masks.kem and not current.masks.kem) or rekeyMask
+  result = (target.masks[afKem] and not current.masks[afKem]) or rekeyMask
 
 proc carriedRekeyMask(S: AmeTierPath, i: int): uint8 {.role: parser.} =
   ## S/i: the KEM slots that are established NOW and still selected at the
@@ -168,7 +168,7 @@ proc carriedRekeyMask(S: AmeTierPath, i: int): uint8 {.role: parser.} =
   ## there would advance the tier and deepen nothing.
   if i < 0:
     return 0'u8
-  result = currentTier(S).masks.kem and S.tiers[i].masks.kem
+  result = currentTier(S).masks[afKem] and S.tiers[i].masks[afKem]
 proc pathStep(S: AmeTierPath, i: int,
     rekeyMask: int = -1): AmeTierStep {.role: truthBuilder.} =
   ## S/i: configured target tier.

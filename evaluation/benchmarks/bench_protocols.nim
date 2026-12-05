@@ -157,7 +157,7 @@ proc exactBenchAuth(seed: openArray[uint8],
     tier: AmeMaskTier = fullAmeMaskTier(layout)
     state: AmeExchangeState = initAmeExchangeState(K)
     secret: ByteSeq = @seed
-  tier.masks.kem = 0b10000000'u8
+  tier.masks[afKem] = 0b10000000'u8
   applyAmeExchange(state, defaultAmeLayout(K), initAmeExchangeRequest(K, tier,
     0b10000000'u8), [secret])
   result = initAmeAuthPackage(layout, tier, state, endpointRole = role)
@@ -397,15 +397,15 @@ proc layeredBenchAuth(seed: openArray[uint8],
   const K: AmeKemAlgorithms = [akaFireSaber, akaX25519]
   var
     layout: AmeSuiteLayout = initAmeSuiteLayout(K,
-      initAmeCipherAlgorithms([acaXChaCha20, acaGimli]),
-      initAmeMacAlgorithms([amaBlake3, amaPoly1305]),
-      initAmeHashAlgorithms([defaultAmeHashSlot()]),
-      initAmeSignatureAlgorithms(defaultAmeSigSlots()),
-      initAmeKdfAlgorithms(defaultAmeKdfSlots()))
+      initAmeAlgorithms([acaXChaCha20, acaGimli]),
+      initAmeAlgorithms([amaBlake3, amaPoly1305]),
+      initAmeAlgorithms([defaultAmeHashSlot()]),
+      initAmeAlgorithms(defaultAmeSigSlots()),
+      initAmeAlgorithms(defaultAmeKdfSlots()))
     tier: AmeMaskTier = fullAmeMaskTier(layout)
     state: AmeExchangeState = initAmeExchangeState(K)
     secret: ByteSeq = @seed
-  tier.masks.kem = 0b10000000'u8
+  tier.masks[afKem] = 0b10000000'u8
   applyAmeExchange(state, defaultAmeLayout(K), initAmeExchangeRequest(K, tier,
     0b10000000'u8), [secret])
   result = initAmeAuthPackage(layout, tier, state, endpointRole = role)

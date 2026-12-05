@@ -45,7 +45,7 @@ proc presetSaberTooLarge(): string {.compileTime, role: parser.} =
 when presetSaberTooLarge().len > 0:
   {.error: presetSaberTooLarge().}
 
-proc saberAmeKeypair*(a: AmeKemAlgorithm): AmeKemKeypair {.role: truthBuilder.} =
+proc saberAmeKeypair*(a: AmeKemAlgorithm): AmeKeypair {.role: truthBuilder.} =
   ## a: Saber slot to key independently.
   assignAmeKeypair(tyr_saber.saberTyrKeypair(saberVariant(a)))
 

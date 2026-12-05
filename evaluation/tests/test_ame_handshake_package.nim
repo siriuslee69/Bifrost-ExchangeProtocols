@@ -132,7 +132,7 @@ suite "AME private handshake":
     var
       authoritySeeds: seq[ByteSeq] = @[]
       identitySeeds: seq[ByteSeq] = @[]
-      algorithms: AmeSignatureAlgorithms = initAmeSignatureAlgorithms(
+      algorithms: AmeSignatureAlgorithms = initAmeAlgorithms(
         defaultAmeSigSlots())
       authority0: AmeAuthorityKey = default(AmeAuthorityKey)
       authority1: AmeAuthorityKey = default(AmeAuthorityKey)
@@ -803,7 +803,7 @@ suite "AME handshake transport":
       peerTrust = serverDone.peerTrust)
     ## An offer and a reply proved by the frame tag: no proof bytes at all.
     offer = beginAmeSessionExchange(a, initAmeExchangeRequest(layout.kems,
-      tier, tier.masks.kem))
+      tier, tier.masks[afKem]))
     check offer.signatures.len == 0
     reply = answerAmeSessionExchange(b, offer)
     stageAmeSessionFomkeUpgrade(b)
@@ -821,7 +821,7 @@ suite "AME handshake transport":
     check opened.packet.payload == @[byte 5, 6, 7]
     ## Proof bytes the frame-proved offer should not carry are refused.
     offer = beginAmeSessionExchange(a, initAmeExchangeRequest(layout.kems,
-      tier, tier.masks.kem))
+      tier, tier.masks[afKem]))
     offer.signatures = @[newSeq[byte](32)]
     expect ValueError:
       discard answerAmeSessionExchange(b, offer)

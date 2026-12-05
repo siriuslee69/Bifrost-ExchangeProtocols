@@ -51,17 +51,17 @@ proc exactAuth(role: AmeEndpointRole = aerInitiator): AmeAuthPackage =
 proc layeredAuth(role: AmeEndpointRole = aerInitiator): AmeAuthPackage =
   var
     layout: AmeSuiteLayout = initAmeSuiteLayout(exactKems,
-      initAmeCipherAlgorithms([acaXChaCha20, acaGimli]),
-      initAmeMacAlgorithms([amaBlake3, amaGimli]),
-      initAmeHashAlgorithms([ahaBlake3, ahaShake256]),
-      initAmeSignatureAlgorithms([asaEd25519, asaFalcon512]),
-      initAmeKdfAlgorithms([akfaBlake3, akfaGimliXof]))
+      initAmeAlgorithms([acaXChaCha20, acaGimli]),
+      initAmeAlgorithms([amaBlake3, amaGimli]),
+      initAmeAlgorithms([ahaBlake3, ahaShake256]),
+      initAmeAlgorithms([asaEd25519, asaFalcon512]),
+      initAmeAlgorithms([akfaBlake3, akfaGimliXof]))
     tier: AmeMaskTier = initAmeMaskTier(layout, 1'u32,
       initAmeTierMasks(0b10000000'u8, 0b10000000'u8, 0b10000000'u8,
         0b10000000'u8, 0b10000000'u8, 0b10000000'u8))
     state: AmeExchangeState = initAmeExchangeState(layout.kems)
   applyAmeExchange(state, layout, initAmeExchangeRequest(layout.kems, tier,
-    tier.masks.kem), [@[byte 9, 8, 7, 6]])
+    tier.masks[afKem]), [@[byte 9, 8, 7, 6]])
   result = initAmeAuthPackage(layout, tier, state, endpointRole = role)
 
 proc paddedUpgradeSession(role: AmeEndpointRole = aerInitiator): AmeSession =
@@ -462,7 +462,7 @@ suite "AME mask-tier sessions":
     check server.auth.current.epochId == 1'u32
     confirmAmeTcpExchangeFrame(server, readyFrame)
     check server.auth.current.epochId == 2'u32
-    check server.auth.current.tier.masks.kem == 0b11000000'u8
+    check server.auth.current.tier.masks[afKem] == 0b11000000'u8
     check client.auth.current.exchange.stackedSecrets[1] ==
       server.auth.current.exchange.stackedSecrets[1]
     check client.auth.current.transcriptSalt == server.auth.current.transcriptSalt
@@ -590,7 +590,7 @@ suite "AME mask-tier sessions":
       authorization: AmeMaskTier = transitionAmeSignatureTier(layout,
         current, target)
     check authorization.tierId == target.tierId
-    check authorization.masks.signature == 0b11000000'u8
+    check authorization.masks[afSignature] == 0b11000000'u8
 
   # {.testKind: tkEdgeCase.}
   test "any valid selection may be requested; only the minimum refuses one":
@@ -636,11 +636,11 @@ suite "AME mask-tier sessions":
     check server.auth.current.tier.tierId == 1'u32
     check server.pendingIncoming.candidate.tier.tierId == 2'u32
     readyFrame = finishAmeTcpExchangeFrame(client, replyFrame)
-    check client.auth.current.tier.masks.cipher == 0b11000000'u8
+    check client.auth.current.tier.masks[afCipher] == 0b11000000'u8
     check client.auth.current.exchange.stackedSecrets[0] == secret
     check server.auth.current.tier.tierId == 1'u32
     confirmAmeTcpExchangeFrame(server, readyFrame)
-    check server.auth.current.tier.masks.kdf == 0b11000000'u8
+    check server.auth.current.tier.masks[afKdf] == 0b11000000'u8
     check server.auth.current.exchange.stackedSecrets[0] == secret
     check client.fomke.epoch == 2'u32
     check server.fomke.epoch == 2'u32

@@ -102,7 +102,7 @@ proc probeAuth(own, peer: AmeIdentityKey): AmeAuthentication {.
 proc runProbe(): tuple[ok: bool, frame: int] {.role: orchestrator.} =
   ## One handshake, then one frame each way.
   var
-    L: AmeSuiteLayout = defaultAmeLayout(initAmeKemAlgorithms(probeKems()))
+    L: AmeSuiteLayout = defaultAmeLayout(initAmeAlgorithms(probeKems()))
     t: AmeMaskTier = probeTier(L)
     cKey: AmeIdentityKey = default(AmeIdentityKey)
     sKey: AmeIdentityKey = default(AmeIdentityKey)

@@ -23,11 +23,11 @@ const
 
 proc exactLayout(): AmeSuiteLayout =
   result = initAmeSuiteLayout(repeatedFireSaber,
-    initAmeCipherAlgorithms([acaXChaCha20, acaGimli]),
-    initAmeMacAlgorithms([amaBlake3, amaGimli]),
-    initAmeHashAlgorithms([ahaBlake3, ahaShake256]),
-    initAmeSignatureAlgorithms([asaEd25519, asaFalcon512]),
-    initAmeKdfAlgorithms([akfaBlake3, akfaGimliXof]))
+    initAmeAlgorithms([acaXChaCha20, acaGimli]),
+    initAmeAlgorithms([amaBlake3, amaGimli]),
+    initAmeAlgorithms([ahaBlake3, ahaShake256]),
+    initAmeAlgorithms([asaEd25519, asaFalcon512]),
+    initAmeAlgorithms([akfaBlake3, akfaGimliXof]))
 
 proc exactTier(L: AmeSuiteLayout, id: uint32, kem,
     other: uint8): AmeMaskTier {.role: configurator.} =
@@ -63,11 +63,11 @@ suite "AME immutable layouts and mask tiers":
   test "duplicate active hash and KDF overlays are rejected per tier":
     var
       L: AmeSuiteLayout = initAmeSuiteLayout(repeatedFireSaber,
-        initAmeCipherAlgorithms([acaXChaCha20]),
-        initAmeMacAlgorithms([amaBlake3]),
-        initAmeHashAlgorithms([ahaBlake3, ahaBlake3]),
-        initAmeSignatureAlgorithms([asaEd25519]),
-        initAmeKdfAlgorithms([akfaGimliXof, akfaGimliXof]))
+        initAmeAlgorithms([acaXChaCha20]),
+        initAmeAlgorithms([amaBlake3]),
+        initAmeAlgorithms([ahaBlake3, ahaBlake3]),
+        initAmeAlgorithms([asaEd25519]),
+        initAmeAlgorithms([akfaGimliXof, akfaGimliXof]))
     expect ValueError:
       discard initAmeMaskTier(L, 1'u32,
         initAmeTierMasks(0b10000000'u8, 0b10000000'u8, 0b10000000'u8,
@@ -139,7 +139,7 @@ suite "AME immutable layouts and mask tiers":
       t: AmeMaskTier = exactTier(L, 1'u32, 0b11100000'u8,
         0b10000000'u8)
       request: AmeExchangeRequest = initAmeExchangeRequest(L.kems, t,
-        t.masks.kem)
+        t.masks[afKem])
       receiver: AmeExchangeKeys = generateAmeExchangeKeys(L.kems, request)
       sender: AmeExchangeResult = sealAmeExchange(L.kems, request,
         receiver.publicKeys)
@@ -151,11 +151,11 @@ suite "AME immutable layouts and mask tiers":
   # {.testKind: tkUnit.}
   test "Frodo1344 tier exchange derives the same shared secret":
     var
-      L: AmeSuiteLayout = defaultAmeLayout(initAmeKemAlgorithms([
+      L: AmeSuiteLayout = defaultAmeLayout(initAmeAlgorithms([
         akaFrodo1344Aes]))
       t: AmeMaskTier = fullAmeMaskTier(L)
       request: AmeExchangeRequest = initAmeExchangeRequest(L.kems, t,
-        t.masks.kem)
+        t.masks[afKem])
       receiver: AmeExchangeKeys = generateAmeExchangeKeys(L.kems, request)
       sender: AmeExchangeResult = sealAmeExchange(L.kems, request,
         receiver.publicKeys)
@@ -205,7 +205,7 @@ suite "AME immutable layouts and mask tiers":
         0b11000000'u8)
       state: AmeExchangeState = initAmeExchangeState(L.kems)
       request: AmeExchangeRequest = initAmeExchangeRequest(L.kems, t1,
-        t1.masks.kem)
+        t1.masks[afKem])
       sealed: tuple[message: AmeProtectedMessage, nonce: ByteSeq]
       opened: tuple[ok: bool, payload: ByteSeq]
       message: ByteSeq = @[byte 4, 8, 15, 16, 23, 42]

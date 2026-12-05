@@ -21,7 +21,7 @@ proc dilithiumVariant(a: AmeSignatureAlgorithm):
       "AME signature slot is not Dilithium: " & ameSigName(a))
 
 proc dilithiumAmeKeypair*(a: AmeSignatureAlgorithm,
-    seed: openArray[byte] = []): AmeSigKeypair {.role: truthBuilder.} =
+    seed: openArray[byte] = []): AmeKeypair {.role: truthBuilder.} =
   ## a/seed: Dilithium slot, and optional fixed randomness.
   assignAmeKeypair(tyr_dilithium.dilithiumTyrKeypair(dilithiumVariant(a),
     @seed))

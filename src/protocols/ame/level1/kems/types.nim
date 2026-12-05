@@ -24,10 +24,11 @@
 ## This file holds the grouping plus the two material shapes, and
 ## deliberately imports no implementation.
 
-import std/strutils
 
 import ../../../types
 import ../../types
+import ../algo_info
+export algo_info
 import runePragmas
 
 type
@@ -46,55 +47,49 @@ type
     envelope*: AmeKemEnvelope
     sharedSecret*: ByteSeq
 
-  AmeKemKeypair* {.role: truthState.} = object
-    ## Public and secret material for one AME KEM slot.
-    publicKey*: ByteSeq
-    secretKey*: ByteSeq
-
 template assignAmeCipher*(call: untyped) {.role: helper.} =
   ## call: a Tyr encapsulation call whose ciphertext and secret fill `result`.
   var e = call
   result.envelope.ciphertext = e.ciphertext
   result.sharedSecret = e.sharedSecret
 
-proc ameKemName*(a: AmeKemAlgorithm): string {.role: truthBuilder.} =
-  ## a: stable AME KEM identifier.
-  case a
-  of akaFireSaber: result = "FireSaber"
-  of akaNtruHps4096821: result = "NTRU-HPS-4096-821"
-  of akaMlKem1024: result = "ML-KEM-1024"
-  of akaFrodo1344Aes: result = "FrodoKEM-1344-AES"
-  of akaHqc5: result = "HQC-5"
-  of akaSaber: result = "Saber"
-  of akaNtruHps2048677: result = "NTRU-HPS-2048-677"
-  of akaMlKem768: result = "ML-KEM-768"
-  of akaFrodo976Aes: result = "FrodoKEM-976-AES"
-  of akaHqc3: result = "HQC-3"
-  of akaLightSaber: result = "LightSaber"
-  of akaNtruHps2048509: result = "NTRU-HPS-2048-509"
-  of akaFrodo640Aes: result = "FrodoKEM-640-AES"
-  of akaHqc1: result = "HQC-1"
-  of akaX25519: result = "X25519"
+const
+  ameKemFamilyNames*: array[AmeKemFamily, string] = [
+    "x25519", "mlkem", "saber", "ntru", "frodo", "hqc"]
+    ## The family words of -d:bifrostKems.
 
-proc ameKemFamily*(a: AmeKemAlgorithm): AmeKemFamily {.role: parser.} =
-  ## a: exact AME KEM slot mapped onto the implementation that serves it.
-  case a
-  of akaX25519: result = akfX25519
-  of akaMlKem1024, akaMlKem768: result = akfMlKem
-  of akaFireSaber, akaSaber, akaLightSaber: result = akfSaber
-  of akaNtruHps4096821, akaNtruHps2048677, akaNtruHps2048509: result = akfNtru
-  of akaFrodo1344Aes, akaFrodo976Aes, akaFrodo640Aes: result = akfFrodo
-  of akaHqc5, akaHqc3, akaHqc1: result = akfHqc
-
-proc ameKemFamilyName*(f: AmeKemFamily): string {.role: parser.} =
-  ## f: family rendered as the exact text the build flag accepts.
-  case f
-  of akfX25519: result = "x25519"
-  of akfMlKem: result = "mlkem"
-  of akfSaber: result = "saber"
-  of akfNtru: result = "ntru"
-  of akfFrodo: result = "frodo"
-  of akfHqc: result = "hqc"
+  ameKemInfo*: array[AmeKemAlgorithm, AmeAlgoInfo[AmeKemFamily]] = [
+    akaFireSaber: AmeAlgoInfo[AmeKemFamily](name: "FireSaber",
+      token: "firesaber", families: {akfSaber}),
+    akaNtruHps4096821: AmeAlgoInfo[AmeKemFamily](name: "NTRU-HPS-4096-821",
+      token: "ntru821", families: {akfNtru}),
+    akaMlKem1024: AmeAlgoInfo[AmeKemFamily](name: "ML-KEM-1024",
+      token: "mlkem1024", families: {akfMlKem}),
+    akaFrodo1344Aes: AmeAlgoInfo[AmeKemFamily](name: "FrodoKEM-1344-AES",
+      token: "frodo1344", families: {akfFrodo}),
+    akaHqc5: AmeAlgoInfo[AmeKemFamily](name: "HQC-5",
+      token: "hqc5", families: {akfHqc}),
+    akaSaber: AmeAlgoInfo[AmeKemFamily](name: "Saber",
+      token: "saber3", families: {akfSaber}),
+    akaNtruHps2048677: AmeAlgoInfo[AmeKemFamily](name: "NTRU-HPS-2048-677",
+      token: "ntru677", families: {akfNtru}),
+    akaMlKem768: AmeAlgoInfo[AmeKemFamily](name: "ML-KEM-768",
+      token: "mlkem768", families: {akfMlKem}),
+    akaFrodo976Aes: AmeAlgoInfo[AmeKemFamily](name: "FrodoKEM-976-AES",
+      token: "frodo976", families: {akfFrodo}),
+    akaHqc3: AmeAlgoInfo[AmeKemFamily](name: "HQC-3",
+      token: "hqc3", families: {akfHqc}),
+    akaLightSaber: AmeAlgoInfo[AmeKemFamily](name: "LightSaber",
+      token: "lightsaber", families: {akfSaber}),
+    akaNtruHps2048509: AmeAlgoInfo[AmeKemFamily](name: "NTRU-HPS-2048-509",
+      token: "ntru509", families: {akfNtru}),
+    akaFrodo640Aes: AmeAlgoInfo[AmeKemFamily](name: "FrodoKEM-640-AES",
+      token: "frodo640", families: {akfFrodo}),
+    akaHqc1: AmeAlgoInfo[AmeKemFamily](name: "HQC-1",
+      token: "hqc1", families: {akfHqc}),
+    akaX25519: AmeAlgoInfo[AmeKemFamily](name: "X25519",
+      token: "x25519", families: {akfX25519})]
+    ## One row per KEM slot (algo_info.nim, Def. 1). Each slot has ONE family.
 
 const
   ameKemSlotsStrongestFirst*: array[15, AmeKemAlgorithm] = [
@@ -107,72 +102,20 @@ const
     ## Every slot, grouped by family, strongest parameter set first. AME
     ## walks this when it has to pick a slot of a family for itself.
 
-proc ameKemToken*(a: AmeKemAlgorithm): string {.role: parser.} =
-  ## a: slot -> the word `-d:bifrostKems=` accepts for this ONE slot.
-  ## `saber` alone means the whole family, so the middle Saber set is
-  ## written `saber3` (its rank).
-  case a
-  of akaFireSaber: result = "firesaber"
-  of akaSaber: result = "saber3"
-  of akaLightSaber: result = "lightsaber"
-  of akaMlKem1024: result = "mlkem1024"
-  of akaMlKem768: result = "mlkem768"
-  of akaNtruHps4096821: result = "ntru821"
-  of akaNtruHps2048677: result = "ntru677"
-  of akaNtruHps2048509: result = "ntru509"
-  of akaFrodo1344Aes: result = "frodo1344"
-  of akaFrodo976Aes: result = "frodo976"
-  of akaFrodo640Aes: result = "frodo640"
-  of akaHqc5: result = "hqc5"
-  of akaHqc3: result = "hqc3"
-  of akaHqc1: result = "hqc1"
-  of akaX25519: result = "x25519"
 
-proc ameKemSlotsOfFamily*(f: AmeKemFamily): set[AmeKemAlgorithm] {.
-    role: parser.} =
-  ## f: family -> every slot it serves.
-  for a in AmeKemAlgorithm:
-    if ameKemFamily(a) == f:
-      result.incl(a)
+proc ameKemName*(a: AmeKemAlgorithm): string {.role: parser, inline.} =
+  ## a: one KEM slot. Its name for a person: "ML-KEM-1024".
+  result = ameKemInfo[a].name
 
-proc ameKemFamiliesOf*(S: set[AmeKemAlgorithm]): set[AmeKemFamily] {.
-    role: parser.} =
-  ## S: slots -> the families that serve them (what has to be compiled).
-  for a in S:
-    result.incl(ameKemFamily(a))
+proc ameKemToken*(a: AmeKemAlgorithm): string {.role: parser, inline.} =
+  ## a: one KEM slot. Its word in -d:bifrostKems: "mlkem1024".
+  result = ameKemInfo[a].token
 
-proc ameKemSlotOfWord(t: string): set[AmeKemAlgorithm] {.role: parser.} =
-  ## t: one word of `-d:bifrostKems=` -> the slots it selects: a family
-  ## word selects all of its slots, a slot word exactly one. {} = unknown.
-  for f in AmeKemFamily:
-    if t == ameKemFamilyName(f):
-      return ameKemSlotsOfFamily(f)
-  for a in AmeKemAlgorithm:
-    if t == ameKemToken(a):
-      return {a}
+proc ameKemFamily*(a: AmeKemAlgorithm): AmeKemFamily {.role: parser.} =
+  ## a: one KEM slot. Its one family.
+  for f in ameKemInfo[a].families:
+    return f
 
 proc parseAmeKemSlots*(s: string): set[AmeKemAlgorithm] {.role: parser.} =
-  ## s: comma-separated words from `-d:bifrostKems=` -> the slots to build.
-  ## Empty means every slot. A word is a family (all its slots) or one
-  ## slot; see configs/default.toml for the full list. Runs while
-  ## compiling; an unknown word stops the build.
-  ##
-  ##   "saber,x25519"          FireSaber, Saber, LightSaber, X25519
-  ##   "lightsaber,x25519"     LightSaber, X25519 (and Saber arrays sized
-  ##                           for rank 2 -- config.nims derives it)
-  ##   "hqc1"          HQC-1 only
-  var
-    t: string = ""
-    one: set[AmeKemAlgorithm] = {}
-  if s.strip().len == 0:
-    return {low(AmeKemAlgorithm) .. high(AmeKemAlgorithm)}
-  for raw in s.split(','):
-    t = raw.strip().toLowerAscii()
-    one = ameKemSlotOfWord(t)
-    if one == {}:
-      raise newException(ValueError, "unknown -d:bifrostKems entry '" & t &
-        "' (a family: x25519 mlkem saber ntru frodo hqc, or one slot: " &
-        "lightsaber saber3 firesaber mlkem768 mlkem1024 ntru509 ntru677 " &
-        "ntru821 frodo640 frodo976 frodo1344 hqc1 hqc3 " &
-        "hqc5; or omit the flag for all)")
-    result = result + one
+  ## s: the value of -d:bifrostKems. The slots it builds (algo_info.nim).
+  result = parseAmeSlots(s, ameKemInfo, ameKemFamilyNames, "bifrostKems")

@@ -64,7 +64,7 @@ const
 proc slotSeeds(tag: int): seq[ByteSeq] =
   ## tag: which identity these seeds belong to.
   var
-    algorithms: AmeSignatureAlgorithms = initAmeSignatureAlgorithms(
+    algorithms: AmeSignatureAlgorithms = initAmeAlgorithms(
       defaultAmeSigSlots())
     seed: ByteSeq = @[]
     i: int = 0
@@ -79,7 +79,7 @@ proc slotSeeds(tag: int): seq[ByteSeq] =
     i = i + 1
 
 proc sigAlgorithms(): AmeSignatureAlgorithms =
-  result = initAmeSignatureAlgorithms(defaultAmeSigSlots())
+  result = initAmeAlgorithms(defaultAmeSigSlots())
 
 proc authorityFor(tag: int): AmeAuthorityKey =
   result = initAmeAuthorityKey("tcp-root-" & $tag, sigAlgorithms(),

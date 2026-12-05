@@ -59,7 +59,7 @@ suite "AME preset layout":
     var
       L: AmeSuiteLayout = defaultBifrostConfig().ameLayout
       i: int = 0
-      kp: AmeKemKeypair = default(AmeKemKeypair)
+      kp: AmeKeypair = default(AmeKeypair)
     while i < int(L.kems.length):
       checkpoint(ameKemName(L.kems.algorithms[i]))
       check ameKemBuilt(L.kems.algorithms[i])

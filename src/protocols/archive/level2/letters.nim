@@ -65,7 +65,7 @@ type
       expectedCount: [0, 200], lifeCycle: lcSession.} = object
     ## Both halves. The secret half is erased once a letter was opened with it.
     id*: uint32
-    keys*: seq[AmeKemKeypair]
+    keys*: seq[AmeKeypair]
 
   ArchivePrekeyPublic* {.role: preparedData, tag: "archive|types".} = object
     ## What a sender needs.
@@ -157,7 +157,7 @@ proc decodeArchivePrekey*(A: openArray[uint8]): ArchivePrekey {.role: parser,
   var
     o: int = 5
     i: int = 0
-    k: AmeKemKeypair = default(AmeKemKeypair)
+    k: AmeKeypair = default(AmeKeypair)
   if A.len < 5 or int(A[4]) != int(archiveContactKems.length):
     raise newException(ValueError, "archive prekey has the wrong shape")
   result.id = readU32Archive(A, 0)

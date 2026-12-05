@@ -191,29 +191,24 @@ type
     akfaGimliXof = 0x03'u8,
     akfaArgon2id = 0x04'u8
 
-  AmeKemAlgorithms* {.role: configurator.} = object
-    length*: uint8
-    algorithms*: array[ameMaxAlgorithmSlots, AmeKemAlgorithm]
+  AmeAlgorithmEnum* = AmeKemAlgorithm | AmeCipherAlgorithm | AmeMacAlgorithm |
+    AmeHashAlgorithm | AmeSignatureAlgorithm | AmeKdfAlgorithm
+    ## The six algorithm families of a suite.
 
-  AmeCipherAlgorithms* {.role: configurator.} = object
+  AmeAlgorithmList*[E: AmeAlgorithmEnum] {.role: configurator.} = object
+    ## The slots of ONE family, in wire-id order: 1 to 8 of them.
+    ##   length      how many slots are used
+    ##   algorithms  the slots; entries past `length` are unused
     length*: uint8
-    algorithms*: array[ameMaxAlgorithmSlots, AmeCipherAlgorithm]
+    algorithms*: array[ameMaxAlgorithmSlots, E]
 
-  AmeMacAlgorithms* {.role: configurator.} = object
-    length*: uint8
-    algorithms*: array[ameMaxAlgorithmSlots, AmeMacAlgorithm]
-
-  AmeHashAlgorithms* {.role: configurator.} = object
-    length*: uint8
-    algorithms*: array[ameMaxAlgorithmSlots, AmeHashAlgorithm]
-
-  AmeSignatureAlgorithms* {.role: configurator.} = object
-    length*: uint8
-    algorithms*: array[ameMaxAlgorithmSlots, AmeSignatureAlgorithm]
-
-  AmeKdfAlgorithms* {.role: configurator.} = object
-    length*: uint8
-    algorithms*: array[ameMaxAlgorithmSlots, AmeKdfAlgorithm]
+  AmeKemAlgorithms* = AmeAlgorithmList[AmeKemAlgorithm]
+  AmeCipherAlgorithms* = AmeAlgorithmList[AmeCipherAlgorithm]
+  AmeMacAlgorithms* = AmeAlgorithmList[AmeMacAlgorithm]
+  AmeHashAlgorithms* = AmeAlgorithmList[AmeHashAlgorithm]
+  AmeSignatureAlgorithms* = AmeAlgorithmList[AmeSignatureAlgorithm]
+  AmeKdfAlgorithms* = AmeAlgorithmList[AmeKdfAlgorithm]
+    ## Names for the six lists, so a layout reads as what it holds.
 
   AmeSuiteLayout* {.role: configurator.} = object
     kems*: AmeKemAlgorithms
@@ -223,13 +218,13 @@ type
     signatures*: AmeSignatureAlgorithms
     kdfs*: AmeKdfAlgorithms
 
-  AmeTierMasks* {.role: configurator.} = object
-    kem*: uint8
-    cipher*: uint8
-    mac*: uint8
-    hash*: uint8
-    signature*: uint8
-    kdf*: uint8
+  AmeFamily* = enum
+    ## The six algorithm families of a suite, in wire order.
+    afKem, afCipher, afMac, afHash, afSignature, afKdf
+
+  AmeTierMasks* = array[AmeFamily, uint8]
+    ## One mask per family; bit i set means slot i is switched on (MSB first).
+    ##   masks[afKem] = 0b1100_0000  ->  KEM slots 0 and 1 are on
 
   AmeMaskTier* {.role: truthState.} = object
     tierId*: uint32
@@ -274,6 +269,13 @@ type
       ## Tunables the initiator wants the next epoch to use. The responder
       ## adopts them, so both sides rotate onto the same values instead of
       ## each following its own observer.
+
+  AmeKeypair* {.role: preparedData.} = object
+    ## One KEM or signature key pair, as the primitive gave it.
+    ##   publicKey   goes to the other side
+    ##   secretKey   stays here; cleared when the pair is no longer needed
+    publicKey*: ByteSeq
+    secretKey*: ByteSeq
 
   AmeKemEnvelope* {.role: truthState.} = object
     ciphertext*: ByteSeq

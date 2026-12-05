@@ -78,12 +78,12 @@ proc ameSelection*(S: AmeSession,
     L: AmeSuiteLayout = S.auth.current.layout
     now: AmeTierMasks = S.auth.current.tier.masks
   result = initAmeMaskTier(L, ameManualTierId(S), initAmeTierMasks(
-    keepOrSelect(L.kems, now.kem, kems),
-    keepOrSelect(L.ciphers, now.cipher, ciphers),
-    keepOrSelect(L.macs, now.mac, macs),
-    keepOrSelect(L.hashes, now.hash, hashes),
-    keepOrSelect(L.signatures, now.signature, signatures),
-    keepOrSelect(L.kdfs, now.kdf, kdfs)))
+    keepOrSelect(L.kems, now[afKem], kems),
+    keepOrSelect(L.ciphers, now[afCipher], ciphers),
+    keepOrSelect(L.macs, now[afMac], macs),
+    keepOrSelect(L.hashes, now[afHash], hashes),
+    keepOrSelect(L.signatures, now[afSignature], signatures),
+    keepOrSelect(L.kdfs, now[afKdf], kdfs)))
 
 proc ameChangeRequest*(S: AmeSession, target: AmeMaskTier,
     exchanges: openArray[AmeKemAlgorithm] = [],
@@ -95,7 +95,7 @@ proc ameChangeRequest*(S: AmeSession, target: AmeMaskTier,
   ## signed: prove with signatures as well as the frame tag.
   var
     L: AmeSuiteLayout = S.auth.current.layout
-    fresh: uint8 = target.masks.kem and not S.auth.current.tier.masks.kem
+    fresh: uint8 = target.masks[afKem] and not S.auth.current.tier.masks[afKem]
     proof: AmeExchangeProof = aepFrame
   if exchanges.len > 0:
     fresh = fresh or ameSelectionMask(L.kems, exchanges)

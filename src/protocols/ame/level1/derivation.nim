@@ -42,7 +42,7 @@ proc deriveAmeKey*(S: AmeExchangeState, L: AmeSuiteLayout, t: AmeMaskTier,
   validateAmeTier(L, t)
   if not kemLayoutsEquivalent(S.algorithms, L.kems):
     raise newException(ValueError, "AME KDF layout and exchange state differ")
-  if (t.masks.kem and not S.activeMask) != 0'u8:
+  if (t.masks[afKem] and not S.activeMask) != 0'u8:
     raise newException(ValueError, "AME tier selected an unavailable KEM secret")
   layoutBytes = encodeAmeSuiteLayout(L)
   appendAmeLabel(seed, "AME-MASK-TIER-KEY-v2")
@@ -51,10 +51,10 @@ proc deriveAmeKey*(S: AmeExchangeState, L: AmeSuiteLayout, t: AmeMaskTier,
   appendBytes(seed, encodeAmeMaskTier(t))
   appendU32Le(seed, uint32(context.len))
   appendBytes(seed, context)
-  appendBytes(seed, buildAmeExchangeSeed(S, t.masks.kem))
+  appendBytes(seed, buildAmeExchangeSeed(S, t.masks[afKem]))
   result = newSeq[uint8](outLen)
   while i < int(L.kdfs.length):
-    if algorithmSlotSelected(t.masks.kdf, i):
+    if algorithmSlotSelected(t.masks[afKdf], i):
       layer = deriveKdfLayer(L.kdfs.algorithms[i], seed, outLen)
       xorAmeInto(result, layer)
       secureClearAmeBytes(layer)
@@ -95,7 +95,7 @@ proc deriveAmeStorageKey*(L: AmeSuiteLayout, t: AmeMaskTier,
   appendBytes(seed, context)
   result = newSeq[uint8](outLen)
   while i < int(L.kdfs.length):
-    if algorithmSlotSelected(t.masks.kdf, i):
+    if algorithmSlotSelected(t.masks[afKdf], i):
       layer = deriveKdfLayer(L.kdfs.algorithms[i], seed, outLen)
       xorAmeInto(result, layer)
       secureClearAmeBytes(layer)

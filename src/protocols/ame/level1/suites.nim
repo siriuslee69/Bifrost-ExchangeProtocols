@@ -21,75 +21,49 @@ template requirePathLength(n: int, what: string) {.role: parser.} =
   if n <= 0 or n > ameMaxAlgorithmSlots:
     raise newException(ValueError, "AME " & what & " layout must contain 1..8 slots")
 
-proc fillAmeSlots[T; R](A: openArray[T], what: string,
-    requireBuilt: proc (a: T) {.nimcall, gcsafe.}): R {.role: configurator.} =
-  ## A: slots of one family   what: its name for an error message
-  ## requireBuilt: refuses a slot whose primitive this build left out.
-  ## The five `initAme...Algorithms` below are this, one per family:
+proc familyWord[E: AmeAlgorithmEnum](): string {.role: helper, inline.} =
+  ## E: one algorithm family. Its name in a refusal.
+  when E is AmeKemAlgorithm: result = "KEM"
+  elif E is AmeCipherAlgorithm: result = "cipher"
+  elif E is AmeMacAlgorithm: result = "MAC"
+  elif E is AmeHashAlgorithm: result = "hash"
+  elif E is AmeSignatureAlgorithm: result = "signature"
+  else: result = "KDF"
+
+proc requireBuilt[E: AmeAlgorithmEnum](a: E) {.role: parser, inline.} =
+  ## a: one slot. Refused when this build left its primitive out.
+  when E is AmeKemAlgorithm: requireAmeKemBuilt(a)
+  elif E is AmeCipherAlgorithm: requireAmeCipherBuilt(a)
+  elif E is AmeMacAlgorithm: requireAmeMacBuilt(a)
+  elif E is AmeHashAlgorithm: requireAmeHashBuilt(a)
+  elif E is AmeSignatureAlgorithm: requireAmeSigBuilt(a)
+  else: requireAmeKdfBuilt(a)
+
+proc initAmeAlgorithms*[E: AmeAlgorithmEnum](A: openArray[E]):
+    AmeAlgorithmList[E] {.role: configurator.} =
+  ## A: the slots of one family, in any order. Repeated entries stay apart.
   ##
   ##   A (any order)  ->  refused if too many, too few, or not compiled
-  ##                  ->  stored in wire-id order, with its length
+  ##                  ->  kept in wire-id order (`sortedByWireId`)
+  ##
+  ## A slot this build left out is refused here, so a session is never
+  ## configured with an algorithm the binary cannot run.
   var
     i: int = 0
-    S: seq[T] = sortedByWireId(A)
-  requirePathLength(A.len, what)
+    S: seq[E] = sortedByWireId(A)
+  if A.len == 0 or A.len > ameMaxAlgorithmSlots:
+    raise newException(ValueError, "AME " & familyWord[E]() &
+      " layout must contain 1..8 slots")
   result.length = uint8(A.len)
   while i < A.len:
     requireBuilt(A[i])
     result.algorithms[i] = S[i]
     i = i + 1
 
-proc initAmeCipherAlgorithms*(A: openArray[AmeCipherAlgorithm]):
-    AmeCipherAlgorithms {.role: configurator.} =
-  ## A: symmetric-cipher slots. A slot whose primitive this build left out
-  ## is refused here, before any session uses it.
-  result = fillAmeSlots[AmeCipherAlgorithm, AmeCipherAlgorithms](A, "cipher",
-    requireAmeCipherBuilt)
-
-proc initAmeMacAlgorithms*(A: openArray[AmeMacAlgorithm]):
-    AmeMacAlgorithms {.role: configurator.} =
-  ## A: keyed-authentication slots, refused if not compiled.
-  result = fillAmeSlots[AmeMacAlgorithm, AmeMacAlgorithms](A, "MAC",
-    requireAmeMacBuilt)
-
-proc initAmeHashAlgorithms*(A: openArray[AmeHashAlgorithm]):
-    AmeHashAlgorithms {.role: configurator.} =
-  ## A: transcript-hash slots, refused if not compiled.
-  result = fillAmeSlots[AmeHashAlgorithm, AmeHashAlgorithms](A, "hash",
-    requireAmeHashBuilt)
-
-proc initAmeSignatureAlgorithms*(A: openArray[AmeSignatureAlgorithm]):
-    AmeSignatureAlgorithms {.role: configurator.} =
-  ## A: signature slots, refused if not compiled.
-  result = fillAmeSlots[AmeSignatureAlgorithm, AmeSignatureAlgorithms](A,
-    "signature", requireAmeSigBuilt)
-
-proc initAmeKdfAlgorithms*(A: openArray[AmeKdfAlgorithm]):
-    AmeKdfAlgorithms {.role: configurator.} =
-  ## A: KDF slots, refused if not compiled.
-  result = fillAmeSlots[AmeKdfAlgorithm, AmeKdfAlgorithms](A, "KDF",
-    requireAmeKdfBuilt)
-
-converter toAmeCipherAlgorithms*[N: static[int]](
-    A: array[N, AmeCipherAlgorithm]): AmeCipherAlgorithms {.role: helper.} =
-  result = initAmeCipherAlgorithms(A)
-
-converter toAmeMacAlgorithms*[N: static[int]](
-    A: array[N, AmeMacAlgorithm]): AmeMacAlgorithms {.role: helper.} =
-  result = initAmeMacAlgorithms(A)
-
-converter toAmeHashAlgorithms*[N: static[int]](
-    A: array[N, AmeHashAlgorithm]): AmeHashAlgorithms {.role: helper.} =
-  result = initAmeHashAlgorithms(A)
-
-converter toAmeSignatureAlgorithms*[N: static[int]](
-    A: array[N, AmeSignatureAlgorithm]): AmeSignatureAlgorithms {.
-    role: helper.} =
-  result = initAmeSignatureAlgorithms(A)
-
-converter toAmeKdfAlgorithms*[N: static[int]](
-    A: array[N, AmeKdfAlgorithm]): AmeKdfAlgorithms {.role: helper.} =
-  result = initAmeKdfAlgorithms(A)
+converter toAmeAlgorithms*[N: static[int]; E: AmeAlgorithmEnum](
+    A: array[N, E]): AmeAlgorithmList[E] {.role: helper.} =
+  ## A: a written-out list, e.g. [akaX25519], used where a list is wanted.
+  result = initAmeAlgorithms(A)
 
 proc occupiedAmeMask*(n: uint8): uint8 {.role: helper.} =
   ## n: occupied slot count converted into an MSB-first mask.
@@ -146,11 +120,11 @@ proc defaultAmeLayout*(kems: AmeKemAlgorithms): AmeSuiteLayout {.
   ## layout is always runnable; a full build gives the same slots it always
   ## did (XChaCha20, BLAKE3, BLAKE3, Ed25519 + Falcon512, BLAKE3 + GimliXof).
   result = initAmeSuiteLayout(kems,
-    initAmeCipherAlgorithms([defaultAmeCipherSlot()]),
-    initAmeMacAlgorithms([defaultAmeMacSlot()]),
-    initAmeHashAlgorithms([defaultAmeHashSlot()]),
-    initAmeSignatureAlgorithms(defaultAmeSigSlots()),
-    initAmeKdfAlgorithms(defaultAmeKdfSlots()))
+    initAmeAlgorithms([defaultAmeCipherSlot()]),
+    initAmeAlgorithms([defaultAmeMacSlot()]),
+    initAmeAlgorithms([defaultAmeHashSlot()]),
+    initAmeAlgorithms(defaultAmeSigSlots()),
+    initAmeAlgorithms(defaultAmeKdfSlots()))
 
 proc validateAmeTier*(L: AmeSuiteLayout, t: AmeMaskTier) {.role: parser.} =
   ## L/t: immutable layout and complete mask tier selected over it.
@@ -158,14 +132,14 @@ proc validateAmeTier*(L: AmeSuiteLayout, t: AmeMaskTier) {.role: parser.} =
     L.signatures, L.kdfs)
   if t.tierId == 0'u32:
     raise newException(ValueError, "AME tier id must be positive")
-  requireSelection(L.kems.length, t.masks.kem, "KEM")
-  requireSelection(L.ciphers.length, t.masks.cipher, "cipher")
-  requireSelection(L.macs.length, t.masks.mac, "MAC")
-  requireSelection(L.hashes.length, t.masks.hash, "hash")
-  requireSelection(L.signatures.length, t.masks.signature, "signature")
-  requireSelection(L.kdfs.length, t.masks.kdf, "KDF")
-  requireUniqueActive(L.hashes, t.masks.hash, "hash")
-  requireUniqueActive(L.kdfs, t.masks.kdf, "KDF")
+  requireSelection(L.kems.length, t.masks[afKem], "KEM")
+  requireSelection(L.ciphers.length, t.masks[afCipher], "cipher")
+  requireSelection(L.macs.length, t.masks[afMac], "MAC")
+  requireSelection(L.hashes.length, t.masks[afHash], "hash")
+  requireSelection(L.signatures.length, t.masks[afSignature], "signature")
+  requireSelection(L.kdfs.length, t.masks[afKdf], "KDF")
+  requireUniqueActive(L.hashes, t.masks[afHash], "hash")
+  requireUniqueActive(L.kdfs, t.masks[afKdf], "KDF")
 
 proc validateAmeTierTransition*(L: AmeSuiteLayout, current,
     target: AmeMaskTier, exchangeMask, availableKemMask: uint8) {.
@@ -175,14 +149,14 @@ proc validateAmeTierTransition*(L: AmeSuiteLayout, current,
   var newlyActive: uint8 = 0'u8
   validateAmeTier(L, current)
   validateAmeTier(L, target)
-  newlyActive = target.masks.kem and not current.masks.kem
-  if (exchangeMask and not target.masks.kem) != 0'u8:
+  newlyActive = target.masks[afKem] and not current.masks[afKem]
+  if (exchangeMask and not target.masks[afKem]) != 0'u8:
     raise newException(ValueError,
       "AME exchange mask is outside the target KEM selection")
   if (newlyActive and not exchangeMask) != 0'u8:
     raise newException(ValueError,
       "AME exchange mask omits a newly activated KEM slot")
-  if (target.masks.kem and not (availableKemMask or exchangeMask)) != 0'u8:
+  if (target.masks[afKem] and not (availableKemMask or exchangeMask)) != 0'u8:
     raise newException(ValueError,
       "AME target tier selects an unavailable KEM slot")
 
@@ -235,7 +209,7 @@ proc ameTierPqKemCount*(L: AmeSuiteLayout, t: AmeMaskTier): int {.
   var
     i: int = 0
   while i < int(L.kems.length):
-    if algorithmSlotSelected(t.masks.kem, i) and
+    if algorithmSlotSelected(t.masks[afKem], i) and
         ameKemFamily(L.kems.algorithms[i]) != akfX25519:
       result = result + 1
     i = i + 1
@@ -253,12 +227,7 @@ proc ameTierPolicyError*(L: AmeSuiteLayout, t: AmeMaskTier,
 proc initAmeTierMasks*(kem, cipher, mac, hash, signature,
     kdf: uint8): AmeTierMasks {.role: configurator.} =
   ## Parameters are independent MSB-first selections over one suite layout.
-  result.kem = kem
-  result.cipher = cipher
-  result.mac = mac
-  result.hash = hash
-  result.signature = signature
-  result.kdf = kdf
+  result = [kem, cipher, mac, hash, signature, kdf]
 
 proc initAmeMaskTier*(L: AmeSuiteLayout, tierId: uint32,
     masks: AmeTierMasks): AmeMaskTier {.role: configurator.} =
@@ -378,12 +347,12 @@ proc encodeAmeMaskTier*(t: AmeMaskTier): ByteSeq {.role: dataWriter.} =
     raise newException(ValueError, "AME tier id must be positive")
   result.add(1'u8)
   appendU32Le(result, t.tierId)
-  result.add(t.masks.kem)
-  result.add(t.masks.cipher)
-  result.add(t.masks.mac)
-  result.add(t.masks.hash)
-  result.add(t.masks.signature)
-  result.add(t.masks.kdf)
+  result.add(t.masks[afKem])
+  result.add(t.masks[afCipher])
+  result.add(t.masks[afMac])
+  result.add(t.masks[afHash])
+  result.add(t.masks[afSignature])
+  result.add(t.masks[afKdf])
 
 proc tiersEquivalent*(A, B: AmeMaskTier): bool {.role: parser.} =
   ## A/B: stable tier ids and all family masks compared byte-for-byte.
@@ -397,7 +366,7 @@ proc activeAmeSignatures*(L: AmeSuiteLayout,
   var i: int = 0
   validateAmeTier(L, t)
   while i < int(L.signatures.length):
-    if algorithmSlotSelected(t.masks.signature, i):
+    if algorithmSlotSelected(t.masks[afSignature], i):
       result.add(L.signatures.algorithms[i])
     i = i + 1
 
@@ -412,7 +381,7 @@ proc activeAmeSignatureKeys*(L: AmeSuiteLayout, t: AmeMaskTier,
   while i < int(L.signatures.length):
     if K[i].len == 0:
       raise newException(ValueError, "AME signature key stack contains an empty key")
-    if algorithmSlotSelected(t.masks.signature, i):
+    if algorithmSlotSelected(t.masks[afSignature], i):
       result.add(K[i])
     i = i + 1
 
@@ -422,7 +391,7 @@ proc transitionAmeSignatureTier*(L: AmeSuiteLayout, current,
   validateAmeTier(L, current)
   validateAmeTier(L, target)
   result = target
-  result.masks.signature = current.masks.signature or target.masks.signature
+  result.masks[afSignature] = current.masks[afSignature] or target.masks[afSignature]
   validateAmeTier(L, result)
 
 proc hashAmeLayer(a: AmeHashAlgorithm, A: openArray[byte],
@@ -447,7 +416,7 @@ proc hashAmeTier*(L: AmeSuiteLayout, t: AmeMaskTier,
   appendBytes(seed, A)
   result = newSeq[byte](outLen)
   while i < int(L.hashes.length):
-    if algorithmSlotSelected(t.masks.hash, i):
+    if algorithmSlotSelected(t.masks[afHash], i):
       layer = hashAmeLayer(L.hashes.algorithms[i], seed, outLen)
       xorAmeInto(result, layer)
     i = i + 1
@@ -458,7 +427,7 @@ proc generateAmeSigningKeys*(L: AmeSuiteLayout, t: AmeMaskTier): tuple[
   ## L/t: selected signature slots receiving independent keypairs.
   var
     A: seq[AmeSignatureAlgorithm] = @[]
-    keypair: AmeSigKeypair = default(AmeSigKeypair)
+    keypair: AmeKeypair = default(AmeKeypair)
     i: int = 0
   A = activeAmeSignatures(L, t)
   while i < A.len:

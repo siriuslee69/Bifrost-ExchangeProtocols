@@ -17,7 +17,7 @@ proc mlkemVariant(a: AmeKemAlgorithm): tyr_mlkem.MlKemVariant {.role: parser.} =
   else:
     raise newException(ValueError, "AME KEM slot is not ML-KEM: " & ameKemName(a))
 
-proc mlkemAmeKeypair*(a: AmeKemAlgorithm): AmeKemKeypair {.role: truthBuilder.} =
+proc mlkemAmeKeypair*(a: AmeKemAlgorithm): AmeKeypair {.role: truthBuilder.} =
   ## a: ML-KEM slot to key independently.
   assignAmeKeypair(tyr_mlkem.mlkemTyrKeypair(mlkemVariant(a)))
 

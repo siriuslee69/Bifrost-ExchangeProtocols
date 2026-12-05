@@ -95,7 +95,7 @@ proc xhkdfBranchesOf*(L: AmeSuiteLayout, t: AmeMaskTier): set[XhkdfBranch] {.
   var
     i: int = 0
   while i < int(L.kdfs.length):
-    if algorithmSlotSelected(t.masks.kdf, i):
+    if algorithmSlotSelected(t.masks[afKdf], i):
       result = result + xhkdfBranchOfKdf(L.kdfs.algorithms[i])
     i = i + 1
   if result == {}:

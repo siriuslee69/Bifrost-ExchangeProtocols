@@ -69,7 +69,7 @@ proc ameTierNonceLen*(L: AmeSuiteLayout, t: AmeMaskTier): int {.role: parser,
     i: int = 0
   validateAmeTier(L, t)
   while i < int(L.ciphers.length):
-    if algorithmSlotSelected(t.masks.cipher, i):
+    if algorithmSlotSelected(t.masks[afCipher], i):
       result = result + ameCipherNonceLen(L.ciphers.algorithms[i])
     i = i + 1
 
@@ -79,7 +79,7 @@ proc ameTierCipherSlots*(L: AmeSuiteLayout, t: AmeMaskTier): int {.
   var
     i: int = 0
   while i < int(L.ciphers.length):
-    if algorithmSlotSelected(t.masks.cipher, i):
+    if algorithmSlotSelected(t.masks[afCipher], i):
       result = result + 1
     i = i + 1
 
@@ -88,7 +88,7 @@ proc ameTierMacSlots*(L: AmeSuiteLayout, t: AmeMaskTier): int {.role: parser.} =
   var
     i: int = 0
   while i < int(L.macs.length):
-    if algorithmSlotSelected(t.masks.mac, i):
+    if algorithmSlotSelected(t.masks[afMac], i):
       result = result + 1
     i = i + 1
 
@@ -181,7 +181,7 @@ proc ameTierCrypt*(L: AmeSuiteLayout, t: AmeMaskTier,
     raise newException(ValueError, "AME tier key material length mismatch")
   result = @msg
   while i < int(L.ciphers.length):
-    if algorithmSlotSelected(t.masks.cipher, i):
+    if algorithmSlotSelected(t.masks[afCipher], i):
       n = ameCipherNonceLen(L.ciphers.algorithms[i])
       nonce = keySlice(material, nonceOffset, n)
       key = keySlice(material, keyOffset, ameProtectionKeyLen)
@@ -211,7 +211,7 @@ proc ameTierTag*(L: AmeSuiteLayout, t: AmeMaskTier, material,
     raise newException(ValueError, "AME tier key material length mismatch")
   result = newSeq[byte](int(ord(tagLen)))
   while i < int(L.macs.length):
-    if algorithmSlotSelected(t.masks.mac, i):
+    if algorithmSlotSelected(t.masks[afMac], i):
       key = keySlice(material, keyOffset, ameProtectionKeyLen)
       raw = ameMacTag(L.macs.algorithms[i], key, data,
         nativeMacLen(L.macs.algorithms[i], int(ord(tagLen))))

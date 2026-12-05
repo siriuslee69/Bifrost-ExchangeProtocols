@@ -55,7 +55,7 @@ proc requireProtection(L: AmeSuiteLayout, t: AmeMaskTier,
   validateAmeTier(L, t)
   if not kemLayoutsEquivalent(L.kems, E.algorithms):
     raise newException(ValueError, "AME protection layout mismatch")
-  if (t.masks.kem and not E.activeMask) != 0'u8:
+  if (t.masks[afKem] and not E.activeMask) != 0'u8:
     raise newException(ValueError, "AME protection tier lacks a KEM secret")
 
 proc buildAtRestMaterial(L: AmeSuiteLayout, t: AmeMaskTier,
@@ -73,14 +73,14 @@ proc buildAtRestMaterial(L: AmeSuiteLayout, t: AmeMaskTier,
     raise newException(ValueError, "AME nonce length mismatch")
   appendBytes(result, nonce)
   while i < int(L.ciphers.length):
-    if algorithmSlotSelected(t.masks.cipher, i):
+    if algorithmSlotSelected(t.masks[afCipher], i):
       label = "cipher:" & $uint8(ord(L.ciphers.algorithms[i])) & ":" & $i
       key = deriveAmeLayerKey(E, L, t, label, ameProtectionKeyLen, keyContext)
       appendBytes(result, key)
       secureClearAmeBytes(key)
     i = i + 1
   while slot < int(L.macs.length):
-    if algorithmSlotSelected(t.masks.mac, slot):
+    if algorithmSlotSelected(t.masks[afMac], slot):
       label = "mac:" & $uint8(ord(L.macs.algorithms[slot])) & ":" & $slot
       key = deriveAmeLayerKey(E, L, t, label, ameProtectionKeyLen, keyContext)
       appendBytes(result, key)

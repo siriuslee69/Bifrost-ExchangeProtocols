@@ -138,7 +138,7 @@ proc answerAmeExchangeFrameVia(S: var AmeSession, frame: openArray[uint8],
   if not opened.ok:
     raise newException(ValueError, opened.err)
   offer = decodeAmeExchangeOffer(S.auth.current.layout.kems,
-    S.auth.current.tier.masks.kem, opened.payload)
+    S.auth.current.tier.masks[afKem], opened.payload)
   reason = ameExchangeDenyReason(S, offer)
   if reason.len > 0:
     return sealControlFrame(S, ampkExchangeDeny, carrier,
@@ -201,7 +201,7 @@ proc finishAmeExchangeFrameVia(S: var AmeSession, frame: openArray[uint8],
   requestId = S.pendingExchange.offer.requestId
   finishAmeSessionExchange(S,
     decodeAmeExchangeReply(S.auth.current.layout.kems,
-      S.auth.current.tier.masks.kem, opened.payload))
+      S.auth.current.tier.masks[afKem], opened.payload))
   ## The ratchet turns BEFORE this frame is sealed, so epoch-ready is the
   ## first message of the new epoch. That is what lets the responder tell a
   ## genuine rotation from a replayed one: it can only open this frame with a

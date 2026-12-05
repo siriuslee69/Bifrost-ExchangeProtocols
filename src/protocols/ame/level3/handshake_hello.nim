@@ -59,7 +59,7 @@ proc beginAmeHandshake*(sessionId: uint64, L: AmeSuiteLayout,
   if not ameModeBuilt(a.mode):
     raise newException(ValueError, ameModeBuiltError(a.mode))
   validateAmeTier(L, initialTier)
-  request = initAmeExchangeRequest(L.kems, initialTier, initialTier.masks.kem)
+  request = initAmeExchangeRequest(L.kems, initialTier, initialTier.masks[afKem])
   keys = generateAmeExchangeKeys(L.kems, request)
   result.hello.sessionId = sessionId
   result.hello.mode = a.mode
@@ -129,7 +129,7 @@ proc clientHelloPolicyError*(c: AmeClientHello,
   try:
     validateAmeTier(c.layout, c.initialTier)
     if not tiersEquivalent(c.offer.request.targetTier, c.initialTier) or
-        c.offer.request.exchangeMask != c.initialTier.masks.kem or
+        c.offer.request.exchangeMask != c.initialTier.masks[afKem] or
         c.offer.signatures.len != 0:
       return "client hello initial tier exchange is invalid"
   except ValueError as e:
@@ -226,7 +226,7 @@ proc buildServerHello(S: var AmeServerHandshake, a: AmeAuthentication,
   ## leaving its size on the wire only does half the job.
   block1 = padAmeMessage(block1, params.padding)
   try:
-    rows = secretRows(c.layout.kems, c.initialTier.masks.kem, S.sharedSecrets)
+    rows = secretRows(c.layout.kems, c.initialTier.masks[afKem], S.sharedSecrets)
     appendBinderRow(rows, a)
     material = handshakeKeyMaterial(c.layout, c.initialTier, rows, clear,
       "AME-HANDSHAKE-S2C-v1")

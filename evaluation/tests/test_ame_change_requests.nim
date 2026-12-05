@@ -45,17 +45,17 @@ proc pairAuth(role: AmeEndpointRole): AmeAuthPackage {.role: configurator.} =
   ## role: one end of the test pair (see the header).
   var
     layout: AmeSuiteLayout = initAmeSuiteLayout(pairKems,
-      initAmeCipherAlgorithms([acaGimli, acaXChaCha20]),
-      initAmeMacAlgorithms([amaGimli, amaBlake3]),
-      initAmeHashAlgorithms([ahaShake256, ahaBlake3]),
-      initAmeSignatureAlgorithms([asaFalcon512, asaEd25519]),
-      initAmeKdfAlgorithms([akfaGimliXof, akfaBlake3]))
+      initAmeAlgorithms([acaGimli, acaXChaCha20]),
+      initAmeAlgorithms([amaGimli, amaBlake3]),
+      initAmeAlgorithms([ahaShake256, ahaBlake3]),
+      initAmeAlgorithms([asaFalcon512, asaEd25519]),
+      initAmeAlgorithms([akfaGimliXof, akfaBlake3]))
     tier: AmeMaskTier = initAmeMaskTier(layout, 1'u32,
       initAmeTierMasks(0b10000000'u8, 0b10000000'u8, 0b10000000'u8,
         0b10000000'u8, 0b10000000'u8, 0b10000000'u8))
     state: AmeExchangeState = initAmeExchangeState(layout.kems)
   applyAmeExchange(state, layout, initAmeExchangeRequest(layout.kems, tier,
-    tier.masks.kem), [@[byte 9, 8, 7, 6]])
+    tier.masks[afKem]), [@[byte 9, 8, 7, 6]])
   result = initAmeAuthPackage(layout, tier, state, endpointRole = role)
 
 proc pairSessions(): tuple[a, b: AmeSession] {.role: configurator.} =
@@ -155,8 +155,8 @@ suite "AME change requests":
     when xbGimli in xhkdfBranchesBuilt:
       check p.a.fomke.kdf.branches == {xbBlake3}
     switchVia(p.a, p.b, ameChangeRequest(p.a, t))
-    check p.a.auth.current.tier.masks.cipher == 0b11000000'u8
-    check p.b.auth.current.tier.masks.cipher == 0b11000000'u8
+    check p.a.auth.current.tier.masks[afCipher] == 0b11000000'u8
+    check p.b.auth.current.tier.masks[afCipher] == 0b11000000'u8
     check p.a.fomke.kdf.branches == p.b.fomke.kdf.branches
     when xbGimli in xhkdfBranchesBuilt:
       check p.a.fomke.kdf.branches == {xbBlake3, xbGimli}
@@ -170,11 +170,11 @@ suite "AME change requests":
         ciphers = [acaXChaCha20, acaGimli])
       down: AmeMaskTier = default(AmeMaskTier)
     switchVia(p.b, p.a, ameChangeRequest(p.b, up))
-    check p.a.auth.current.tier.masks.kem == 0b10100000'u8
+    check p.a.auth.current.tier.masks[afKem] == 0b10100000'u8
     check talks(p.a, p.b)
     down = ameSelection(p.a, ciphers = [acaGimli])
     switchVia(p.a, p.b, ameChangeRequest(p.a, down))
-    check p.b.auth.current.tier.masks.cipher == 0b01000000'u8
+    check p.b.auth.current.tier.masks[afCipher] == 0b01000000'u8
     check talks(p.a, p.b)
 
 suite "AME change requests: deny and wait":
@@ -247,7 +247,7 @@ suite "AME exchange requests: ids on the wire":
   # {.testKind: tkEdgeCase, covers: "exchangeMaskFromIds".}
   test "an id feeds the instance being switched on before one already on":
     var
-      L: AmeKemAlgorithms = initAmeKemAlgorithms([akaX25519, akaX25519])
+      L: AmeKemAlgorithms = initAmeAlgorithms([akaX25519, akaX25519])
     ## Only the first X25519 is on; the target switches the second on too.
     check exchangeMaskFromIds(L, 0b11000000'u8, 0b10000000'u8,
       [akaX25519]) == 0b01000000'u8
@@ -269,7 +269,7 @@ suite "AME exchange requests: ids on the wire":
     bytes[11] = uint8(ord(akaX25519))   # X25519 is in the layout, but off
     expect ValueError:
       discard decodeAmeExchangeRequest(p.a.auth.current.layout.kems,
-        p.a.auth.current.tier.masks.kem, bytes)
+        p.a.auth.current.tier.masks[afKem], bytes)
 
 suite "AME exchange requests: proof":
   # {.testKind: tkIntegration, covers: "proveExchangeSubject".}

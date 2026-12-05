@@ -50,11 +50,11 @@ proc tmeAeadAmeCiphers*(): AmeCipherAlgorithms {.role: configurator.} =
   ## that way; TMEAEAD itself ran AES-CTR before Gimli). A build that left
   ## out any of these primitives is refused here rather than at the first
   ## message.
-  result = initAmeCipherAlgorithms([acaXChaCha20, acaGimli, acaAesCtr])
+  result = initAmeAlgorithms([acaXChaCha20, acaGimli, acaAesCtr])
 
 proc tmeAeadAmeMacs*(): AmeMacAlgorithms {.role: configurator.} =
   ## The two authenticators TMEAEAD XORed together.
-  result = initAmeMacAlgorithms([amaGimli, amaPoly1305])
+  result = initAmeAlgorithms([amaGimli, amaPoly1305])
 
 proc tmeAeadAmeLayout*(kems: AmeKemAlgorithms): AmeSuiteLayout {.
     role: configurator.} =
@@ -62,18 +62,18 @@ proc tmeAeadAmeLayout*(kems: AmeKemAlgorithms): AmeSuiteLayout {.
   ## selection, with the default hash, signature and KDF slots -- families
   ## TMEAEAD never had an opinion about.
   result = initAmeSuiteLayout(kems, tmeAeadAmeCiphers(), tmeAeadAmeMacs(),
-    initAmeHashAlgorithms([defaultAmeHashSlot()]),
-    initAmeSignatureAlgorithms(defaultAmeSigSlots()),
-    initAmeKdfAlgorithms(defaultAmeKdfSlots()))
+    initAmeAlgorithms([defaultAmeHashSlot()]),
+    initAmeAlgorithms(defaultAmeSigSlots()),
+    initAmeAlgorithms(defaultAmeKdfSlots()))
 
 proc ggAeadAmeCiphers*(): AmeCipherAlgorithms {.role: configurator.} =
   ## The single cipher GGAEAD ran.
-  result = initAmeCipherAlgorithms([acaGimli])
+  result = initAmeAlgorithms([acaGimli])
 
 proc ggAeadAmeMacs*(): AmeMacAlgorithms {.role: configurator.} =
   ## The single authenticator GGAEAD ran. `amaGimli` IS the keyed Gimli HMAC
   ## GGAEAD called directly, so this slot is the same primitive.
-  result = initAmeMacAlgorithms([amaGimli])
+  result = initAmeAlgorithms([amaGimli])
 
 proc ggAeadAmeLayout*(kems: AmeKemAlgorithms): AmeSuiteLayout {.
     role: configurator.} =
@@ -81,9 +81,9 @@ proc ggAeadAmeLayout*(kems: AmeKemAlgorithms): AmeSuiteLayout {.
   ## end of the range: one primitive doing each job, for a device that cannot
   ## afford three.
   result = initAmeSuiteLayout(kems, ggAeadAmeCiphers(), ggAeadAmeMacs(),
-    initAmeHashAlgorithms([defaultAmeHashSlot()]),
-    initAmeSignatureAlgorithms(defaultAmeSigSlots()),
-    initAmeKdfAlgorithms(defaultAmeKdfSlots()))
+    initAmeAlgorithms([defaultAmeHashSlot()]),
+    initAmeAlgorithms(defaultAmeSigSlots()),
+    initAmeAlgorithms(defaultAmeKdfSlots()))
 
 proc presetAmeTier*(L: AmeSuiteLayout,
     tierId: uint32 = 1'u32): AmeMaskTier {.role: configurator.} =

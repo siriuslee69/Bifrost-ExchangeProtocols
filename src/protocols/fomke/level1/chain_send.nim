@@ -288,7 +288,7 @@ proc initFomkeFromAme*(E: AmeExchangeState, L: AmeSuiteLayout,
   if not kemLayoutsEquivalent(L.kems, E.algorithms):
     raise newException(ValueError, "FOMKE exchange layout mismatch")
   while i < int(E.algorithms.length):
-    if algorithmSlotSelected(t.masks.kem, i):
+    if algorithmSlotSelected(t.masks[afKem], i):
       if not algorithmSlotSelected(E.activeMask, i) or
           E.generation[i] == 0'u32 or E.stackedSecrets[i].len == 0:
         raise newException(ValueError,

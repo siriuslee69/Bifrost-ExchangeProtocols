@@ -153,7 +153,7 @@ proc requireEpoch(E: AmeEpochKeySet) {.role: parser.} =
   if not kemLayoutsEquivalent(E.layout.kems, E.exchange.algorithms):
     raise newException(ValueError, "AME epoch layout and KEM state differ")
   validateAmeTier(E.layout, E.tier)
-  if (E.tier.masks.kem and not E.exchange.activeMask) != 0'u8:
+  if (E.tier.masks[afKem] and not E.exchange.activeMask) != 0'u8:
     raise newException(ValueError, "AME epoch tier lacks an active KEM secret")
 
 proc clearExchangeState(E: var AmeExchangeState) {.role: actor.} =
@@ -444,8 +444,8 @@ proc beginAmeSessionExchange*(S: var AmeSession,
   ## "ids on the wire"); take the same slots here, so both feed the same
   ## stacks even when a KEM sits in the layout twice.
   r = initAmeExchangeRequest(S.auth.current.layout.kems, r.targetTier,
-    canonicalExchangeMask(S.auth.current.layout.kems, r.targetTier.masks.kem,
-    S.auth.current.tier.masks.kem, r.exchangeMask), r.params, r.proof)
+    canonicalExchangeMask(S.auth.current.layout.kems, r.targetTier.masks[afKem],
+    S.auth.current.tier.masks[afKem], r.exchangeMask), r.params, r.proof)
   if S.pendingExchange.active:
     raise newException(ValueError, "AME already has a pending exchange")
   if S.pendingIncoming.active:

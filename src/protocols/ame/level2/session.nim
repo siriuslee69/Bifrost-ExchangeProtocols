@@ -246,7 +246,7 @@ proc ameSessionStackDepth*(S: AmeSession): uint32 {.role: parser,
   ## and handing it the wrong one gives a confident wrong answer rather than an
   ## error -- which is the wrong shape for a number somebody is going to trust.
   result = ameStackDepth(S.auth.current.exchange,
-    S.auth.current.tier.masks.kem)
+    S.auth.current.tier.masks[afKem])
 
 ## ╭⟢ runtime parameters
 ##

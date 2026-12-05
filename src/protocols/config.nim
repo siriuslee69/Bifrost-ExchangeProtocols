@@ -72,7 +72,7 @@ proc codeBifrostConfig(): BifrostConfig {.role: configurator.} =
   result.fomkePregenerationMessages = fomkeDefaultPreparedMessages
   result.fomkeReorderCeiling = fomkeDefaultReorderCeiling
   result.fomkeMaxJump = fomkeDefaultMaxJump
-  result.ameLayout = defaultAmeLayout(initAmeKemAlgorithms(
+  result.ameLayout = defaultAmeLayout(initAmeAlgorithms(
     defaultAmeKemSlots()))
   result.ameInitialTier = fullAmeMaskTier(result.ameLayout)
   result.ameLivenessQuietMs = 15_000'u64

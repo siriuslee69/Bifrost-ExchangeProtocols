@@ -37,7 +37,7 @@ proc pairAuth(role: AmeEndpointRole): AmeAuthPackage {.role: configurator.} =
     tier: AmeMaskTier = fullAmeMaskTier(layout)
     state: AmeExchangeState = initAmeExchangeState(layout.kems)
   applyAmeExchange(state, layout, initAmeExchangeRequest(layout.kems, tier,
-    tier.masks.kem), [@[byte 4, 3, 2, 1]])
+    tier.masks[afKem]), [@[byte 4, 3, 2, 1]])
   result = initAmeAuthPackage(layout, tier, state, endpointRole = role)
 
 proc pairSessions(): tuple[a, b: AmeSession] {.role: configurator.} =

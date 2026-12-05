@@ -139,7 +139,7 @@ proc rotateOnce(a, b: var AmeSession) {.role: orchestrator.} =
     L: AmeSuiteLayout = pskLayout()
     t: AmeMaskTier = pskTier(L)
     offer: AmeExchangeOffer = beginAmeSessionExchange(a,
-      initAmeExchangeRequest(L.kems, t, t.masks.kem))
+      initAmeExchangeRequest(L.kems, t, t.masks[afKem]))
     reply: AmeExchangeReply = answerAmeSessionExchange(b, offer)
     commit: FomkeUpgradeCommit = default(FomkeUpgradeCommit)
   stageAmeSessionFomkeUpgrade(b)

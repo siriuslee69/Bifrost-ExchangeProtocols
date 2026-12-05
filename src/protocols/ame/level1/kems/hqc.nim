@@ -28,7 +28,7 @@ proc hqcVariant(a: AmeKemAlgorithm): tyr_hqc.HqcVariant {.role: parser.} =
   else:
     raise newException(ValueError, "AME KEM slot is not HQC: " & ameKemName(a))
 
-proc hqcAmeKeypair*(a: AmeKemAlgorithm): AmeKemKeypair {.role: truthBuilder.} =
+proc hqcAmeKeypair*(a: AmeKemAlgorithm): AmeKeypair {.role: truthBuilder.} =
   ## a: HQC slot to key independently.
   assignAmeKeypair(tyr_hqc.hqcTyrKeypair(hqcVariant(a)))
 

@@ -194,7 +194,7 @@ proc selectedIdentitySecretKeys(L: AmeSuiteLayout, t: AmeMaskTier,
   requireIdentityLayout(L, i)
   validateAmeTier(L, t)
   while j < int(L.signatures.length):
-    if algorithmSlotSelected(t.masks.signature, j):
+    if algorithmSlotSelected(t.masks[afSignature], j):
       result.add(i.secretKeys[j])
     j = j + 1
 
@@ -206,7 +206,7 @@ proc selectedCertificatePublicKeys(L: AmeSuiteLayout, t: AmeMaskTier,
   requireCertificateLayout(L, c)
   validateAmeTier(L, t)
   while i < int(L.signatures.length):
-    if algorithmSlotSelected(t.masks.signature, i):
+    if algorithmSlotSelected(t.masks[afSignature], i):
       result.add(c.signingKeys[i].publicKey)
     i = i + 1
 
@@ -228,7 +228,7 @@ proc initAmeAuthorityKey*(name: string,
     A: AmeSignatureAlgorithms): AmeAuthorityKey {.role: orchestrator.} =
   ## name/A: authority identity and the algorithm stack it signs with.
   var
-    k: AmeSigKeypair = default(AmeSigKeypair)
+    k: AmeKeypair = default(AmeKeypair)
     i: int = 0
   if name.len == 0:
     raise newException(ValueError, "AME authority name must not be empty")
@@ -246,14 +246,14 @@ proc initAmeAuthorityKey*(name: string): AmeAuthorityKey {.
     role: orchestrator.} =
   ## name: authority using Bifrost's default hybrid signature stack.
   result = initAmeAuthorityKey(name,
-    initAmeSignatureAlgorithms(defaultAmeSigSlots()))
+    initAmeAlgorithms(defaultAmeSigSlots()))
 
 proc initAmeAuthorityKey*(name: string, A: AmeSignatureAlgorithms,
     seeds: openArray[ByteSeq]): AmeAuthorityKey {.role: orchestrator.} =
   ## name/A/seeds: deterministic authority for provisioned setups, one seed
   ## per slot.
   var
-    k: AmeSigKeypair = default(AmeSigKeypair)
+    k: AmeKeypair = default(AmeKeypair)
     i: int = 0
   if name.len == 0 or seeds.len != int(A.length):
     raise newException(ValueError,
@@ -273,7 +273,7 @@ proc initAmeIdentityKey*(subject: string,
     role: orchestrator.} =
   ## subject/A: peer identity with one independent keypair per ordered slot.
   var
-    k: AmeSigKeypair = default(AmeSigKeypair)
+    k: AmeKeypair = default(AmeKeypair)
     i: int = 0
   if subject.len == 0:
     raise newException(ValueError, "AME identity subject must not be empty")
@@ -289,13 +289,13 @@ proc initAmeIdentityKey*(subject: string): AmeIdentityKey {.
     role: orchestrator.} =
   ## subject: peer identity using Bifrost's default Ed25519/Falcon-512 stack.
   result = initAmeIdentityKey(subject,
-    initAmeSignatureAlgorithms(defaultAmeSigSlots()))
+    initAmeAlgorithms(defaultAmeSigSlots()))
 
 proc initAmeIdentityKey*(subject: string, A: AmeSignatureAlgorithms,
     seeds: openArray[ByteSeq]): AmeIdentityKey {.role: orchestrator.} =
   ## subject/A/seeds: deterministic key material indexed by every layout slot.
   var
-    k: AmeSigKeypair = default(AmeSigKeypair)
+    k: AmeKeypair = default(AmeKeypair)
     i: int = 0
   if subject.len == 0 or seeds.len != int(A.length):
     raise newException(ValueError,

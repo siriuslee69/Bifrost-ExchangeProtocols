@@ -33,7 +33,7 @@ proc tagLenSession(n: AmeAuthTagLen,
     L: AmeSuiteLayout = defaultAmeLayout(minimalKems)
     tier: AmeMaskTier = fullAmeMaskTier(L)
     st: AmeExchangeState = initAmeExchangeState(minimalKems)
-  applyAmeExchange(st, defaultAmeLayout(minimalKems), initAmeExchangeRequest(minimalKems, tier, tier.masks.kem),
+  applyAmeExchange(st, defaultAmeLayout(minimalKems), initAmeExchangeRequest(minimalKems, tier, tier.masks[afKem]),
     [@[byte 9, 8, 7, 6, 5, 4, 3, 2], @[byte 1, 2, 3, 4, 5, 6, 7, 8]])
   result = initAmeSession(initAmeAuthPackage(L, tier, st,
     endpointRole = role, params = AmeRuntimeParams(authTagLen: n)),
@@ -42,11 +42,11 @@ proc tagLenSession(n: AmeAuthTagLen,
 proc minimalLayout(): AmeSuiteLayout {.role: configurator.} =
   ## The smallest complete layout the minimal profile can still describe.
   result = initAmeSuiteLayout(minimalKems,
-    initAmeCipherAlgorithms([acaXChaCha20]),
-    initAmeMacAlgorithms([amaBlake3]),
-    initAmeHashAlgorithms([ahaBlake3]),
-    initAmeSignatureAlgorithms([asaEd25519]),
-    initAmeKdfAlgorithms([akfaBlake3]))
+    initAmeAlgorithms([acaXChaCha20]),
+    initAmeAlgorithms([amaBlake3]),
+    initAmeAlgorithms([ahaBlake3]),
+    initAmeAlgorithms([asaEd25519]),
+    initAmeAlgorithms([akfaBlake3]))
 
 suite "AME build flags":
   # {.testKind: tkUnit.}
@@ -56,7 +56,7 @@ suite "AME build flags":
     check ameKemBuilt(akaHqc1) == (akfHqc in ameKemsBuilt)
     check ameKemFamily(akaMlKem1024) == akfMlKem
     check ameKemFamily(akaLightSaber) == akfSaber
-    check ameKemFamilyName(akfHqc) == "hqc"
+    check ameKemFamilyNames[akfHqc] == "hqc"
 
   # {.testKind: tkIntegration.}
   test "the wire meaning of every slot survives a slim build":
@@ -72,8 +72,8 @@ suite "AME build flags":
     ## `case` while running. Both must produce usable material.
     var
       a: AmeKemAlgorithm = akaX25519
-      byConstant: AmeKemKeypair = ameKemKeypair(akaX25519)
-      byValue: AmeKemKeypair = ameKemKeypair(a)
+      byConstant: AmeKeypair = ameKemKeypair(akaX25519)
+      byValue: AmeKeypair = ameKemKeypair(a)
       sealed: AmeKemCipher = sealAmeKem(a, byConstant.publicKey)
       shared: ByteSeq = openAmeKem(akaX25519, sealed, byConstant.secretKey)
     check byConstant.publicKey.len > 0
@@ -83,7 +83,7 @@ suite "AME build flags":
   # {.testKind: tkUnit.}
   test "a ML-KEM slot encapsulates and decapsulates to one secret":
     var
-      kp: AmeKemKeypair = ameKemKeypair(akaMlKem768)
+      kp: AmeKeypair = ameKemKeypair(akaMlKem768)
       sealed: AmeKemCipher = sealAmeKem(akaMlKem768, kp.publicKey)
       shared: ByteSeq = openAmeKem(akaMlKem768, sealed, kp.secretKey)
     check sealed.envelope.ciphertext.len > 0
@@ -105,7 +105,7 @@ suite "AME build flags":
       ## and cannot be caught by a running test.
       var excluded: AmeKemAlgorithm = akaHqc1
       expect ValueError:
-        discard initAmeKemAlgorithms([akaHqc1])
+        discard initAmeAlgorithms([akaHqc1])
       expect ValueError:
         discard decodeAmeKemAlgorithms(@[1'u8, uint8(ord(akaHqc1))])
       expect ValueError:
@@ -147,7 +147,7 @@ suite "AME build flags":
     # {.testKind: tkUnit.}
     test "a hybrid signs twice and both halves must verify":
       var
-        kp: AmeSigKeypair = ameSigKeypair(asaEd25519Falcon512Hybrid)
+        kp: AmeKeypair = ameSigKeypair(asaEd25519Falcon512Hybrid)
         msg: ByteSeq = @[byte 1, 2, 3, 4]
         sig: ByteSeq = signAmeMessage(asaEd25519Falcon512Hybrid, msg,
           kp.secretKey)
@@ -160,7 +160,7 @@ suite "AME build flags":
   test "an Ed25519 slot signs and verifies through both call shapes":
     var
       a: AmeSignatureAlgorithm = asaEd25519
-      kp: AmeSigKeypair = ameSigKeypair(asaEd25519)
+      kp: AmeKeypair = ameSigKeypair(asaEd25519)
       msg: ByteSeq = @[byte 9, 8, 7]
       sig: ByteSeq = signAmeMessage(a, msg, kp.secretKey)
     check verifyAmeMessage(asaEd25519, msg, sig, kp.publicKey)

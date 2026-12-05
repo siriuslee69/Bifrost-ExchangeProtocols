@@ -45,7 +45,7 @@ const
   ameSigSlotsBuilt* = parseAmeSigSlots(bifrostSigs) + presetSigSlotSet
     ## The exact slots this build may run: the flag, plus whatever the
     ## pinned layout names (see preset_layout.nim).
-  ameSigsBuilt* = ameSigFamiliesOf(ameSigSlotsBuilt)
+  ameSigsBuilt* = familiesOf(ameSigSlotsBuilt, ameSigInfo)
     ## The families those slots need -- what is actually compiled.
 
 proc sigSlotListName(S: set[AmeSignatureAlgorithm]): string {.compileTime,
@@ -122,7 +122,7 @@ proc defaultAmeSigSlots*(): seq[AmeSignatureAlgorithm] {.role: configurator.} =
 ## ╭⟢ keypair
 
 proc ameSigKeypair*(a: AmeSignatureAlgorithm,
-    seed: openArray[byte] = []): AmeSigKeypair {.role: truthBuilder.} =
+    seed: openArray[byte] = []): AmeKeypair {.role: truthBuilder.} =
   ## a/seed: exact slot named by a value only known while running, plus
   ## optional fixed randomness for reproducible tests.
   requireAmeSigBuilt(a)
@@ -145,7 +145,7 @@ proc ameSigKeypair*(a: AmeSignatureAlgorithm,
     else: raiseExcludedSig(a)
 
 proc ameSigKeypair*(a: static AmeSignatureAlgorithm,
-    seed: openArray[byte] = []): AmeSigKeypair {.role: truthBuilder.} =
+    seed: openArray[byte] = []): AmeKeypair {.role: truthBuilder.} =
   ## a/seed: exact slot named by a constant, so the family is settled while
   ## compiling and no branch survives into the binary.
   when not ameSigBuilt(a):
