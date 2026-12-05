@@ -350,7 +350,7 @@ AME sending and the one-socket client
   -> a given-up DAC frame is a lost message the receiver steps past
   -> in-session requests carry KEM ids on the wire, proved by the frame tag
      or, when asked, by signatures              (test_ame_change_requests)
-  -> connectAmeDacClient sends, receives the answer, and closes
+  -> connectAmeClient(acrDac) sends, receives the answer, and closes
   -> a localhost DAC socket is pinned to the address that answered
                                                   (test_ame_dac_client)
   -> a DAC link rebuilds a hole from parity already held when swept

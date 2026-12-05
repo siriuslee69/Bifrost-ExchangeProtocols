@@ -2,7 +2,7 @@
 ## AME DAC Client <- the one-socket client, and pinning a localhost peer
 ## -------------------------------------------------------------------------
 ##
-##   connectAmeDacClient   opens a DAC socket to one peer and carries an
+##   connectAmeClient      with acrDac: opens a DAC socket to one peer, carries an
 ##                         already agreed session: send / receive / close
 ##   pinLocalhostDacPeer   "localhost" may be 127.0.0.1 or ::1, so a socket
 ##                         opened to it stays unconnected and remembers only
@@ -46,13 +46,13 @@ proc peerOf(sock: DacSocket): bool {.role: parser.} =
     result = false
 
 suite "AME DAC client":
-  # {.testKind: tkIntegration, covers: "connectAmeDacClient".}
+  # {.testKind: tkIntegration, covers: "connectAmeClient".}
   test "a client sends, receives the answer, and closes":
     var
       server: AmeSession = initAmeSession(pairAuth(aerResponder),
         peerTrustRequired = false)
       rx: tuple[sock: DacSocket, a: TransportAddress] = listener()
-      client: AmeDacClient = connectAmeDacClient(rx.a, initAmeSession(
+      client: AmeClient = connectAmeClient(acrDac, rx.a, initAmeSession(
         pairAuth(aerInitiator), peerTrustRequired = false))
       got: Answer[Datagram] = default(Answer[Datagram])
       opened: Answer[AmePacket] = Answer[AmePacket]()

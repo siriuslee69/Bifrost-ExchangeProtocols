@@ -12,13 +12,6 @@ import ../../../dac/level0/transport as dac_transport
 import ../framing
 import runePragmas
 
-type
-  AmeDacClient* {.role: truthState.} = object
-    ## One AME session and the DAC endpoint carrying it.
-    connection*: AmeSession
-    socket*: dac_transport.DacSocket
-    remote*: dac_transport.TransportAddress
-
 template writeKeepingUnsent(S: var AmeSession, frame: ByteSeq, n: int,
     write: untyped) {.role: dataWriter.} =
   ## S/frame/n/write: `write` sends `frame`. If it fails the frame is kept,
@@ -70,30 +63,3 @@ proc recvAmeDac*(sock: dac_transport.DacSocket, S: var AmeSession,
     S.lastErr = result.err
     return
   result = openAmeFrame(S, acrDac, received.value.payload, received.value.remote)
-
-proc connectAmeDacClient*(remote: dac_transport.TransportAddress,
-    S: AmeSession, timeoutMs: int = 4000): AmeDacClient {.
-    role: orchestrator.} =
-  ## remote/S/timeoutMs: DAC endpoint and pre-negotiated AME state.
-  requireAmeAuth(S.auth)
-  result.socket = openDacPeer(remote, timeoutMs)
-  result.connection = S
-  result.remote = remote
-
-proc close*(client: var AmeDacClient) {.role: orchestrator.} =
-  ## client: DAC client whose socket is closed.
-  if client.socket != nil:
-    dac_transport.closeDac(client.socket)
-    client.socket = nil
-  clearAmeSession(client.connection)
-
-proc send*(client: var AmeDacClient, payload: openArray[uint8]) {.
-    role: orchestrator.} =
-  ## client/payload: direct DAC AME send.
-  sendAmeDac(client.socket, client.connection, payload)
-
-proc receive*(client: var AmeDacClient, timeoutMs: int = 4000,
-    maxFrameBytes: int = defaultAmeMaxFrameBytes):
-    Answer[AmePacket] {.role: orchestrator.} =
-  ## client/timeout/max: direct DAC AME receive.
-  result = recvAmeDac(client.socket, client.connection, timeoutMs, maxFrameBytes)

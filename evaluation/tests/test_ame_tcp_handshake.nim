@@ -432,7 +432,7 @@ suite "AME handshake over a real TCP socket":
 
 ## ╭⟢ the carrier, without a handshake in front of it
 ##
-## `connectAmeTcpClient` is for a session that already exists -- one restored
+## `connectAmeClient(acrTcp, ...)` is for a session that already exists -- one restored
 ## from a checkpoint, or handed over by something else. It never runs the
 ## handshake, so it needs its own peer.
 
@@ -490,22 +490,23 @@ proc runCarrierServer(a: AmeTcpServerArgs) {.thread.} =
 
 suite "AME TCP carrier over a real socket":
   # {.testKind: tkIntegration.}
-  test "connectAmeTcpClient carries a pre-negotiated session both ways":
+  test "connectAmeClient(acrTcp) carries a pre-negotiated session both ways":
     var
       th: Thread[AmeTcpServerArgs]
       args: AmeTcpServerArgs = AmeTcpServerArgs(port: carrierPort)
-      client: AmeTcpClient
+      client: AmeClient = default(AmeClient)
       payload: ByteSeq = rampBytes(300)
       echoed: Answer[AmePacket]
     serverReport = default(AmeTcpServerReport)
     serverReady.store(false)
     createThread(th, runCarrierServer, args)
     waitForServer()
-    client = connectAmeTcpClient(initTransportAddress("127.0.0.1", carrierPort),
+    client = connectAmeClient(acrTcp, initTransportAddress("127.0.0.1", carrierPort),
       initAmeSession(carrierAuth(aerInitiator), 5'u64,
         peerTrustRequired = false))
     check client.socket != nil
     check client.remote.port == carrierPort
+    check client.carrier == acrTcp
     client.send(payload)
     echoed = client.receive()
     joinThread(th)
