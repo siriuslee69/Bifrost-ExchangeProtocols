@@ -1,5 +1,31 @@
 Commit Message: An HTTPS client with no OpenSSL: TLS 1.3 client driver, HTTP response reader, trust roots from a system bundle; the ClientHello sends a session id (echo checked) and psk_key_exchange_modes
 
+## 2026-12-05 PLAN: compress AME and DAC (one type with a kind, carrier as a value)
+
+Measured: AME 15 059 lines, 81 objects; DAC 4 490 lines, 35 objects; 83 of ~130 types tagged
+truthState. Bottom first; the bytes on the wire do not change by one bit (KAT, fuzz, handshake tests).
+
+```text
+  step  what                                                      where
+  ────  ────────────────────────────────────────────────────────  ──────────────────────────────
+  0     KINDS check finds the groups below (answer sheet)         Otter
+  0     Answer[T] {ok, value, err}                                Fylgia (done 2026-12-05)
+  0     decision role (what an actor decided)                     Rune-Pragmas (done 2026-12-05)
+  1     one byte Cursor {data, pos, err}: ~25 local readers go    byte_codec.nim
+  2     AlgoList[E] for the six algorithm lists; one info table   ame/level1
+          per family (name, token, family, built); AmeKeypair
+  3     DacShard {kind, ...} for chunk, parity shard, repair      dac/level1
+          chunk; DacScenarioPreset goes
+  4     carrier as a value: 11 Tcp/Dac twin routines -> one;      ame/level2, level3
+          AmeAddress; AmePacket.remote; one handshake driver
+  5     AmeIdentity (3 types -> 1) + public(); one identity block ame/level3
+  6     Answer[T] for the result objects; Step[K] (decision) for  protocols/types.nim
+          DacLinkStep, AmeDacRelayStep, AmeLivenessOutcome
+  7     types.nim -> types_<subject>.nim, roles retagged by what   ame/, dac/
+          a type IS (Agent-Conventions, "Type Roles")
+  8     Nebel: renames (AmeIdentity, AmeAddress, the twins)        Nebel
+```
+
 ## 2026-11-26 An HTTPS client (for a native certificate client in Torii)
 
 New: `tls13/trust_roots` (a PEM bundle -> the usable roots; skips and counts the rest; `$SSL_CERT_FILE` or the
