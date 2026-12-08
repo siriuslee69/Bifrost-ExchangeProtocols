@@ -16,6 +16,10 @@ Found: test_acme_protocol.nim passed but no task ran it; it is in `nimble test` 
   imports of protocols/containers/answer           15         the same
 ```
 
+Checked after: nimble test 1033 OK, 0 failed (1027 + the ACME test); testMinimalAme 135,
+testHandshakeFlags 28, testPresetLayout 16, testFuzz 31, testDanger 77, all OK. No wire
+byte changed: only the shape a routine hands back to its caller.
+
 Fylgia-Utils pin moved e1944e5 -> cf0b107 (fromTuple: an old tuple of a routine in
 another repository, as an Answer).
 
