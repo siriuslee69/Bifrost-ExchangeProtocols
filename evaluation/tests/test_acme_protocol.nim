@@ -7,7 +7,7 @@
 ## `verifyEs256` accepts the RFC's signature over the RFC's signing input, the
 ## spelling (base64url, the dot, SHA-256, r || s) is what every authority reads.
 
-import std/[json, strutils, unittest]
+import std/[json, unittest]
 
 import tyr/helpers/bigint
 import tyr/signatures/ecdsa_p256
