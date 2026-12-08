@@ -86,7 +86,7 @@ suite "AME DAC relay admission":
       admitted = admitAmeDacPeer(R, keyA(), P.a, 0'u32)
       step: AmeDacRelayStep = default(AmeDacRelayStep)
     check admitted.ok
-    check admitted.slot >= 0
+    check admitted.value >= 0
     check ameDacRelayLive(R) == 1
     step = feedAmeDacDatagram(R, keyB(), rampBytes(80), 0'u32)
     check step.kind == adrDropped
@@ -122,7 +122,7 @@ suite "AME DAC relay admission":
     check first.ok
     check second.ok
     check not third.ok
-    check third.slot == -1
+    check third.value == -1
     check ameDacRelayLive(R) == 2
 
 suite "AME DAC relay transfer":

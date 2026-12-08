@@ -11,8 +11,8 @@ suite "BFX2 GeoJSON":
   test "feature collection packet roundtrip":
     var
       g0: JsonNode
-      enc: tuple[ok: bool, packet: ByteSeq, err: string]
-      dec: tuple[ok: bool, geoJson: JsonNode, err: string]
+      enc: Answer[ByteSeq]
+      dec: Answer[JsonNode]
     g0 = %*{
       "type": "FeatureCollection",
       "features": [
@@ -39,11 +39,11 @@ suite "BFX2 GeoJSON":
     }
     enc = encodeGeoJsonPacket(g0)
     check enc.ok
-    dec = decodeGeoJsonPacket(enc.packet)
+    dec = decodeGeoJsonPacket(enc.value)
     check dec.ok
-    check dec.geoJson["type"].getStr() == "FeatureCollection"
-    check dec.geoJson["features"].len == 2
-    check dec.geoJson["features"][0]["geometry"]["type"].getStr() == "Point"
+    check dec.value["type"].getStr() == "FeatureCollection"
+    check dec.value["features"].len == 2
+    check dec.value["features"][0]["geometry"]["type"].getStr() == "Point"
 
   # {.testKind: tkUnit.}
   test "feature with null geometry is valid":
@@ -62,7 +62,7 @@ suite "BFX2 GeoJSON":
   test "geojson envelope roundtrip":
     var
       g0: JsonNode
-      enc: tuple[ok: bool, packet: ByteSeq, err: string]
+      enc: Answer[ByteSeq]
       dec: tuple[ok: bool, header: BfxHeader, geoJson: JsonNode, err: string]
     g0 = %*{
       "type": "Point",
@@ -70,7 +70,7 @@ suite "BFX2 GeoJSON":
     }
     enc = encodeGeoJsonEnvelope(450'u16, 1'u16, g0, bfxFlagChecksum)
     check enc.ok
-    dec = decodeGeoJsonEnvelope(enc.packet)
+    dec = decodeGeoJsonEnvelope(enc.value)
     check dec.ok
     check dec.header.schemaId == 450'u16
     check dec.geoJson["type"].getStr() == "Point"
@@ -122,7 +122,7 @@ suite "BFX2 GeoJSON":
   test "decode rejects non-geojson packet":
     var
       bs: ByteSeq
-      dec: tuple[ok: bool, geoJson: JsonNode, err: string]
+      dec: Answer[JsonNode]
     bs = encodeJsonNodePacket(%*{"name": "alpha"})
     dec = decodeGeoJsonPacket(bs)
     check not dec.ok

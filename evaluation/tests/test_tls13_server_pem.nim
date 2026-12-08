@@ -81,8 +81,8 @@ suite "TLS server config from PEM":
     var
       got = tls13ServerConfigFromPem(ed25519Certificate, ed25519Key)
     check got.ok
-    check got.cfg.certificateChainDer.len == 1
-    check got.cfg.ed25519SecretKey.len == 64
+    check got.value.certificateChainDer.len == 1
+    check got.value.ed25519SecretKey.len == 64
 
   # {.testKind: tkUnit, covers: "tls13ServerConfigFromPem".}
   test "an RSA certificate with its key, as PKCS#8 and as PKCS#1 text":
@@ -100,7 +100,7 @@ suite "TLS server config from PEM":
       got = tls13ServerConfigFromPem(cert, armour("PRIVATE KEY",
         pkcs8Of(scalarOfEc())))
     check got.ok
-    check got.cfg.ecdsaPrivateScalar == scalarOfEc()
+    check got.value.ecdsaPrivateScalar == scalarOfEc()
     got = tls13ServerConfigFromPem(cert, armour("EC PRIVATE KEY",
       sec1Of(scalarOfEc())))
     check got.ok
@@ -113,9 +113,9 @@ suite "TLS server config from PEM":
       got = tls13ServerConfigFromPem(chain, armour("PRIVATE KEY",
         fileBytes("rleaf.pk8")))
     check got.ok
-    check got.cfg.certificateChainDer.len == 2
-    check got.cfg.certificateChainDer[0] == fileBytes("rleaf.der")
-    check got.cfg.certificateChainDer[1] == fileBytes("rroot.der")
+    check got.value.certificateChainDer.len == 2
+    check got.value.certificateChainDer[0] == fileBytes("rleaf.der")
+    check got.value.certificateChainDer[1] == fileBytes("rroot.der")
 
   # {.testKind: tkEdgeCase, covers: "tls13ServerConfigFromPem".}
   test "what cannot be used is refused with a reason, never raised":

@@ -31,6 +31,7 @@ import tyr/signatures/ed25519
 import ../types
 import ./server_session
 import runePragmas
+import protocols/containers/answer
 
 const
   tlsMaxChainCertificates* = 8
@@ -65,13 +66,13 @@ proc splitPemBlocks(s, label: string, maxBlocks: int): PemSplit {.
     a = s.find(startMark, at)
   result.ok = true
 
-proc ecScalarOfPkcs8(A: openArray[byte]): tuple[ok: bool, scalar: seq[byte],
-    err: string] {.role: parser, tag: "tls|config"} =
+proc ecScalarOfPkcs8(A: openArray[byte]): Answer[seq[byte]] {.
+    role: parser, tag: "tls|config"} =
   ## A: DER of a PKCS#8 PrivateKeyInfo that wraps an SEC1 EC key:
   ## SEQUENCE { 0, SEQUENCE { algorithm }, OCTET STRING { SEC1 } }.
   var
     R: DerReadResult = readDerElement(A, 0)
-    C: tuple[ok: bool, children: seq[DerElement], err: string] = (false, @[], "")
+    C: Answer[seq[DerElement]] = default(Answer[seq[DerElement]])
     inner: seq[byte] = @[]
   if not R.ok or R.element.endOffset != A.len:
     result.err = "the private key is not one DER block"
@@ -79,23 +80,23 @@ proc ecScalarOfPkcs8(A: openArray[byte]): tuple[ok: bool, scalar: seq[byte],
   result.err = requireDerShape(R.element, dcUniversal, derTagSequence, true)
   if result.err.len > 0:
     return
-  C = readDerChildren(A, R.element)
-  if not C.ok or C.children.len != 3:
+  C = fromTuple(readDerChildren(A, R.element))
+  if not C.ok or C.value.len != 3:
     result.err = "the private key is not Ed25519, RSA or P-256"
     return
-  result.err = requireDerShape(C.children[2], dcUniversal, derTagOctetString, false)
+  result.err = requireDerShape(C.value[2], dcUniversal, derTagOctetString, false)
   if result.err.len > 0:
     return
-  inner = derContent(A, C.children[2])
-  result = parseEcPrivateKeySec1(inner)
+  inner = derContent(A, C.value[2])
+  result = fromTuple(parseEcPrivateKeySec1(inner))
 
-proc ecIntoConfig(ec: tuple[ok: bool, scalar: seq[byte], err: string],
+proc ecIntoConfig(ec: Answer[seq[byte]],
     cfg: var Tls13ServerConfig): string {.role: actor,
     tag: "tls|config|cryptoBoundary".} =
   ## ec/cfg: a P-256 scalar read from a key block. Answers "" or why not.
   if not ec.ok:
     return ec.err
-  cfg.ecdsaPrivateScalar = ec.scalar
+  cfg.ecdsaPrivateScalar = ec.value
   result = ""
 
 proc pkcs8IntoConfig(der: seq[byte], cfg: var Tls13ServerConfig): string {.
@@ -119,7 +120,7 @@ proc keyIntoConfig(label: string, der: seq[byte], cfg: var Tls13ServerConfig): s
   of "RSA PRIVATE KEY":
     cfg.rsaPrivateKeyDer = der
   of "EC PRIVATE KEY":
-    result = ecIntoConfig(parseEcPrivateKeySec1(der), cfg)
+    result = ecIntoConfig(fromTuple(parseEcPrivateKeySec1(der)), cfg)
   of "ENCRYPTED PRIVATE KEY":
     result = "the key is protected by a password: remove it first " &
       "(openssl pkey -in key.pem -out plain.pem)"
@@ -129,8 +130,8 @@ proc keyIntoConfig(label: string, der: seq[byte], cfg: var Tls13ServerConfig): s
     result = "the key block is a '" & label & "', not a private key"
 
 proc tls13ServerConfigFromPem*(certChainPem, keyPem: string,
-    alpn: seq[string] = @[]): tuple[ok: bool, cfg: Tls13ServerConfig,
-    err: string] {.role: truthBuilder, tag: "tls|config|cryptoBoundary".} =
+    alpn: seq[string] = @[]): Answer[Tls13ServerConfig] {.
+        role: truthBuilder, tag: "tls|config|cryptoBoundary".} =
   ## certChainPem: the server certificate first, then the ones above it.
   ## keyPem: the private key of the FIRST certificate (no password).
   ## alpn: the protocol names the server speaks, if any.
@@ -154,18 +155,18 @@ proc tls13ServerConfigFromPem*(certChainPem, keyPem: string,
     if not one.ok:
       result.err = "certificate " & $(i + 1) & ": " & one.err
       return
-    result.cfg.certificateChainDer.add(one.pemBlock.der)
+    result.value.certificateChainDer.add(one.pemBlock.der)
     i = i + 1
   if not key.ok:
     result.err = "private key: " & key.err
     return
-  why = keyIntoConfig(key.pemBlock.label, key.pemBlock.der, result.cfg)
+  why = keyIntoConfig(key.pemBlock.label, key.pemBlock.der, result.value)
   if why.len > 0:
     result.err = why
     return
-  result.cfg.alpn = alpn
+  result.value.alpn = alpn
   try:
-    probe = initTls13ServerSession(result.cfg)
+    probe = initTls13ServerSession(result.value)
   except CatchableError as e:
     result.err = e.msg
     return

@@ -222,7 +222,7 @@ suite "group enrollment, the wire form":
       E = tokenFor(e, "class-1", alice)
       back = decodeGroupEnrollment(encodeGroupEnrollment(E))
     check back.ok
-    check back.enrollment == E
+    check back.value == E
 
   # {.testKind: tkUnit, covers: "encodeGroupRoster|decodeGroupRoster".}
   test "a roster survives encode and decode":
@@ -231,12 +231,11 @@ suite "group enrollment, the wire form":
       bob = member("bob")
       R = rosterOf(e, [ameIdentityKeyId(bob.signingKeys)])
       carol = member("carol")
-      back: tuple[ok: bool, roster: GroupRoster, err: string] = (false,
-        GroupRoster(), "")
+      back: Answer[GroupRoster] = default(Answer[GroupRoster])
     check addRosterKey(R, ameIdentityKeyId(carol.signingKeys)).ok
     back = decodeGroupRoster(encodeGroupRoster(R))
     check back.ok
-    check back.roster == R
+    check back.value == R
 
   # {.testKind: tkRegression, covers: "decodeGroupEnrollment|verifyGroupEnrollment", pins: "a re-encoded token must still verify".}
   test "a decoded token still admits its key":
@@ -247,7 +246,7 @@ suite "group enrollment, the wire form":
       E = tokenFor(e, "class-1", alice)
       back = decodeGroupEnrollment(encodeGroupEnrollment(E))
     check back.ok
-    check groupMemberAllowed(R, "class-1", alice.signingKeys, back.enrollment,
+    check groupMemberAllowed(R, "class-1", alice.signingKeys, back.value,
       nowUnix).ok
 
   # {.testKind: tkUnit, covers: "encodeGroupEnroller|decodeGroupEnroller".}
@@ -256,9 +255,9 @@ suite "group enrollment, the wire form":
       e = enrollerKey()
       back = decodeGroupEnroller(encodeGroupEnroller(e))
     check back.ok
-    check back.enroller.name == e.name
-    check back.enroller.signingKeys == e.signingKeys
-    check back.enroller.secretKeys == e.secretKeys
+    check back.value.name == e.name
+    check back.value.signingKeys == e.signingKeys
+    check back.value.secretKeys == e.secretKeys
 
   # {.testKind: tkFuzz, covers: "decodeGroupEnroller".}
   test "a truncated enroller key is refused, never raised":

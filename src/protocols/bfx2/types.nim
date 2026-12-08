@@ -4,6 +4,7 @@
 
 import ../types
 import runePragmas
+import protocols/containers/answer
 
 const
   bfxMagic* = [uint8('B'), uint8('F'), uint8('X'), uint8('2')]
@@ -67,8 +68,4 @@ type
   ]
 
   ## ExternalDecodeResult: decode result for extension bridge.
-  ExternalDecodeResult* {.role: truthState.} = tuple[
-    ok: bool,
-    envelope: ExternalEnvelope,
-    err: string
-  ]
+  ExternalDecodeResult* {.role: truthState.} = Answer[ExternalEnvelope]

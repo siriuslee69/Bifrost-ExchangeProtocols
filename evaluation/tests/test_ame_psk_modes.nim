@@ -93,8 +93,7 @@ proc runHandshake(sessionId: uint64, clientAuth, serverAuth: AmeAuthentication,
     client: AmeClientHandshake = beginAmeHandshake(sessionId, L, t,
       a = clientAuth)
     wireHello: AmeClientHello = default(AmeClientHello)
-    answered: tuple[ok: bool, state: AmeServerHandshake, err: string] = (
-      ok: false, state: default(AmeServerHandshake), err: "")
+    answered: Answer[AmeServerHandshake] = default(Answer[AmeServerHandshake])
   result.hello = client.hello
   wireHello = decodeAmeClientHello(encodeAmeClientHello(client.hello))
   answered = answerAmeHandshake(wireHello, [initAmeTierPath(L, [t])],
@@ -103,12 +102,12 @@ proc runHandshake(sessionId: uint64, clientAuth, serverAuth: AmeAuthentication,
     result.err = answered.err
     return
   result.client = finishAmeHandshake(client, decodeAmeServerHello(L,
-    encodeAmeServerHello(answered.state.serverHello)), clientAuth, clientDesc,
+    encodeAmeServerHello(answered.value.serverHello)), clientAuth, clientDesc,
     clientKey, nowUnix)
   if not result.client.ok:
     result.err = result.client.err
     return
-  result.server = acceptAmeHandshake(answered.state, decodeAmeClientFinish(
+  result.server = acceptAmeHandshake(answered.value, decodeAmeClientFinish(
     encodeAmeClientFinish(result.client.finish)), nowUnix)
   result.err = result.server.err
   result.ok = result.server.ok

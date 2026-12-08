@@ -1,4 +1,27 @@
-Commit Message: The rest of the TCP/DAC twins: one address type, Answer[Datagram], one handshake driver, one AmeClient
+Commit Message: Answer[T] for every (ok, X, err) tuple (otter fix answers)
+
+## 2026-12-08 Answer[T] replaces the hand-made (ok, X, err) tuples
+
+Checked first, before any change: nimble test 1027 OK, 0 failed (as on 2026-12-06).
+Found: test_acme_protocol.nim passed but no task ran it; it is in `nimble test` now.
+
+```text
+  what                                             how many   by
+  -----------------------------------------------  ---------  ---------------------------
+  tuple[ok: bool, x: T, err: string] -> Answer[T]  92 sites   otter fix answers . --write
+    (return types, variables, parameters)          59 files
+  readers .x -> .value                             150 + 5    the same (README)
+  type mismatches answered by the compiler loop    55         the same (fromTuple for
+                                                                Tyr, Eir and Fylgia calls)
+  imports of protocols/containers/answer           15         the same
+```
+
+Fylgia-Utils pin moved e1944e5 -> cf0b107 (fromTuple: an old tuple of a routine in
+another repository, as an Answer).
+
+Not changed: 64 tuples with two or more values beside ok and err (they need a named
+object first) and 43 declared result objects. ANSWER SHAPES lists them.
+
 
 ## 2026-12-06 DONE: the rest of the TCP/DAC twins (the plan below)
 

@@ -21,6 +21,7 @@ import ../../types
 import ../../byte_codec
 import ./chunked_ops
 import runePragmas
+import protocols/containers/answer
 
 const
   maxResponseHeadBytes* = 65_536
@@ -94,18 +95,18 @@ proc parseHead(R: var ClientResponse; head: string) {.role: parser.} =
       return
     R.headers.add(one.h)
 
-proc decodeChunkedBody(body: string; cap: int): tuple[ok: bool, data: string,
-    err: string] {.role: parser.} =
+proc decodeChunkedBody(body: string; cap: int): Answer[string] {.
+    role: parser.} =
   ## body/cap: the bytes after the head, and the largest decoded size ->
   ## the decoded body, or why the framing is broken or cut.
   var
     d: ChunkedDecoder = initChunkedDecoder()
     r: ChunkedFeedResult = feedChunked(d, stringToBytes(body), int64(cap))
   if not r.ok:
-    return (false, "", "the chunked body is broken: " & r.err)
+    return refuse[string]("the chunked body is broken: " & r.err)
   if not r.done:
-    return (false, "", "the chunked body ends before its last chunk")
-  result = (true, bytesToString(r.data), "")
+    return refuse[string]("the chunked body ends before its last chunk")
+  result = answer(bytesToString(r.data))
 
 proc parseHttpClientResponse*(raw: string;
     maxBodyBytes: int = defaultMaxResponseBody): ClientResponse {.
@@ -117,7 +118,7 @@ proc parseHttpClientResponse*(raw: string;
     cl: string = ""
     n: int = 0
     rest: string = ""
-    dec: tuple[ok: bool, data: string, err: string] = (false, "", "")
+    dec: Answer[string] = default(Answer[string])
   result = ClientResponse(ok: false, status: 0, headers: @[], body: "", err: "")
   if e < 0 or e > maxResponseHeadBytes:
     result.err = "no complete response head (" & $raw.len & " bytes read)"
@@ -131,7 +132,7 @@ proc parseHttpClientResponse*(raw: string;
     if not dec.ok:
       result.err = dec.err
       return
-    result.body = dec.data
+    result.body = dec.value
   else:
     cl = result.headerValue("content-length")
     if cl.len > 0:

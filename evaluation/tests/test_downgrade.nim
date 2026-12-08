@@ -63,7 +63,7 @@ type
     layout: AmeSuiteLayout
     tier: AmeMaskTier
     client: AmeClientHandshake
-    answered: tuple[ok: bool, state: AmeServerHandshake, err: string]
+    answered: Answer[AmeServerHandshake]
     clientDone: AmeHandshakeResult
     rec: array[3, ByteSeq]   ## the wire bytes of records 1, 2, 3
 
@@ -142,7 +142,7 @@ proc honestRun(S: Setup): Honest {.role: orchestrator.} =
   H.rec[0] = encodeAmeClientHello(H.client.hello)
   H.answered = answerAmeHandshake(decodeAmeClientHello(H.rec[0]),
     [initAmeTierPath(H.layout, [H.tier])], S.sA, S.sDesc, S.sKey)
-  H.rec[1] = encodeAmeServerHello(H.answered.state.serverHello)
+  H.rec[1] = encodeAmeServerHello(H.answered.value.serverHello)
   var
     c0: AmeClientHandshake = H.client
   H.clientDone = finishAmeHandshake(c0, decodeAmeServerHello(H.layout, H.rec[1]),
@@ -181,7 +181,7 @@ proc runChanged(S: Setup, H: Honest, rec: int, pos: int,
   ## rec/pos/mask: change one byte of record `rec` (0, 1 or 2) on the wire and
   ## replay the steps from there, on copies of the honest state.
   var
-    answered: tuple[ok: bool, state: AmeServerHandshake, err: string] = H.answered
+    answered: Answer[AmeServerHandshake] = H.answered
     client: AmeClientHandshake = H.client
     cDone: AmeHandshakeResult = H.clientDone
     sDone: AmeHandshakeResult = AmeHandshakeResult()
@@ -195,7 +195,7 @@ proc runChanged(S: Setup, H: Honest, rec: int, pos: int,
         return fRefused
     if rec <= 1:
       var
-        sh: ByteSeq = encodeAmeServerHello(answered.state.serverHello)
+        sh: ByteSeq = encodeAmeServerHello(answered.value.serverHello)
       if rec == 1:
         sh = wire
       cDone = finishAmeHandshake(client, decodeAmeServerHello(H.layout, sh),
@@ -206,7 +206,7 @@ proc runChanged(S: Setup, H: Honest, rec: int, pos: int,
       fin: ByteSeq = encodeAmeClientFinish(cDone.finish)
     if rec == 2:
       fin = wire
-    sDone = acceptAmeHandshake(answered.state, decodeAmeClientFinish(fin), nowUnix)
+    sDone = acceptAmeHandshake(answered.value, decodeAmeClientFinish(fin), nowUnix)
     result = fateOf(H, cDone, sDone)
   except CatchableError:
     result = fRefused
@@ -301,8 +301,8 @@ proc setupNamed(n: int): Setup {.role: configurator.} =
   of 2: result = setupAm1p()
   else: result = setupAm1ps()
 
-proc answered(C: Setup, Sv: Setup, supportedKems: AmeKemAlgorithms): tuple[
-    ok: bool, state: AmeServerHandshake, err: string] {.role: orchestrator.} =
+proc answered(C: Setup, Sv: Setup, supportedKems: AmeKemAlgorithms): Answer[AmeServerHandshake] {.
+    role: orchestrator.} =
   ## C/Sv/supportedKems: a client of setup C says hello to a server of setup Sv
   ## that only lists the layout built from `supportedKems`.
   var
@@ -321,8 +321,7 @@ suite "downgrade by choosing a weaker mode or layout":
     var
       c: int = 0
       s: int = 0
-      r: tuple[ok: bool, state: AmeServerHandshake, err: string] = (
-        ok: false, state: default(AmeServerHandshake), err: "")
+      r: Answer[AmeServerHandshake] = default(Answer[AmeServerHandshake])
       refused: int = 0
     while c < 4:
       s = 0
@@ -340,8 +339,7 @@ suite "downgrade by choosing a weaker mode or layout":
   # {.testKind: tkEdgeCase, covers: "answerAmeHandshake".}
   test "a hello that lists an algorithm the responder does not offer is refused":
     var
-      r: tuple[ok: bool, state: AmeServerHandshake, err: string] = (
-        ok: false, state: default(AmeServerHandshake), err: "")
+      r: Answer[AmeServerHandshake] = default(Answer[AmeServerHandshake])
     r = answered(setupAm1a(), setupAm1a(), [akaX25519, akaMlKem768])
     check not r.ok
     check "does not offer" in r.err
@@ -364,8 +362,7 @@ suite "downgrade by choosing a weaker mode or layout":
         a = S.cA)
       hello: AmeClientHello = decodeAmeClientHello(
         encodeAmeClientHello(client.hello))
-      r: tuple[ok: bool, state: AmeServerHandshake, err: string] = (
-        ok: false, state: default(AmeServerHandshake), err: "")
+      r: Answer[AmeServerHandshake] = default(Answer[AmeServerHandshake])
     permissive.ameMinPqKems = 0
     check saved.ameMinPqKems == 1
     r = answerAmeHandshake(hello, [initAmeTierPath(L, [tierOf(L)])], S.sA,

@@ -57,21 +57,21 @@ suite "BFX2 External Bridge":
   test "external envelope roundtrip":
     var
       p0: ByteSeq = @[1'u8, 2'u8, 3'u8, 4'u8]
-      enc: tuple[ok: bool, packet: ByteSeq, err: string]
+      enc: Answer[ByteSeq]
       dec: ExternalDecodeResult
     enc = encodeExternalEnvelope(410'u16, 1'u16, p0, bfxFlagChecksum)
     check enc.ok
-    dec = decodeExternalEnvelope(enc.packet)
+    dec = decodeExternalEnvelope(enc.value)
     check dec.ok
-    check dec.envelope.schemaId == 410'u16
-    check dec.envelope.schemaVersion == 1'u16
-    check dec.envelope.payload == p0
+    check dec.value.schemaId == 410'u16
+    check dec.value.schemaVersion == 1'u16
+    check dec.value.payload == p0
 
   # {.testKind: tkEdgeCase.}
   test "reject non-external schema in bridge encode/decode":
     var
       p0: ByteSeq = @[9'u8, 8'u8]
-      enc: tuple[ok: bool, packet: ByteSeq, err: string]
+      enc: Answer[ByteSeq]
       dec: ExternalDecodeResult
       rawCore: ByteSeq
     enc = encodeExternalEnvelope(399'u16, 1'u16, p0)
@@ -88,7 +88,7 @@ suite "BFX2 External Bridge":
       packetHex: string
       meta: JsonNode
       payload: ByteSeq
-      enc: tuple[ok: bool, packet: ByteSeq, err: string]
+      enc: Answer[ByteSeq]
       dec: ExternalDecodeResult
     hexPath = joinPath(getCurrentDir(), "evaluation", "tests", "vectors", "bfx2_external", "ermine_schema_410_v2.hex")
     jsonPath = joinPath(getCurrentDir(), "evaluation", "tests", "vectors", "bfx2_external", "ermine_schema_410_v2.json")
@@ -102,7 +102,7 @@ suite "BFX2 External Bridge":
       uint16(meta["flags"].getInt())
     )
     check enc.ok
-    check bytesToHex(enc.packet) == packetHex
+    check bytesToHex(enc.value) == packetHex
     dec = decodeExternalEnvelope(parseHexBytes(packetHex))
     check dec.ok
-    check dec.envelope.schemaId == uint16(meta["schemaId"].getInt())
+    check dec.value.schemaId == uint16(meta["schemaId"].getInt())

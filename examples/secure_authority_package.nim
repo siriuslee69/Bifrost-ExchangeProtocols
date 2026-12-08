@@ -18,7 +18,7 @@ var
   tier: AmeMaskTier = fullAmeMaskTier(layout)
   path: AmeTierPath = initAmeTierPath(layout, [tier])
   client: AmeClientHandshake
-  server: tuple[ok: bool, state: AmeServerHandshake, err: string]
+  server: Answer[AmeServerHandshake]
   sender: AmeHandshakeResult
   receiver: AmeHandshakeResult
   plaintext: ByteSeq = newSeq[byte](8000)
@@ -46,9 +46,9 @@ receiverCert = issueAmeIdentityCertificate(authority, receiverKey, 2'u64,
 client = beginAmeHandshake(1'u64, layout, tier)
 server = answerAmeHandshake(client.hello, [path],
   initAmeCertificateAuthentication(root), receiverCert, receiverKey)
-sender = finishAmeHandshake(client, server.state.serverHello,
+sender = finishAmeHandshake(client, server.value.serverHello,
   initAmeCertificateAuthentication(root), senderCert, senderKey, 10'i64)
-receiver = acceptAmeHandshake(server.state, sender.finish, 10'i64)
+receiver = acceptAmeHandshake(server.value, sender.finish, 10'i64)
 
 for i in 0 ..< plaintext.len:
   plaintext[i] = uint8(i mod 251)

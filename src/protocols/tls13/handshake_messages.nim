@@ -5,6 +5,7 @@
 import ../types
 import ./[types, codec, hello]
 import runePragmas
+import protocols/containers/answer
 
 type
   Tls13CertificateEntry* = object
@@ -81,8 +82,8 @@ proc decodeAlpnSelection(A: openArray[byte], o, n: int,
   for i in 0 ..< nameLen:
     result.alpn[i] = char(A[o + 7 + i])
 
-proc decodeTls13EncryptedExtensions*(A: openArray[byte]): tuple[
-    ok: bool, alpn, err: string] {.role: parser,
+proc decodeTls13EncryptedExtensions*(A: openArray[byte]): Answer[string] {.
+    role: parser,
     tag: "tls|read|validation".} =
   ## A: EncryptedExtensions body without handshake header.
   var
@@ -98,9 +99,9 @@ proc decodeTls13EncryptedExtensions*(A: openArray[byte]): tuple[
       result.err = "TLS encrypted extension is incomplete"
       return
     if kind == 16:
-      alpn = decodeAlpnSelection(A, o, n, result.alpn.len > 0)
+      alpn = decodeAlpnSelection(A, o, n, result.value.len > 0)
       result.err = alpn.err
-      result.alpn = alpn.alpn
+      result.value = alpn.alpn
     if result.err.len > 0:
       return
     o = o + 4 + n
@@ -129,8 +130,8 @@ proc encodeTls13Certificate*(C: Tls13CertificateMessage): ByteSeq {.
     messageType: thtCertificate, body: body))
 
 proc decodeTls13Certificate*(A: openArray[byte], maxChainBytes: int =
-    tls13DefaultHandshakeLimit): tuple[ok: bool,
-    message: Tls13CertificateMessage, err: string] {.role: parser,
+    tls13DefaultHandshakeLimit): Answer[Tls13CertificateMessage] {.
+        role: parser,
     tag: "tls|read|validation".} =
   ## A/maxChainBytes: Certificate body and total DER resource bound.
   var
@@ -143,7 +144,7 @@ proc decodeTls13Certificate*(A: openArray[byte], maxChainBytes: int =
   if 1 + contextLen + 3 > A.len:
     result.err = "TLS Certificate request context is incomplete"
     return
-  result.message.requestContext = @A[1 ..< 1 + contextLen]
+  result.value.requestContext = @A[1 ..< 1 + contextLen]
   o = 1 + contextLen
   if not readU24(A, o, listLen):
     result.err = "TLS certificate_list length is incomplete"
@@ -171,8 +172,8 @@ proc decodeTls13Certificate*(A: openArray[byte], maxChainBytes: int =
       result.err = "TLS certificate entry extensions are invalid"
       return
     o = o + 2 + extLen
-    result.message.entries.add(entry)
-  result.ok = result.message.entries.len > 0
+    result.value.entries.add(entry)
+  result.ok = result.value.entries.len > 0
 
 proc encodeTls13CertificateVerify*(signature: openArray[byte],
     scheme: uint16 = tls13SignatureEd25519): ByteSeq {.

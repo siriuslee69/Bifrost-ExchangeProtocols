@@ -10,6 +10,7 @@ import ../types
 import ./[types, codec, hello, key_schedule, transcript, handshake_messages]
 import ../byte_codec
 import runePragmas
+import protocols/containers/answer
 
 type
   Tls13HandshakeState* = enum
@@ -73,9 +74,9 @@ proc runControlledTls13Handshake*(C: Tls13ControlledConfig):
     certParsed, rootParsed: X509ReadResult = default(X509ReadResult)
     certPolicy: X509VerifyResult = default(X509VerifyResult)
     certFlight: Tls13CertificateMessage = default(Tls13CertificateMessage)
-    certDecoded: tuple[ok: bool, message: Tls13CertificateMessage, err: string] = default(tuple[ok: bool, message: Tls13CertificateMessage, err: string])
+    certDecoded: Answer[Tls13CertificateMessage] = default(Answer[Tls13CertificateMessage])
     cvDecoded: tuple[ok: bool, signature: ByteSeq, scheme: uint16, err: string] = default(tuple[ok: bool, signature: ByteSeq, scheme: uint16, err: string])
-    eeDecoded: tuple[ok: bool, alpn, err: string] = default(tuple[ok: bool, alpn, err: string])
+    eeDecoded: Answer[string] = default(Answer[string])
     parsed: Tls13HandshakeResult = default(Tls13HandshakeResult)
     signature, serverVerify, clientVerify: ByteSeq = @[]
     i: int = 0
@@ -124,7 +125,7 @@ proc runControlledTls13Handshake*(C: Tls13ControlledConfig):
   serverTranscript.appendTls13Transcript(eeMsg)
   parsed = decodeTls13Handshake(eeMsg)
   eeDecoded = decodeTls13EncryptedExtensions(parsed.message.body)
-  if not parsed.ok or not eeDecoded.ok or eeDecoded.alpn != C.alpn:
+  if not parsed.ok or not eeDecoded.ok or eeDecoded.value != C.alpn:
     result.failHandshake("client rejected EncryptedExtensions")
     return
   clientTranscript.appendTls13Transcript(eeMsg)
@@ -134,11 +135,11 @@ proc runControlledTls13Handshake*(C: Tls13ControlledConfig):
   serverTranscript.appendTls13Transcript(certMsg)
   parsed = decodeTls13Handshake(certMsg)
   certDecoded = decodeTls13Certificate(parsed.message.body)
-  if not parsed.ok or not certDecoded.ok or certDecoded.message.entries.len != 1:
+  if not parsed.ok or not certDecoded.ok or certDecoded.value.entries.len != 1:
     result.failHandshake("client rejected Certificate message")
     return
   clientTranscript.appendTls13Transcript(certMsg)
-  certParsed = parseX509CertificateDer(certDecoded.message.entries[0].certificateDer)
+  certParsed = parseX509CertificateDer(certDecoded.value.entries[0].certificateDer)
   rootParsed = parseX509CertificateDer(C.pinnedRootCertificateDer)
   if not certParsed.ok or not rootParsed.ok:
     result.failHandshake("client could not parse controlled certificate chain")
@@ -200,7 +201,7 @@ proc runControlledTls13Handshake*(C: Tls13ControlledConfig):
   result.clientReadKeys = deriveTls13TrafficKeys(Ac.serverApplicationTraffic)
   result.serverWriteKeys = deriveTls13TrafficKeys(As.serverApplicationTraffic)
   result.serverReadKeys = deriveTls13TrafficKeys(As.clientApplicationTraffic)
-  result.selectedAlpn = eeDecoded.alpn
+  result.selectedAlpn = eeDecoded.value
   result.peerCertificate = certParsed.certificate
   result.clientState = thsConnected
   result.serverState = thsConnected

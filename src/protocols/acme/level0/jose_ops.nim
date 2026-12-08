@@ -27,6 +27,7 @@ import tyr/helpers/bigint
 import tyr/signatures/ecdsa_p256
 import ../../types
 import runePragmas
+import protocols/containers/answer
 
 proc b64u*(A: openArray[byte]): string {.role: dataWriter.} =
   ## A: bytes -> base64url without padding.
@@ -77,16 +78,16 @@ proc signingInput*(protectedJson, payloadJson: string): string {.
   ## -> the text that is signed: b64u(protected) "." b64u(payload).
   result = b64uText(protectedJson) & "." & b64uText(payloadJson)
 
-proc signEs256*(d: BigInt; input: string): tuple[ok: bool, sig: string,
-    err: string] {.role: math.} =
+proc signEs256*(d: BigInt; input: string): Answer[string] {.
+    role: math.} =
   ## d/input: the account's private scalar and the signing input -> the
   ## signature as b64u of r || s (32 + 32 bytes), as JWS wants it (not DER).
   var
     s: EcdsaSignResult = ecdsaSignP256(d, input.toOpenArrayByte(0, input.high))
   if not s.ok:
-    return (false, "", s.err)
-  result = (true, b64u(bigToBytesBe(s.signature.r, p256FieldBytes) &
-    bigToBytesBe(s.signature.s, p256FieldBytes)), "")
+    return refuse[string](s.err)
+  result = answer(b64u(bigToBytesBe(s.signature.r, p256FieldBytes) &
+    bigToBytesBe(s.signature.s, p256FieldBytes)))
 
 proc verifyEs256*(pub: P256AffinePoint; input, sig: string): bool {.role: math.} =
   ## pub/input/sig: a public key, a signing input and a b64u signature -> true
@@ -100,18 +101,18 @@ proc verifyEs256*(pub: P256AffinePoint; input, sig: string): bool {.role: math.}
     EcdsaSignature(r: bigFromBytesBe(raw.bytes[0 ..< 32]),
       s: bigFromBytesBe(raw.bytes[32 ..< 64])))
 
-proc jwsFlattened*(protectedJson, payloadJson: string; d: BigInt): tuple[
-    ok: bool, body: string, err: string] {.role: dataWriter.} =
+proc jwsFlattened*(protectedJson, payloadJson: string; d: BigInt): Answer[string] {.
+    role: dataWriter.} =
   ## protectedJson/payloadJson/d: the header, the request and the private
   ## scalar -> the request body: the flattened JSON serialization.
   var
     input: string = signingInput(protectedJson, payloadJson)
-    sig: tuple[ok: bool, sig: string, err: string] = signEs256(d, input)
+    sig: Answer[string] = signEs256(d, input)
   if not sig.ok:
-    return (false, "", sig.err)
-  result = (true, "{\"protected\":\"" & b64uText(protectedJson) &
+    return refuse[string](sig.err)
+  result = answer[string]("{\"protected\":\"" & b64uText(protectedJson) &
     "\",\"payload\":\"" & b64uText(payloadJson) & "\",\"signature\":\"" &
-    sig.sig & "\"}", "")
+    sig.value & "\"}")
 
 proc jsonString*(s: string): string {.role: dataWriter.} =
   ## s -> a JSON string literal with s escaped (a URL or a nonce from the

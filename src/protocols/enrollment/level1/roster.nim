@@ -137,8 +137,8 @@ proc takeRosterKeyList(A: openArray[uint8], o: var int,
     K.add(takeEnrollString(A, o))
     i = i + 1
 
-proc decodeGroupRoster*(A: openArray[uint8]): tuple[ok: bool,
-    roster: GroupRoster, err: string] {.role: parser.} =
+proc decodeGroupRoster*(A: openArray[uint8]): Answer[GroupRoster] {.
+    role: parser.} =
   ## A: roster bytes. Refuses a truncated or over-sized roster; never raises.
   var
     o: int = 0
@@ -149,16 +149,16 @@ proc decodeGroupRoster*(A: openArray[uint8]): tuple[ok: bool,
     pub: ByteSeq = @[]
   try:
     if takeEnrollU8(A, o) != enrollmentVersion:
-      return (ok: false, roster: R, err: "roster version is not supported")
+      return Answer[GroupRoster](ok: false, value: R, err: "roster version is not supported")
     R.enroller.authority = takeEnrollString(A, o)
     keyCount = takeEnrollU8(A, o)
     if keyCount == 0 or int(keyCount) > enrollmentMaxProofs:
-      return (ok: false, roster: R, err: "enroller signing-key count is invalid")
+      return Answer[GroupRoster](ok: false, value: R, err: "enroller signing-key count is invalid")
     while i < int(keyCount):
       alg = takeEnrollU8(A, o)
       if alg < uint8(ord(low(AmeSignatureAlgorithm))) or
           alg > uint8(ord(high(AmeSignatureAlgorithm))):
-        return (ok: false, roster: R, err: "enroller key algorithm is unknown")
+        return Answer[GroupRoster](ok: false, value: R, err: "enroller key algorithm is unknown")
       pub = takeEnrollBytes(A, o)
       R.enroller.signingKeys.add(AmeIdentitySigningKey(
         algorithm: AmeSignatureAlgorithm(alg), publicKey: pub))
@@ -166,5 +166,5 @@ proc decodeGroupRoster*(A: openArray[uint8]): tuple[ok: bool,
     takeRosterKeyList(A, o, R.predefined)
     takeRosterKeyList(A, o, R.added)
   except ValueError as e:
-    return (ok: false, roster: R, err: e.msg)
-  result = (ok: true, roster: R, err: "")
+    return Answer[GroupRoster](ok: false, value: R, err: e.msg)
+  result = answer(R)

@@ -592,10 +592,10 @@ proc clientMayReach(F: RelaySuperFastUdp, client: transport_types.TransportAddre
   ## is turned into the compact form per datagram, which is only paid while a
   ## restriction is set: the default rmOpen never gets here.
   var
-    src: tuple[ok: bool, src: SourceAddr, err: string] = sourceOfAddress(client)
+    src: Answer[SourceAddr] = sourceOfAddress(client)
   if not src.ok:
     return false
-  result = filterAllows(F.restriction, F.filter, src.src)
+  result = filterAllows(F.restriction, F.filter, src.value)
 
 proc setSuperFastBrake*(F: var RelaySuperFastUdp, level: uint8): tuple[
     ok: bool, err: string] {.role: actor, tag: "appApi|relay|udp".} =

@@ -115,8 +115,8 @@ type
 ## As on the server: an `Atomic` refuses to be copied, so it cannot be given a
 ## starting value here. Nim zeroes it.
 var
-  clientDeadline: Atomic[int64]
-  clientStop: Atomic[bool]
+  clientDeadline: Atomic[int64] = default(Atomic[int64])
+  clientStop: Atomic[bool] = default(Atomic[bool])
 
 proc sendOneDatagram(P: var SoakPeer, A: ByteSeq) {.role: dataWriter.} =
   ## P/A: one datagram put on the wire, with a failed send counted rather than

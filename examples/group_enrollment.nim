@@ -60,5 +60,5 @@ var
   back = decodeGroupEnrollment(wire)
   rosterWire = encodeGroupRoster(roster)
   rosterBack = decodeGroupRoster(rosterWire)
-echo "token round-trip:    ", back.ok and back.enrollment == aliceEnroll
-echo "roster round-trip:   ", rosterBack.ok and rosterBack.roster == roster
+echo "token round-trip:    ", back.ok and back.value == aliceEnroll
+echo "roster round-trip:   ", rosterBack.ok and rosterBack.value == roster

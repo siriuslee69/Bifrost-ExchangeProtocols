@@ -164,7 +164,7 @@ proc benchFastExtraFrame(payload: int, n: int): Timing =
   result.samples = newSeq[int64](n)
   R.addRelayTarget(idNas, "nas", ["phone"])
   sPhone = R.admitRelayNeighbour(phone.right, idPhone, "phone", at(idPhone),
-    acrDac).slot
+    acrDac).value
   discard R.admitRelayNeighbour(nas.right, idNas, "nas", at(idNas), acrDac)
   while i < n:
     prebuilt.add(sealAmeRouteForward(phone.left, idNas, body))

@@ -26,6 +26,7 @@ import ../level0/[jose_ops, reply_ops]
 import ../level1/session_ops
 import ../types
 import runePragmas
+import protocols/containers/answer
 
 const
   acmeNameLimit = 100
@@ -174,7 +175,7 @@ proc newOrder(S: var AcmeSession; names: seq[string]): tuple[ok: bool, url: stri
   result.ok = true
 
 proc finalize(S: var AcmeSession; order: AcmeOrder; orderUrl: string;
-    names: seq[string]; keyD: BigInt): tuple[ok: bool, certUrl: string, err: string] {.
+    names: seq[string]; keyD: BigInt): Answer[string] {.
     role: orchestrator.} =
   ## S/order/orderUrl/names/keyD: send the certificate request for the new key,
   ## wait for the CA to sign, -> the address of the certificate.
@@ -183,7 +184,7 @@ proc finalize(S: var AcmeSession; order: AcmeOrder; orderUrl: string;
     r: AcmeReply = AcmeReply()
     w: Polled = Polled()
     o: AcmeOrder = AcmeOrder()
-  result = (false, "", "")
+  result = default(Answer[string])
   if not q.ok:
     result.err = "request: " & q.err
     return
@@ -199,21 +200,21 @@ proc finalize(S: var AcmeSession; order: AcmeOrder; orderUrl: string;
   if not o.ok or o.certificate.len == 0:
     result.err = "the order is valid but names no certificate"
     return
-  result = (true, o.certificate, "")
+  result = answer(o.certificate)
 
-proc downloadChain(S: var AcmeSession; certUrl: string): tuple[ok: bool, pem: string,
-    err: string] {.role: dataFetcher.} =
+proc downloadChain(S: var AcmeSession; certUrl: string): Answer[string] {.
+    role: dataFetcher.} =
   ## S/certUrl: the certificate chain as text, at most 256 KiB.
   var
     r: AcmeReply = S.signedPost(certUrl, "", "application/pem-certificate-chain")
-  result = (false, "", "")
+  result = default(Answer[string])
   if not r.ok:
     result.err = "certificate: " & r.err
     return
   if r.body.len > acmeChainMaxBytes or "-----BEGIN CERTIFICATE-----" notin r.body:
     result.err = "certificate: the reply is no certificate chain, or too long"
     return
-  result = (true, r.body, "")
+  result = answer(r.body)
 
 proc proveAll(S: var AcmeSession; order: AcmeOrder; names: seq[string];
     H: AcmeHooks): AcmeStep {.role: orchestrator.} =
@@ -240,11 +241,11 @@ proc obtainCertificate*(cfg: AcmeConfig; key: AcmeAccountKey; names: seq[string]
     problem: string = namesProblem(names)
     o: tuple[ok: bool, url: string, order: AcmeOrder, err: string] = (false, "", AcmeOrder(), "")
     w: Polled = Polled()
-    fin: tuple[ok: bool, certUrl: string, err: string] = (false, "", "")
-    dl: tuple[ok: bool, pem: string, err: string] = (false, "", "")
+    fin: Answer[string] = default(Answer[string])
+    dl: Answer[string] = default(Answer[string])
     keyD: BigInt = p256RandomScalar()
     keyPem: string = encodeEcPrivateKeyPem(keyD)
-    loaded: tuple[ok: bool, cfg: Tls13ServerConfig, err: string] = (false, Tls13ServerConfig(), "")
+    loaded: Answer[Tls13ServerConfig] = default(Answer[Tls13ServerConfig])
   if problem.len > 0:
     return S.failWith(problem)
   if send.isNil:
@@ -266,11 +267,11 @@ proc obtainCertificate*(cfg: AcmeConfig; key: AcmeAccountKey; names: seq[string]
   fin = S.finalize(o.order, o.url, names, keyD)
   if not fin.ok:
     return S.failWith(fin.err)
-  dl = S.downloadChain(fin.certUrl)
+  dl = S.downloadChain(fin.value)
   if not dl.ok:
     return S.failWith(dl.err)
-  loaded = tls13ServerConfigFromPem(dl.pem, keyPem)
+  loaded = tls13ServerConfigFromPem(dl.value, keyPem)
   if not loaded.ok:
     return S.failWith("the certificate and the new key do not load together: " & loaded.err)
   S.log.add("certificate received and checked: it loads with the new key")
-  result = AcmeResult(ok: true, chainPem: dl.pem, keyPem: keyPem, log: S.log, err: "")
+  result = AcmeResult(ok: true, chainPem: dl.value, keyPem: keyPem, log: S.log, err: "")

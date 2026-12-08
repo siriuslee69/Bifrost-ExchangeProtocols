@@ -357,8 +357,8 @@ proc admitError(R: RelayNode, id: uint64,
 
 proc admitRelayNeighbour*(R: var RelayNode, S: AmeSession, id: uint64,
     identity: string, address: transport_types.TransportAddress,
-    carrier: AmeCarrier, router: bool = false): tuple[ok: bool, slot: int,
-    err: string] {.role: orchestrator, tag: "appApi".} =
+    carrier: AmeCarrier, router: bool = false): Answer[int] {.
+        role: orchestrator, tag: "appApi".} =
   ## R: node the neighbour joins.
   ## S: the link session; its handshake already completed.
   ## id: the neighbour's route id. identity: what its handshake proved.
@@ -369,8 +369,8 @@ proc admitRelayNeighbour*(R: var RelayNode, S: AmeSession, id: uint64,
   var
     err: string = admitError(R, id, address)
     slot: int = freeRelaySlot(R)
-    src: tuple[ok: bool, src: SourceAddr, err: string] = sourceOfAddress(address)
-  result.slot = -1
+    src: Answer[SourceAddr] = sourceOfAddress(address)
+  result.value = -1
   if err.len > 0:
     result.err = err
     return
@@ -378,12 +378,12 @@ proc admitRelayNeighbour*(R: var RelayNode, S: AmeSession, id: uint64,
     result.err = "relay address must be an IP address: " & src.err
     return
   R.neighbours[slot] = RelayNeighbour(used: true, id: id, identity: identity,
-    address: address, source: src.src, carrier: carrier, router: router,
+    address: address, source: src.value, carrier: carrier, router: router,
     session: S)
   setAmeInbox(R.neighbours[slot].session, ameNoInbox)
   R.bySource[address] = slot
   result.ok = true
-  result.slot = slot
+  result.value = slot
 
 proc releaseRelayNeighbour*(R: var RelayNode, slot: int) {.role: actor,
     tag: "appApi".} =

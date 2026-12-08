@@ -107,11 +107,11 @@ type
     state*: uint64
 
 var
-  soakTally*: array[SoakCounter, Atomic[uint64]]
+  soakTally*: array[SoakCounter, Atomic[uint64]] = default(array[SoakCounter, Atomic[uint64]])
     ## Every worker adds here. Reading a single counter while another thread
     ## writes it is fine -- the number is a rate, not a receipt.
   soakStart: MonoTime = getMonoTime()
-  soakLevels*: array[256, Atomic[uint64]]
+  soakLevels*: array[256, Atomic[uint64]] = default(array[256, Atomic[uint64]])
     ## One reading per worker, rather than one shared number. A level is a
     ## SNAPSHOT -- "how many peers are live right now" -- and several threads
     ## storing their own snapshot into one slot would leave the last writer's

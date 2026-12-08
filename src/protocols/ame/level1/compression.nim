@@ -117,7 +117,7 @@ proc decodeAmeCompressed*(A: openArray[uint8],
     plainLen: uint32 = 0'u32
     encodedLen: uint32 = 0'u32
     encoded: ByteSeq = @[]
-    decoded: tuple[ok: bool, payload: ByteSeq, err: string] = (false, @[], "")
+    decoded: Answer[ByteSeq] = default(Answer[ByteSeq])
   validateCompressionPolicy(p)
   if A.len < ameCompressionHeaderLen or A[0 .. 3] != ameCompressionMagic:
     raise newException(ValueError, "AME compression envelope identity mismatch")
@@ -147,9 +147,9 @@ proc decodeAmeCompressed*(A: openArray[uint8],
   if algorithm == aczNone:
     result = encoded
   else:
-    decoded = decodeRle(encoded)
+    decoded = fromTuple(decodeRle(encoded))
     if not decoded.ok:
       raise newException(ValueError, "AME Eir decompression failed: " & decoded.err)
-    result = decoded.payload
+    result = decoded.value
   if result.len != int(plainLen):
     raise newException(ValueError, "AME decompressed length mismatch")

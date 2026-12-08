@@ -25,6 +25,7 @@ import std/[json, strutils]
 import ../../http/level0/https_url_ops
 import ../../http/level1/client_response
 import runePragmas
+import protocols/containers/answer
 
 const
   acmeJsonMaxBytes* = 1_048_576
@@ -105,10 +106,10 @@ proc cleanText*(s: string; maxLen: int = 300): string {.role: sanitizer.} =
       return
     result.add(if c >= ' ' and c <= '~': c else: '?')
 
-proc parseJsonObject*(s: string): tuple[ok: bool, node: JsonNode, err: string] {.
+proc parseJsonObject*(s: string): Answer[JsonNode] {.
     role: parser.} =
   ## s: a reply body -> its JSON object, or why it is not one we read.
-  result = (false, nil, "")
+  result = default(Answer[JsonNode])
   if s.len > acmeJsonMaxBytes:
     result.err = "the reply is longer than " & $acmeJsonMaxBytes & " bytes"
     return
@@ -116,11 +117,11 @@ proc parseJsonObject*(s: string): tuple[ok: bool, node: JsonNode, err: string] {
     result.err = "the reply is nested deeper than " & $acmeJsonMaxDepth
     return
   try:
-    result.node = parseJson(s)
+    result.value = parseJson(s)
   except CatchableError:
     result.err = "the reply is not JSON"
     return
-  if result.node.kind != JObject:
+  if result.value.kind != JObject:
     result.err = "the reply is not a JSON object"
     return
   result.ok = true
@@ -143,14 +144,14 @@ proc isChallengeToken*(t: string): bool {.role: sanitizer.} =
 proc parseDirectory*(body: string; origin: HttpsUrl): AcmeDirectory {.role: parser.} =
   ## body/origin: the reply to GET <directory> and the directory's own address.
   var
-    j: tuple[ok: bool, node: JsonNode, err: string] = parseJsonObject(body)
+    j: Answer[JsonNode] = parseJsonObject(body)
   result = AcmeDirectory(ok: false)
   if not j.ok:
     result.err = "directory: " & j.err
     return
-  result.newNonce = textOf(j.node, "newNonce")
-  result.newAccount = textOf(j.node, "newAccount")
-  result.newOrder = textOf(j.node, "newOrder")
+  result.newNonce = textOf(j.value, "newNonce")
+  result.newAccount = textOf(j.value, "newAccount")
+  result.newOrder = textOf(j.value, "newOrder")
   if not (acceptUrl(result.newNonce, origin) and acceptUrl(result.newAccount, origin) and
       acceptUrl(result.newOrder, origin)):
     result.err = "directory: newNonce, newAccount and newOrder must be https addresses " &
@@ -178,21 +179,21 @@ proc urlList(N: JsonNode; key: string; origin: HttpsUrl; into: var seq[string]):
 proc parseOrder*(body: string; origin: HttpsUrl): AcmeOrder {.role: parser.} =
   ## body/origin: the reply about an order and the directory's own address.
   var
-    j: tuple[ok: bool, node: JsonNode, err: string] = parseJsonObject(body)
+    j: Answer[JsonNode] = parseJsonObject(body)
   result = AcmeOrder(ok: false)
   if not j.ok:
     result.err = "order: " & j.err
     return
-  result.status = textOf(j.node, "status")
-  result.finalize = textOf(j.node, "finalize")
-  result.certificate = textOf(j.node, "certificate")
+  result.status = textOf(j.value, "status")
+  result.finalize = textOf(j.value, "finalize")
+  result.certificate = textOf(j.value, "certificate")
   if result.status.len == 0 or not acceptUrl(result.finalize, origin):
     result.err = "order: no status, or no finalize address on the directory's host"
     return
   if result.certificate.len > 0 and not acceptUrl(result.certificate, origin):
     result.err = "order: the certificate address is not on the directory's host"
     return
-  if j.node.hasKey("authorizations") and not urlList(j.node, "authorizations",
+  if j.value.hasKey("authorizations") and not urlList(j.value, "authorizations",
       origin, result.authorizations):
     result.err = "order: the authorizations are not a list of addresses on the directory's host"
     return
@@ -208,21 +209,21 @@ proc parseAuthorization*(body: string; origin: HttpsUrl): AcmeAuthorization {.
   ## body/origin: the reply about one authorization. The http-01 challenge, when
   ## there is one, must have an address on the directory's host and a plain token.
   var
-    j: tuple[ok: bool, node: JsonNode, err: string] = parseJsonObject(body)
+    j: Answer[JsonNode] = parseJsonObject(body)
     id: JsonNode = nil
     c: AcmeChallenge = AcmeChallenge()
   result = AcmeAuthorization(ok: false)
   if not j.ok:
     result.err = "authorization: " & j.err
     return
-  result.status = textOf(j.node, "status")
-  id = (if j.node.hasKey("identifier"): j.node["identifier"] else: newJNull())
+  result.status = textOf(j.value, "status")
+  id = (if j.value.hasKey("identifier"): j.value["identifier"] else: newJNull())
   result.identifier = textOf(id, "value")
   if result.status.len == 0 or result.identifier.len == 0 or textOf(id, "type") != "dns":
     result.err = "authorization: no status, or the identifier is not a dns name"
     return
-  if j.node.hasKey("challenges") and j.node["challenges"].kind == JArray:
-    for e in j.node["challenges"]:
+  if j.value.hasKey("challenges") and j.value["challenges"].kind == JArray:
+    for e in j.value["challenges"]:
       c = challengeOf(e)
       result.challenges.add(c)
       if c.kind == "http-01" and not (acceptUrl(c.url, origin) and isChallengeToken(c.token)):
@@ -233,18 +234,18 @@ proc parseAuthorization*(body: string; origin: HttpsUrl): AcmeAuthorization {.
 proc problemType*(body: string): string {.role: parser.} =
   ## body: an error reply -> its "type" (urn:ietf:params:acme:error:...), "" if none.
   var
-    j: tuple[ok: bool, node: JsonNode, err: string] = parseJsonObject(body)
+    j: Answer[JsonNode] = parseJsonObject(body)
   if j.ok:
-    result = cleanText(textOf(j.node, "type"), 120)
+    result = cleanText(textOf(j.value, "type"), 120)
 
 proc problemText*(status: int; body: string): string {.role: parser.} =
   ## status/body: an error reply -> one printable line saying what the CA said.
   var
-    j: tuple[ok: bool, node: JsonNode, err: string] = parseJsonObject(body)
+    j: Answer[JsonNode] = parseJsonObject(body)
   result = "the CA answered " & $status
   if j.ok:
-    result.add(" (" & cleanText(textOf(j.node, "type"), 120) & "): " &
-      cleanText(textOf(j.node, "detail"), 300))
+    result.add(" (" & cleanText(textOf(j.value, "type"), 120) & "): " &
+      cleanText(textOf(j.value, "detail"), 300))
   elif body.len > 0:
     result.add(": " & cleanText(body, 120))
 
@@ -271,25 +272,25 @@ proc waitMs*(H: openArray[HttpHeaderPair]; pollMs: int): int {.role: parser.} =
 proc statusOf*(body: string): string {.role: parser.} =
   ## body: an order or authorization reply -> its "status", "" when unreadable.
   var
-    j: tuple[ok: bool, node: JsonNode, err: string] = parseJsonObject(body)
+    j: Answer[JsonNode] = parseJsonObject(body)
   if j.ok:
-    result = cleanText(textOf(j.node, "status"), 40)
+    result = cleanText(textOf(j.value, "status"), 40)
 
 proc failureDetail*(body: string): string {.role: parser.} =
   ## body: an order or authorization that went wrong -> what the CA says went
   ## wrong, from the first challenge that carries an "error", else from the
   ## object's own; "" when it says nothing.
   var
-    j: tuple[ok: bool, node: JsonNode, err: string] = parseJsonObject(body)
+    j: Answer[JsonNode] = parseJsonObject(body)
     e: JsonNode = nil
   if not j.ok:
     return
-  if j.node.hasKey("challenges") and j.node["challenges"].kind == JArray:
-    for c in j.node["challenges"]:
+  if j.value.hasKey("challenges") and j.value["challenges"].kind == JArray:
+    for c in j.value["challenges"]:
       if c.kind == JObject and c.hasKey("error"):
         e = c["error"]
         break
-  if e.isNil and j.node.hasKey("error"):
-    e = j.node["error"]
+  if e.isNil and j.value.hasKey("error"):
+    e = j.value["error"]
   if not e.isNil:
     result = cleanText(textOf(e, "type"), 120) & ": " & cleanText(textOf(e, "detail"), 300)

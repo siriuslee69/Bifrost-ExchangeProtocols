@@ -54,17 +54,16 @@ proc hold(client, server: AmeIdentityKey, standIn: AmeAuthentication): Held {.
     t: AmeMaskTier = fullAmeMaskTier(L)
     a: AmeAuthentication = initAmePinnedAuthentication(pinnedPeerIdentity(server))
     c: AmeClientHandshake = beginAmeHandshake(47'u64, L, t, a = a)
-    answered: tuple[ok: bool, state: AmeServerHandshake, err: string] = (
-      ok: false, state: default(AmeServerHandshake), err: "")
+    answered: Answer[AmeServerHandshake] = default(Answer[AmeServerHandshake])
     done: AmeHandshakeResult = default(AmeHandshakeResult)
   answered = answerAmeHandshake(decodeAmeClientHello(encodeAmeClientHello(
     c.hello)), [initAmeTierPath(L, [t])], standIn, descriptorOf(server), server)
   doAssert answered.ok, answered.err
   done = finishAmeHandshake(c, decodeAmeServerHello(L,
-    encodeAmeServerHello(answered.state.serverHello)), a,
+    encodeAmeServerHello(answered.value.serverHello)), a,
     descriptorOf(client), client, nowUnix)
   doAssert done.ok, done.err
-  result.server = answered.state
+  result.server = answered.value
   result.finish = decodeAmeClientFinish(encodeAmeClientFinish(done.finish))
   result.ok = true
 

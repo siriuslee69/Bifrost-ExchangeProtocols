@@ -999,13 +999,13 @@ That one object goes to every call. No other call is told the mode:
 ```nim
 var hello  = beginAmeHandshake(sessionId, layout, tier, a = auth)
 var server = answerAmeHandshake(hello.hello, supportedPaths, auth, cert, key)
-var client = finishAmeHandshake(hello, server.state.serverHello, auth, cert,
+var client = finishAmeHandshake(hello, server.value.serverHello, auth, cert,
   key, nowUnix)
-var done   = acceptAmeHandshake(server.state, client.finish, nowUnix)
+var done   = acceptAmeHandshake(server.value, client.finish, nowUnix)
 ```
 
 `acceptAmeHandshake` takes no `auth`. It uses the `auth` that
-`answerAmeHandshake` matched to the hello and stored in `server.state`. The
+`answerAmeHandshake` matched to the hello and stored in `server.value`. The
 two responder steps can therefore never run with different secrets.
 
 `cert` and `key` are this endpoint's own certificate and signing key. **AM1P
@@ -1014,8 +1014,8 @@ no signing key:
 
 ```nim
 var server = answerAmeHandshake(hello.hello, supportedPaths, auth)
-var client = finishAmeHandshake(hello, server.state.serverHello, auth)
-var done   = acceptAmeHandshake(server.state, client.finish)
+var client = finishAmeHandshake(hello, server.value.serverHello, auth)
+var done   = acceptAmeHandshake(server.value, client.finish)
 ```
 
 #### Which mode protects against what

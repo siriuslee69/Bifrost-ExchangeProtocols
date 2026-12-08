@@ -23,6 +23,7 @@ import std/[base64, strutils]
 
 import ./dkim_crypto
 import runePragmas
+import protocols/containers/answer
 
 type
   MailHeader* {.role: preparedData, tag: "mail|types".} = object
@@ -118,7 +119,7 @@ proc signingInput(H: seq[MailHeader], names: openArray[string], dkimValue: strin
 
 proc buildDkimHeader*(data, domain, selector, privateKeyPem: string,
     unixTime: int64, names: openArray[string] = ["From", "To", "Subject", "Date",
-    "Message-ID"]): tuple[ok: bool, header, err: string] {.role: truthBuilder,
+    "Message-ID"]): Answer[string] {.role: truthBuilder,
     tag: "mail|appApi|cryptoBoundary".} =
   ## data: the mail. domain/selector: where the public key is published.
   ## privateKeyPem/unixTime: the signing key and the clock. names: which headers
@@ -133,10 +134,10 @@ proc buildDkimHeader*(data, domain, selector, privateKeyPem: string,
     if pickHeader(parts.headers, n) >= 0:
       present.add(n.toLowerAscii())
   if "from" notin present:
-    return (false, "", "a mail without a From header cannot be signed")
+    return refuse[string]("a mail without a From header cannot be signed")
   v = " v=1; a=rsa-sha256; c=relaxed/relaxed; d=" & domain & "; s=" & selector &
     "; t=" & $unixTime & "; h=" & present.join(":") & "; bh=" & bh & "; b="
   signed = dkimSignRsaSha256(signingInput(parts.headers, present, v), privateKeyPem)
   if not signed.ok:
-    return (false, "", signed.err)
-  result = (true, "DKIM-Signature:" & v & encode(signed.signature) & "\r\n", "")
+    return refuse[string](signed.err)
+  result = answer[string]("DKIM-Signature:" & v & encode(signed.signature) & "\r\n")

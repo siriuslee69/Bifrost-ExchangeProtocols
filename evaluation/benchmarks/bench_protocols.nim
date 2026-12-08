@@ -67,7 +67,7 @@ proc normalizeBenchName(name: string): string {.role: sanitizer.} =
 
 proc parseOnlyList(raw: string): seq[string] {.role: parser.} =
   for part in raw.split(','):
-    let name = normalizeBenchName(part)
+    var name = normalizeBenchName(part)
     if name.len > 0:
       result.add(name)
 
@@ -98,7 +98,7 @@ proc parseArgs(): BenchConfig {.role: dataFetcher.} =
       raise newException(ValueError, "unsupported benchmark flag: " & arg)
 
 proc shouldRun(cfg: BenchConfig, name: string): bool {.role: parser.} =
-  let normalized = normalizeBenchName(name)
+  var normalized = normalizeBenchName(name)
   if cfg.only.len == 0:
     return true
   for candidate in cfg.only:
@@ -113,7 +113,7 @@ proc hexByte(b: uint8): string {.role: helper.} =
   result[1] = digits[int(b and 0x0f'u8)]
 
 proc sampleWireHex(A: openArray[uint8], maxBytes: int = 8): string {.role: helper.} =
-  let limit = min(A.len, maxBytes)
+  var limit = min(A.len, maxBytes)
   for i in 0 ..< limit:
     if i > 0:
       result.add(' ')
@@ -122,7 +122,7 @@ proc sampleWireHex(A: openArray[uint8], maxBytes: int = 8): string {.role: helpe
     result.add(" ...")
 
 proc buildAmeBenchAad(): ByteSeq {.role: configurator.} =
-  var h: AmeFrameHeader
+  var h: AmeFrameHeader = default(AmeFrameHeader)
   h = initAmeFrameHeader(ampkLaneData, amcUserdata, 0'u8,
     7'u64, 1'u32, 5'u32, 3'u32)
   result = encodeAmeFrameHeader(h)
@@ -172,10 +172,10 @@ proc benchAmeProtect(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
     auth: AmeAuthPackage = exactBenchAuth(@[byte 1, 2, 3, 4, 5, 6, 7, 8])
     payload: ByteSeq = buildPayload(cfg.payloadBytes)
     aad: ByteSeq = buildAmeBenchAad()
-    sealed: tuple[message: AmeProtectedMessage, nonce: ByteSeq]
-    env: AmeProtectedMessage
-    startedAt: MonoTime
-    endedAt: MonoTime
+    sealed: tuple[message: AmeProtectedMessage, nonce: ByteSeq] = default(tuple[message: AmeProtectedMessage, nonce: ByteSeq])
+    env: AmeProtectedMessage = default(AmeProtectedMessage)
+    startedAt: MonoTime = default(MonoTime)
+    endedAt: MonoTime = default(MonoTime)
   for _ in 0 ..< cfg.warmup:
     sealed = protectAmeMessage(auth.current.layout, auth.current.tier,
       auth.current.exchange,
@@ -201,10 +201,10 @@ proc benchAmeOpen(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
       @[byte 11, 12, 13, 14, 15, 16, 17, 18])
     payload: ByteSeq = buildPayload(cfg.payloadBytes)
     aad: ByteSeq = buildAmeBenchAad()
-    sealed: tuple[message: AmeProtectedMessage, nonce: ByteSeq]
-    opened: tuple[ok: bool, payload: ByteSeq]
-    startedAt: MonoTime
-    endedAt: MonoTime
+    sealed: tuple[message: AmeProtectedMessage, nonce: ByteSeq] = default(tuple[message: AmeProtectedMessage, nonce: ByteSeq])
+    opened: tuple[ok: bool, payload: ByteSeq] = default(tuple[ok: bool, payload: ByteSeq])
+    startedAt: MonoTime = default(MonoTime)
+    endedAt: MonoTime = default(MonoTime)
   sealed = protectAmeMessage(auth.current.layout, auth.current.tier,
     auth.current.exchange,
     payload, aad)
@@ -238,13 +238,13 @@ proc buildDacBenchChunk(payload: ByteSeq): DacShard {.role: configurator.} =
   result = dataShard(9'u64, 5'u32, 1'u16, 0'u32, payload)
 
 proc benchDacEncode(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
-  let
+  var
     payload = buildPayload(cfg.payloadBytes)
     c = buildDacBenchChunk(payload)
   var
-    frame: ByteSeq
-    startedAt: MonoTime
-    endedAt: MonoTime
+    frame: ByteSeq = default(ByteSeq)
+    startedAt: MonoTime = default(MonoTime)
+    endedAt: MonoTime = default(MonoTime)
   for _ in 0 ..< cfg.warmup:
     frame = encodeDacShard(c)
     mixSinkBytes(frame)
@@ -259,13 +259,13 @@ proc mixSinkUint(v: SomeInteger) {.role: helper.} =
   benchSink = (benchSink shl 9) xor uint64(v)
 
 proc benchDacDecode(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
-  let
+  var
     payload = buildPayload(cfg.payloadBytes)
     frame = encodeDacShard(buildDacBenchChunk(payload))
   var
-    decoded: DacShard
-    startedAt: MonoTime
-    endedAt: MonoTime
+    decoded: DacShard = default(DacShard)
+    startedAt: MonoTime = default(MonoTime)
+    endedAt: MonoTime = default(MonoTime)
   for _ in 0 ..< cfg.warmup:
     decoded = decodeDacShard(dskData, frame)
     mixSinkBytes(decoded.payload)
@@ -279,11 +279,11 @@ proc benchDacDecode(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
   result = initResult("dac_decode", cfg, frame.len, frame, startedAt, endedAt)
 
 proc benchBfx2Encode(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
-  let payload = buildPayload(cfg.payloadBytes)
+  var payload = buildPayload(cfg.payloadBytes)
   var
-    envelope: ByteSeq
-    startedAt: MonoTime
-    endedAt: MonoTime
+    envelope: ByteSeq = default(ByteSeq)
+    startedAt: MonoTime = default(MonoTime)
+    endedAt: MonoTime = default(MonoTime)
   for _ in 0 ..< cfg.warmup:
     envelope = encodeBfxEnvelope(0x1201'u16, 1'u16, payload)
     mixSinkBytes(envelope)
@@ -295,13 +295,13 @@ proc benchBfx2Encode(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
   result = initResult("bfx2_encode", cfg, envelope.len, envelope, startedAt, endedAt)
 
 proc benchBfx2Decode(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
-  let
+  var
     payload = buildPayload(cfg.payloadBytes)
     envelope = encodeBfxEnvelope(0x1201'u16, 1'u16, payload)
   var
-    decoded: tuple[ok: bool, header: BfxHeader, payload: ByteSeq, err: string]
-    startedAt: MonoTime
-    endedAt: MonoTime
+    decoded: tuple[ok: bool, header: BfxHeader, payload: ByteSeq, err: string] = default(tuple[ok: bool, header: BfxHeader, payload: ByteSeq, err: string])
+    startedAt: MonoTime = default(MonoTime)
+    endedAt: MonoTime = default(MonoTime)
   for _ in 0 ..< cfg.warmup:
     decoded = decodeBfxEnvelope(envelope)
     if not decoded.ok:
@@ -331,10 +331,10 @@ proc benchAmeDacSeal(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
     auth: AmeAuthPackage = exactBenchAuth(
       @[byte 21, 22, 23, 24, 25, 26, 27, 28])
     payload: ByteSeq = buildPayload(cfg.payloadBytes)
-    sender: AmeSession
-    frame: ByteSeq
-    startedAt: MonoTime
-    endedAt: MonoTime
+    sender: AmeSession = default(AmeSession)
+    frame: ByteSeq = default(ByteSeq)
+    startedAt: MonoTime = default(MonoTime)
+    endedAt: MonoTime = default(MonoTime)
   sender = initBenchAmeSession(auth, 8)
   for _ in 0 ..< cfg.warmup:
     frame = sealAmeFrame(sender, acrDac, payload)
@@ -354,14 +354,14 @@ proc benchAmeDacOpen(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
     peerAuth: AmeAuthPackage = exactBenchAuth(
       @[byte 31, 32, 33, 34, 35, 36, 37, 38], aerResponder)
     payload: ByteSeq = buildPayload(cfg.payloadBytes)
-    warmupSender: AmeSession
-    warmupReceiver: AmeSession
-    sender: AmeSession
-    receiver: AmeSession
-    frames: seq[ByteSeq]
-    opened: Answer[AmePacket]
-    startedAt: MonoTime
-    endedAt: MonoTime
+    warmupSender: AmeSession = default(AmeSession)
+    warmupReceiver: AmeSession = default(AmeSession)
+    sender: AmeSession = default(AmeSession)
+    receiver: AmeSession = default(AmeSession)
+    frames: seq[ByteSeq] = @[]
+    opened: Answer[AmePacket] = default(Answer[AmePacket])
+    startedAt: MonoTime = default(MonoTime)
+    endedAt: MonoTime = default(MonoTime)
   warmupSender = initBenchAmeSession(auth, max(cfg.warmup, 8))
   warmupReceiver = initBenchAmeSession(peerAuth, max(cfg.warmup, 8))
   for _ in 0 ..< cfg.warmup:
@@ -423,11 +423,11 @@ proc benchFomkeSeal(cfg: BenchConfig, layered: bool,
       if layered: layeredBenchAuth(@[byte 41, 42, 43, 44, 45, 46, 47, 48])
       else: exactBenchAuth(@[byte 41, 42, 43, 44, 45, 46, 47, 48])
     state: FomkeState = initBenchFomke(auth)
-    cache: FomkeSendCache
+    cache: FomkeSendCache = default(FomkeSendCache)
     payload: ByteSeq = buildPayload(cfg.payloadBytes)
-    message: FomkeMessage
-    startedAt: MonoTime
-    endedAt: MonoTime
+    message: FomkeMessage = default(FomkeMessage)
+    startedAt: MonoTime = default(MonoTime)
+    endedAt: MonoTime = default(MonoTime)
   if prepared and cfg.warmup > 0:
     cache = prepareFomkeSendCache(state, cfg.warmup)
     for _ in 0 ..< cfg.warmup:
@@ -471,9 +471,9 @@ proc benchFomkePrepare8(cfg: BenchConfig, layered: bool,
       if layered: layeredBenchAuth(@[byte 51, 52, 53, 54, 55, 56, 57, 58])
       else: exactBenchAuth(@[byte 51, 52, 53, 54, 55, 56, 57, 58])
     state: FomkeState = initBenchFomke(auth)
-    cache: FomkeSendCache
-    startedAt: MonoTime
-    endedAt: MonoTime
+    cache: FomkeSendCache = default(FomkeSendCache)
+    startedAt: MonoTime = default(MonoTime)
+    endedAt: MonoTime = default(MonoTime)
     cacheBytes: int = 0
     sample: ByteSeq = @[]
   for _ in 0 ..< cfg.warmup:
@@ -497,7 +497,7 @@ proc nsPerOp(r: BenchResult): float {.role: math.} =
   result = float(r.totalNs) / float(r.iterations)
 
 proc mibPerSec(r: BenchResult): float {.role: math.} =
-  let totalPayloadBytes = float(r.payloadBytes) * float(r.iterations)
+  var totalPayloadBytes = float(r.payloadBytes) * float(r.iterations)
   result = totalPayloadBytes / (1024.0 * 1024.0) / (float(r.totalNs) / 1_000_000_000.0)
 
 proc printResults(results: openArray[BenchResult]) {.role: dataWriter.} =
@@ -529,7 +529,7 @@ proc printResults(results: openArray[BenchResult]) {.role: dataWriter.} =
 proc ensureDir(path: string) {.role: helper.} =
   if path.len == 0 or dirExists(path):
     return
-  let parent = parentDir(path)
+  var parent = parentDir(path)
   if parent.len > 0 and parent != path and not dirExists(parent):
     ensureDir(parent)
   createDir(path)
@@ -540,7 +540,7 @@ proc opsPerSec(r: BenchResult): float {.role: math.} =
 proc writeJsonResults(path: string, cfg: BenchConfig,
     results: openArray[BenchResult]) {.role: dataWriter.} =
   var
-    root: JsonNode
+    root: JsonNode = default(JsonNode)
     rows: JsonNode = newJArray()
   for r in results:
     rows.add(%*{
@@ -562,14 +562,15 @@ proc writeJsonResults(path: string, cfg: BenchConfig,
     "payload_bytes": cfg.payloadBytes,
     "results": rows,
   }
-  let dir = splitFile(path).dir
+  var dir = splitFile(path).dir
   if dir.len > 0:
     ensureDir(dir)
   writeFile(path, pretty(root))
 
 proc main() {.role: metaOrchestrator.} =
-  let cfg = parseArgs()
-  var results: seq[BenchResult] = @[]
+  var
+    cfg = parseArgs()
+    results: seq[BenchResult] = @[]
   if shouldRun(cfg, "ame_protect"):
     results.add(benchAmeProtect(cfg))
   if shouldRun(cfg, "ame_open"):

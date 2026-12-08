@@ -33,18 +33,18 @@ proc printUsage() {.role: actor, tag: "enrollment|cli".} =
   echo "  list FILE          show the enroller and both key lists"
   echo "  remove FILE KEYID  take a hand-added key back out"
 
-proc fileBytes(path: string): tuple[ok: bool, bytes: ByteSeq, err: string] {.
+proc fileBytes(path: string): Answer[ByteSeq] {.
     role: dataFetcher, tag: "enrollment|cli".} =
   ## path: the file to read, as bytes. ok=false when it cannot be read.
   var
     s: string = ""
   if not fileExists(path):
-    return (ok: false, bytes: @[], err: "no such file: " & path)
+    return refuse[ByteSeq]("no such file: " & path)
   try:
     s = readFile(path)
   except CatchableError as e:
-    return (ok: false, bytes: @[], err: "cannot read " & path & ": " & e.msg)
-  result = (ok: true, bytes: stringToBytes(s), err: "")
+    return refuse[ByteSeq]("cannot read " & path & ": " & e.msg)
+  result = answer(stringToBytes(s))
 
 proc writeFileBytes(path: string, B: ByteSeq): tuple[ok: bool, err: string] {.
     role: dataWriter, tag: "enrollment|cli".} =
@@ -55,15 +55,15 @@ proc writeFileBytes(path: string, B: ByteSeq): tuple[ok: bool, err: string] {.
     return (ok: false, err: "cannot write " & path & ": " & e.msg)
   result = (ok: true, err: "")
 
-proc loadRoster(path: string): tuple[ok: bool, roster: GroupRoster,
-    err: string] {.role: orchestrator, tag: "enrollment|cli".} =
+proc loadRoster(path: string): Answer[GroupRoster] {.
+    role: orchestrator, tag: "enrollment|cli".} =
   ## path: read and decode the roster file.
   var
-    got: tuple[ok: bool, bytes: ByteSeq, err: string] = (false, @[], "")
+    got: Answer[ByteSeq] = default(Answer[ByteSeq])
   got = fileBytes(path)
   if not got.ok:
-    return (ok: false, roster: GroupRoster(), err: got.err)
-  result = decodeGroupRoster(got.bytes)
+    return refuse[GroupRoster](got.err)
+  result = decodeGroupRoster(got.value)
 
 proc cmdInit(file, name: string): tuple[ok: bool, err: string] {.
     role: orchestrator, tag: "enrollment|cli".} =
@@ -91,17 +91,16 @@ proc cmdAdd(file, keyId: string): tuple[ok: bool, err: string] {.
     role: orchestrator, tag: "enrollment|cli".} =
   ## file/keyId: admit this public key by hand, then save the roster.
   var
-    got: tuple[ok: bool, roster: GroupRoster, err: string] = (false,
-      GroupRoster(), "")
+    got: Answer[GroupRoster] = default(Answer[GroupRoster])
     added: tuple[ok: bool, err: string] = (false, "")
     wrote: tuple[ok: bool, err: string] = (false, "")
   got = loadRoster(file)
   if not got.ok:
     return (ok: false, err: got.err)
-  added = addRosterKey(got.roster, keyId)
+  added = addRosterKey(got.value, keyId)
   if not added.ok:
     return added
-  wrote = writeFileBytes(file, encodeGroupRoster(got.roster))
+  wrote = writeFileBytes(file, encodeGroupRoster(got.value))
   if not wrote.ok:
     return wrote
   echo "added ", keyId
@@ -111,21 +110,20 @@ proc cmdList(file: string): tuple[ok: bool, err: string] {.
     role: orchestrator, tag: "enrollment|cli".} =
   ## file: show the enroller and both key lists.
   var
-    got: tuple[ok: bool, roster: GroupRoster, err: string] = (false,
-      GroupRoster(), "")
+    got: Answer[GroupRoster] = default(Answer[GroupRoster])
     i: int = 0
   got = loadRoster(file)
   if not got.ok:
     return (ok: false, err: got.err)
-  echo "enroller:   ", got.roster.enroller.authority
-  echo "predefined: ", got.roster.predefined.len
-  while i < got.roster.predefined.len:
-    echo "  ", got.roster.predefined[i]
+  echo "enroller:   ", got.value.enroller.authority
+  echo "predefined: ", got.value.predefined.len
+  while i < got.value.predefined.len:
+    echo "  ", got.value.predefined[i]
     i = i + 1
-  echo "added:      ", got.roster.added.len
+  echo "added:      ", got.value.added.len
   i = 0
-  while i < got.roster.added.len:
-    echo "  ", got.roster.added[i]
+  while i < got.value.added.len:
+    echo "  ", got.value.added[i]
     i = i + 1
   result = (ok: true, err: "")
 
@@ -133,17 +131,16 @@ proc cmdRemove(file, keyId: string): tuple[ok: bool, err: string] {.
     role: orchestrator, tag: "enrollment|cli".} =
   ## file/keyId: take this hand-added key back out, then save the roster.
   var
-    got: tuple[ok: bool, roster: GroupRoster, err: string] = (false,
-      GroupRoster(), "")
+    got: Answer[GroupRoster] = default(Answer[GroupRoster])
     removed: tuple[ok: bool, err: string] = (false, "")
     wrote: tuple[ok: bool, err: string] = (false, "")
   got = loadRoster(file)
   if not got.ok:
     return (ok: false, err: got.err)
-  removed = removeRosterKey(got.roster, keyId)
+  removed = removeRosterKey(got.value, keyId)
   if not removed.ok:
     return removed
-  wrote = writeFileBytes(file, encodeGroupRoster(got.roster))
+  wrote = writeFileBytes(file, encodeGroupRoster(got.value))
   if not wrote.ok:
     return wrote
   echo "removed ", keyId

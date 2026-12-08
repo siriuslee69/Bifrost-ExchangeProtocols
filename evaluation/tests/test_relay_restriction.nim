@@ -53,11 +53,11 @@ proc rtSetup(seed: byte): RtNet =
   result.R.addRelayTarget(rtLaptop, "laptop", ["phone", "nas"])
   result.R.addRelayTarget(rtPhone, "phone", ["nas", "laptop"])
   result.sPhone = result.R.admitRelayNeighbour(result.phone.right, rtPhone,
-    "phone", at(rtPhone), acrDac).slot
+    "phone", at(rtPhone), acrDac).value
   result.sLaptop = result.R.admitRelayNeighbour(result.laptop.right, rtLaptop,
-    "laptop", at(rtLaptop), acrDac).slot
+    "laptop", at(rtLaptop), acrDac).value
   result.sNas = result.R.admitRelayNeighbour(result.nas.right, rtNas,
-    "nas", at(rtNas), acrDac).slot
+    "nas", at(rtNas), acrDac).value
 
 proc rtAnswer(step: RelayStep): ByteSeq =
   ## step: the one frame the relay answered with.
@@ -65,7 +65,7 @@ proc rtAnswer(step: RelayStep): ByteSeq =
 
 proc srcOf(id: uint64): SourceAddr =
   ## id: a test device; its address as the relay compares it.
-  result = sourceOfAddress(at(id)).src
+  result = sourceOfAddress(at(id)).value
 
 suite "restriction codec":
 
@@ -91,9 +91,8 @@ suite "restriction codec":
   test "the whole book survives encode and decode, IPv4 and IPv6 alike":
     var
       B: RestrictionBook = RestrictionBook()
-      enc: tuple[ok: bool, bytes: ByteSeq, err: string] = (false, @[], "")
-      back: tuple[ok: bool, book: RestrictionBook, err: string] = (false,
-        RestrictionBook(), "")
+      enc: Answer[ByteSeq] = default(Answer[ByteSeq])
+      back: Answer[RestrictionBook] = default(Answer[RestrictionBook])
     B.group.members = @["phone", "laptop"]
     B.group.endpoints = @["nas"]
     B.group.links = @[GroupLink(member: 0, endpoint: 0),
@@ -103,22 +102,22 @@ suite "restriction codec":
       allowed: @[sourceOf("2001:db8::1", 47656'u16).src, anySource(0)]))]
     enc = encodeBook(B)
     check enc.ok
-    back = decodeBook(enc.bytes)
+    back = decodeBook(enc.value)
     check back.ok
-    check back.book == B
+    check back.value == B
 
   # {.testKind: tkEdgeCase, covers: "decodeBook".}
   test "a link into a member the book does not hold is refused":
     var
       B: RestrictionBook = RestrictionBook()
-      enc: tuple[ok: bool, bytes: ByteSeq, err: string] = (false, @[], "")
+      enc: Answer[ByteSeq] = default(Answer[ByteSeq])
     B.group.members = @["phone"]
     B.group.endpoints = @["nas"]
     B.group.links = @[GroupLink(member: 3, endpoint: 0)]
     enc = encodeBook(B)
     check enc.ok
-    check not decodeBook(enc.bytes).ok
-    check decodeBook(enc.bytes).err.contains("does not hold")
+    check not decodeBook(enc.value).ok
+    check decodeBook(enc.value).err.contains("does not hold")
 
 suite "restriction modes, as rules":
 

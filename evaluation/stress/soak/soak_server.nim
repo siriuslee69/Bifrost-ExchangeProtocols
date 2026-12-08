@@ -111,11 +111,11 @@ type
 ## zeroes them, and `initLock` finishes the job for the locks before any
 ## thread is started.
 var
-  dropSamples: Atomic[int]
-  handovers: array[32, SoakHandover]
-  handoverReady: array[32, Atomic[bool]]
-  serverDeadline: Atomic[int64]
-  serverStop: Atomic[bool]
+  dropSamples: Atomic[int] = default(Atomic[int])
+  handovers: array[32, SoakHandover] = default(array[32, SoakHandover])
+  handoverReady: array[32, Atomic[bool]] = default(array[32, Atomic[bool]])
+  serverDeadline: Atomic[int64] = default(Atomic[int64])
+  serverStop: Atomic[bool] = default(Atomic[bool])
 
 proc pushAdmission(slot: int, a: sink SoakAdmission) {.role: dataWriter.} =
   ## slot/a: which worker's queue, and the session being handed over.
@@ -204,7 +204,7 @@ proc drainAdmissions(E: var AmeDacEndpoint, slot: int,
   var
     A: seq[SoakAdmission] = takeAdmissions(slot)
     i: int = 0
-    r: tuple[ok: bool, slot: int, err: string] = (false, -1, "")
+    r: Answer[int] = Answer[int](ok: false, value: -1, err: "")
   while i < A.len:
     r = admitAmeDacPeer(E.relay, dacKeyFromAddress(A[i].remote), A[i].session,
       nowMs)

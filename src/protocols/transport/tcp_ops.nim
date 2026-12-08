@@ -212,16 +212,16 @@ proc sendTcpFrame*(sock: Socket, bs: ByteSeq,
     writeAllSocket(sock, body)
 
 proc recvExact(sock: Socket, n, timeoutMs: int):
-    tuple[ok: bool, data: string, err: string] {.role: helper.} =
+    Answer[string] {.role: helper.} =
   ## sock: connected TCP socket.
   ## n: exact number of bytes to read.
   ## timeoutMs: per-read timeout.
   var
     chunk: string = ""
-  result.data = ""
-  while result.data.len < n:
+  result.value = ""
+  while result.value.len < n:
     try:
-      chunk = sock.recv(n - result.data.len, timeoutMs)
+      chunk = sock.recv(n - result.value.len, timeoutMs)
     except CatchableError as e:
       result.ok = false
       result.err = e.msg
@@ -230,7 +230,7 @@ proc recvExact(sock: Socket, n, timeoutMs: int):
       result.ok = false
       result.err = ""
       return
-    result.data.add(chunk)
+    result.value.add(chunk)
   result.ok = true
   result.err = ""
 
@@ -241,8 +241,8 @@ proc recvTcpFrame*(sock: Socket, timeoutMs: int,
     head: string = ""
     body: string = ""
     n: uint32 = 0'u32
-    exact: tuple[ok: bool, data: string, err: string] =
-      (ok: false, data: "", err: "")
+    exact: Answer[string] =
+      default(Answer[string])
   exact = recvExact(sock, 4, timeoutMs)
   if not exact.ok:
     result.ok = false
@@ -251,7 +251,7 @@ proc recvTcpFrame*(sock: Socket, timeoutMs: int,
     else:
       result.err = "failed to read frame length"
     return
-  head = exact.data
+  head = exact.value
   n = decodeLen32(head)
   if n > maxFrameBytes:
     result.ok = false
@@ -270,7 +270,7 @@ proc recvTcpFrame*(sock: Socket, timeoutMs: int,
     else:
       result.err = "failed to read full frame payload"
     return
-  body = exact.data
+  body = exact.value
   result.ok = true
   result.payload = stringToBytes(body)
   result.err = ""

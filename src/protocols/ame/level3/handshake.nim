@@ -108,8 +108,8 @@ proc readIdentityBlock(A: openArray[uint8], a: AmeAuthentication,
     result.proofs = readBlockProofs(A, r)
 
 proc openServerIdentity(S: AmeClientHandshake, h: AmeServerHello,
-    a: AmeAuthentication, secrets: openArray[ByteSeq]): tuple[ok: bool,
-    identityBlock: AmeIdentityBlock, err: string] {.role: orchestrator,
+    a: AmeAuthentication, secrets: openArray[ByteSeq]): Answer[AmeIdentityBlock] {.
+        role: orchestrator,
     tag: "cryptoBoundary|exchange".} =
   ## S/h/a/secrets: unseal what the server said it is, with the temporary key.
   var
@@ -141,7 +141,7 @@ proc openServerIdentity(S: AmeClientHandshake, h: AmeServerHello,
   result.err = "server identity block is malformed"
   try:
     opened.payload = unpadAmeMessage(opened.payload, h.params.padding)
-    result.identityBlock = readIdentityBlock(opened.payload, a, r, fromClient = false)
+    result.value = readIdentityBlock(opened.payload, a, r, fromClient = false)
     if not r.atEnd(opened.payload):
       return
   except ValueError:
@@ -244,8 +244,8 @@ proc clientIdentityBlockBytes(S: AmeClientHandshake, a: AmeAuthentication,
 proc sealClientIdentity(S: AmeClientHandshake, h: AmeServerHello,
     a: AmeAuthentication, secrets: openArray[ByteSeq],
     descriptor: AmeIdentityCertificate,
-    identity: AmeIdentityKey, transcript: openArray[uint8]): tuple[
-    ok: bool, finish: AmeClientFinish, err: string] {.role: orchestrator,
+    identity: AmeIdentityKey, transcript: openArray[uint8]): Answer[AmeClientFinish] {.
+        role: orchestrator,
     tag: "cryptoBoundary|exchange".} =
   ## S/h/a/secrets/descriptor/identity/transcript: seal what this side is, and
   ## its proof of the whole exchange, under the client-to-server key.
@@ -269,9 +269,9 @@ proc sealClientIdentity(S: AmeClientHandshake, h: AmeServerHello,
       full, "AME-HANDSHAKE-C2S-v1")
     sealed = sealAmeTier(S.hello.layout, S.hello.initialTier, material, body,
       full, h.params.authTagLen)
-    result.finish.params = h.params
-    result.finish.sealed = sealed.ciphertext
-    result.finish.authTag = sealed.authTag
+    result.value.params = h.params
+    result.value.sealed = sealed.ciphertext
+    result.value.authTag = sealed.authTag
     result.ok = true
   except CatchableError as e:
     result.err = "client finish sealing failed: " & e.msg
@@ -402,13 +402,10 @@ proc finishAmeHandshakeCore(S: AmeClientHandshake, h: AmeServerHello,
   var
     policyError: string = serverHelloPolicyError(S, h)
     secrets: seq[ByteSeq] = @[]
-    identityBlock: tuple[ok: bool, identityBlock: AmeIdentityBlock,
-      err: string] = (ok: false,
-      identityBlock: default(AmeIdentityBlock), err: "")
+    identityBlock: Answer[AmeIdentityBlock] = default(Answer[AmeIdentityBlock])
     transcript: ByteSeq = @[]
     clear: ByteSeq = @[]
-    finish: tuple[ok: bool, finish: AmeClientFinish, err: string] = (
-      ok: false, finish: default(AmeClientFinish), err: "")
+    finish: Answer[AmeClientFinish] = default(Answer[AmeClientFinish])
   if policyError.len > 0:
     result.err = policyError
     return
@@ -426,7 +423,7 @@ proc finishAmeHandshakeCore(S: AmeClientHandshake, h: AmeServerHello,
     result.err = identityBlock.err
     return
   clear = serverHelloClearSubject(S.hello, h)
-  result.peerTrust = judgeServerBlock(S, a, identityBlock.identityBlock,
+  result.peerTrust = judgeServerBlock(S, a, identityBlock.value,
     clear, nowUnix, revokedSerials)
   secureClearAmeBytes(clear)
   if not result.peerTrust.ok:
@@ -438,12 +435,12 @@ proc finishAmeHandshakeCore(S: AmeClientHandshake, h: AmeServerHello,
   if not finish.ok:
     result.err = finish.err
     return
-  result.finish = finish.finish
+  result.finish = finish.value
   result.auth = buildInitialAuth(S.hello.layout, S.hello.initialTier,
     h.reply.request, secrets, transcript, S.hello.sessionId, aerInitiator,
     h.params, a)
   result.auth.localSignatureSecretKeys = copyByteStack(identity.secretKeys)
-  for key in identityBlock.identityBlock.certificate.signingKeys:
+  for key in identityBlock.value.certificate.signingKeys:
     result.auth.peerSignaturePublicKeys.add(key.publicKey & @[])
   result.ok = true
 

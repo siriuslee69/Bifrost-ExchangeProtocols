@@ -131,12 +131,11 @@ proc openAmeRouteDirectory*(S: var AmeSession, carrier: AmeCarrier,
   ## S/carrier: the link and its transport. frame: one AME frame of kind
   ## 0x14. Nothing here raises: `ok` false and `err` say what was wrong.
   var
-    opened: tuple[ok: bool, payload: ByteSeq, err: string] = (ok: false,
-      payload: @[], err: "")
+    opened: Answer[ByteSeq] = default(Answer[ByteSeq])
   try:
     opened = openControlFrame(S, frame, ampkRoute, carrier)
     if not opened.ok:
       return AmeRouteDirectory(err: opened.err)
-    result = decodeRouteDirectory(opened.payload)
+    result = decodeRouteDirectory(opened.value)
   except CatchableError as exc:
     result = AmeRouteDirectory(err: exc.msg)

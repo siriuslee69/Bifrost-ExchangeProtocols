@@ -267,21 +267,21 @@ proc driveAmeResponder*[L](link: var L, c: AmeResponderPolicy,
   ## datagram link answers with the SAME server hello (`resend`): recomputing
   ## it would pick fresh keys and orphan the initiator's transcript.
   var
-    answered: tuple[ok: bool, state: AmeServerHandshake, err: string] =
+    answered: Answer[AmeServerHandshake] =
       answerAmeHandshake(hello, c.supported, c.authentication, c.descriptor,
         c.identity, c.params)
     frame: ByteSeq = @[]
     finish: AmeClientFinish = default(AmeClientFinish)
   if not answered.ok:
     return AmeHandshakeResult(err: answered.err)
-  frame = encodeAmeServerHelloFrame(hello.sessionId, answered.state.serverHello)
+  frame = encodeAmeServerHelloFrame(hello.sessionId, answered.value.serverHello)
   try:
     sendStep(link, frame, @[], "server hello")
     finish = decodeAmeClientFinish(awaitStep(link, [ameExpectFinish],
       hello.sessionId, frame).record)
   except CatchableError as e:
-    clearAmeServerHandshake(answered.state)
+    clearAmeServerHandshake(answered.value)
     return AmeHandshakeResult(err: e.msg)
   ## acceptAmeHandshake erases the responder's secrets whatever the outcome.
-  result = acceptAmeHandshake(answered.state, finish, nowUnix,
+  result = acceptAmeHandshake(answered.value, finish, nowUnix,
     c.revokedSerials)

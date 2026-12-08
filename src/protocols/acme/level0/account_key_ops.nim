@@ -15,6 +15,7 @@ import tyr/helpers/bigint
 import tyr/signatures/ecdsa_p256
 import ../types
 import runePragmas
+import protocols/containers/answer
 
 proc accountKeyFromScalar*(d: BigInt): AcmeAccountKey {.role: truthBuilder.} =
   ## d: a private scalar in 1 .. n-1 -> the key with its public half.
@@ -28,11 +29,11 @@ proc accountKeyToPem*(K: AcmeAccountKey): string {.role: dataWriter.} =
   ## K -> the text of the key file (`EC PRIVATE KEY`).
   result = encodeEcPrivateKeyPem(K.d)
 
-proc accountKeyFromPem*(s: string): tuple[ok: bool, key: AcmeAccountKey, err: string] {.
+proc accountKeyFromPem*(s: string): Answer[AcmeAccountKey] {.
     role: parser.} =
   ## s: the text of a key file -> the key, or why it cannot be one.
   var
-    r: tuple[ok: bool, d: BigInt, err: string] = parseEcPrivateKeyPem(s)
-  result = (false, AcmeAccountKey(), r.err)
+    r: Answer[BigInt] = fromTuple(parseEcPrivateKeyPem(s))
+  result = refuse[AcmeAccountKey](r.err)
   if r.ok:
-    result = (true, accountKeyFromScalar(r.d), "")
+    result = answer(accountKeyFromScalar(r.value))

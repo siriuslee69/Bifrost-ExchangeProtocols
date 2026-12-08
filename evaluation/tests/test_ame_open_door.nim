@@ -39,16 +39,15 @@ proc openDoor(client, server: AmeIdentityKey,
     t: AmeMaskTier = fullAmeMaskTier(L)
     a: AmeAuthentication = initAmePinnedAuthentication(pinnedPeerIdentity(server))
     c: AmeClientHandshake = beginAmeHandshake(31'u64, L, t, a = a)
-    answered: tuple[ok: bool, state: AmeServerHandshake, err: string] = (
-      ok: false, state: default(AmeServerHandshake), err: "")
+    answered: Answer[AmeServerHandshake] = default(Answer[AmeServerHandshake])
   answered = answerAmeHandshake(decodeAmeClientHello(encodeAmeClientHello(
     c.hello)), [initAmeTierPath(L, [t])], doorSide, descriptorOf(server), server)
   doAssert answered.ok, answered.err
   result.client = finishAmeHandshake(c, decodeAmeServerHello(L,
-    encodeAmeServerHello(answered.state.serverHello)), a,
+    encodeAmeServerHello(answered.value.serverHello)), a,
     descriptorOf(client), client, nowUnix)
   doAssert result.client.ok, result.client.err
-  result.accepted = acceptAmeHandshake(answered.state, decodeAmeClientFinish(
+  result.accepted = acceptAmeHandshake(answered.value, decodeAmeClientFinish(
     encodeAmeClientFinish(result.client.finish)), nowUnix)
 
 suite "open door":

@@ -286,7 +286,7 @@ proc replayAccept*(W: var AmeReplayWindow, sequence: uint32): bool {.
   result = true
 
 proc openFrameBody(S: var AmeSession, f: AmeDecodedFrame,
-    carrier: AmeCarrier): tuple[ok: bool, payload: ByteSeq, err: string] {.
+    carrier: AmeCarrier): Answer[ByteSeq] {.
     role: orchestrator, tag: "cryptoBoundary|fomke|protocol".} =
   ## S/f/carrier: authenticate and open one frame body.
   ##
@@ -336,7 +336,7 @@ proc openFrameBody(S: var AmeSession, f: AmeDecodedFrame,
     result.err = "AME frame padding disagrees with the epoch policy"
     return
   try:
-    result.payload = unpadAmeMessage(opened.payload, padding)
+    result.value = unpadAmeMessage(opened.payload, padding)
   except ValueError as exc:
     result.err = exc.msg
     return
@@ -353,8 +353,7 @@ proc openDecoded(S: var AmeSession, f: AmeDecodedFrame,
   ## the replay window forward and make honest frames get dropped.
   var
     err: string = amePeerTrustError(S)
-    opened: tuple[ok: bool, payload: ByteSeq, err: string] = (
-      ok: false, payload: @[], err: "")
+    opened: Answer[ByteSeq] = default(Answer[ByteSeq])
   if err.len == 0:
     err = validateFrameBinding(S, f, ampkLaneData)
   if err.len > 0:
@@ -376,7 +375,7 @@ proc openDecoded(S: var AmeSession, f: AmeDecodedFrame,
     S.lastErr = result.err
     return
   result.ok = true
-  result.value.payload = opened.payload
+  result.value.payload = opened.value
   result.value.carrier = carrier
   result.value.remote = remote
   result.value.sessionId = f.header.sessionId
@@ -455,8 +454,8 @@ proc controlBindingError*(S: AmeSession, f: AmeDecodedFrame,
 
 proc openControlFrame*(S: var AmeSession, frame: openArray[uint8],
     expected: AmePacketKind, carrier: AmeCarrier,
-    useCandidate: bool = false): tuple[ok: bool, payload: ByteSeq,
-    err: string] {.role: orchestrator.} =
+    useCandidate: bool = false): Answer[ByteSeq] {.
+        role: orchestrator.} =
   ## S/frame/expected/carrier/useCandidate: authenticated control open inputs.
   ##
   ## `useCandidate` is the epoch-ready case. The peer sealed that frame as the
@@ -469,8 +468,7 @@ proc openControlFrame*(S: var AmeSession, frame: openArray[uint8],
     aad: ByteSeq = @[]
     message: FomkeMessage = default(FomkeMessage)
     fomkeOpened: FomkeOpenResult = default(FomkeOpenResult)
-    opened: tuple[ok: bool, payload: ByteSeq, err: string] = (
-      ok: false, payload: @[], err: "")
+    opened: Answer[ByteSeq] = default(Answer[ByteSeq])
     candidatePadding: AmePaddingPolicy = apadNone
   result.err = controlBindingError(S, f, expected)
   if result.err.len > 0:
@@ -507,7 +505,7 @@ proc openControlFrame*(S: var AmeSession, frame: openArray[uint8],
       result.err = "AME frame padding disagrees with the epoch policy"
       return
     try:
-      opened.payload = unpadAmeMessage(fomkeOpened.payload, candidatePadding)
+      opened.value = unpadAmeMessage(fomkeOpened.payload, candidatePadding)
     except ValueError as exc:
       clearFomkeState(S.fomkeCandidate)
       result.err = exc.msg
@@ -532,7 +530,7 @@ proc openControlFrame*(S: var AmeSession, frame: openArray[uint8],
       return
     S.tcpRecvSequence = S.tcpRecvSequence + 1'u32
   result.ok = true
-  result.payload = opened.payload
+  result.value = opened.value
 
 proc sealAmeDacControl*(S: var AmeSession, kind: DacMessageKind,
     body: openArray[uint8]): ByteSeq {.role: orchestrator.} =
@@ -569,8 +567,7 @@ proc openAmeDacControl*(S: var AmeSession,
   ## caller never dispatches on a kind an attacker chose.
   var
     f: AmeDecodedFrame = default(AmeDecodedFrame)
-    opened: tuple[ok: bool, payload: ByteSeq, err: string] = (
-      ok: false, payload: @[], err: "")
+    opened: Answer[ByteSeq] = default(Answer[ByteSeq])
   result.err = amePeerTrustError(S)
   if result.err.len > 0:
     return
@@ -589,14 +586,14 @@ proc openAmeDacControl*(S: var AmeSession,
   if not replayAccept(S.dacAmeReplay, f.header.sequence):
     result.err = "AME DAC control replay rejected"
     return
-  if opened.payload.len < 1:
+  if opened.value.len < 1:
     result.err = "AME DAC control message carries no kind"
     return
   consumeSessionIdGrace(S)
-  result.kind = dacMessageKindFromId(opened.payload[0])
+  result.kind = dacMessageKindFromId(opened.value[0])
   if result.kind == dmkUnknown:
     result.err = "AME DAC control message kind is unknown"
     return
-  result.body = opened.payload[1 .. ^1]
+  result.body = opened.value[1 .. ^1]
   result.ok = true
 

@@ -96,19 +96,18 @@ proc roundTrip(m: AmeTrustMode): string {.role: orchestrator.} =
     t: AmeMaskTier = fullAmeMaskTier(L)
     e: Ends = endsFor(m, L)
     client: AmeClientHandshake = beginAmeHandshake(21'u64, L, t, a = e.c)
-    answered: tuple[ok: bool, state: AmeServerHandshake, err: string] = (
-      ok: false, state: default(AmeServerHandshake), err: "")
+    answered: Answer[AmeServerHandshake] = default(Answer[AmeServerHandshake])
     done: AmeHandshakeResult = default(AmeHandshakeResult)
   answered = answerAmeHandshake(decodeAmeClientHello(encodeAmeClientHello(
     client.hello)), [initAmeTierPath(L, [t])], e.s, e.sDesc, e.sKey)
   if not answered.ok:
     return answered.err
   done = finishAmeHandshake(client, decodeAmeServerHello(L,
-    encodeAmeServerHello(answered.state.serverHello)), e.c, e.cDesc, e.cKey,
+    encodeAmeServerHello(answered.value.serverHello)), e.c, e.cDesc, e.cKey,
     nowUnix)
   if not done.ok:
     return done.err
-  result = acceptAmeHandshake(answered.state, decodeAmeClientFinish(
+  result = acceptAmeHandshake(answered.value, decodeAmeClientFinish(
     encodeAmeClientFinish(done.finish)), nowUnix).err
 
 proc someBuiltMode(): AmeTrustMode {.role: configurator.} =

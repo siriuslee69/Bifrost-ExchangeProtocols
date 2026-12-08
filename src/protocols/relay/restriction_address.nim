@@ -14,7 +14,7 @@ import ../transport/types as transport_types
 import runePragmas
 import protocols/intake/address
 
-proc sourceOfAddress*(a: transport_types.TransportAddress): tuple[ok: bool,
-    src: SourceAddr, err: string] {.role: sanitizer.} =
+proc sourceOfAddress*(a: transport_types.TransportAddress): Answer[SourceAddr] {.
+    role: sanitizer.} =
   ## a: the address a neighbour's datagrams arrive from.
-  result = sourceOf(a.host, a.port)
+  result = fromTuple(sourceOf(a.host, a.port))

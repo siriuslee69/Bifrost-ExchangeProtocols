@@ -9,6 +9,7 @@ import ./types
 import ./writer
 import ./reader
 import runePragmas
+import protocols/containers/answer
 
 const
   bfxGeoJsonErrRootNotObject* = "bfx2/geojson: root must be an object"
@@ -131,41 +132,41 @@ proc validateGeoJsonNode*(n: JsonNode): tuple[ok: bool, err: string] {.gcsafe, r
   else:
     result = (false, bfxGeoJsonErrUnsupportedType)
 
-proc encodeGeoJsonPacket*(n: JsonNode): tuple[ok: bool, packet: ByteSeq, err: string] {.gcsafe, role: helper.} =
+proc encodeGeoJsonPacket*(n: JsonNode): Answer[ByteSeq] {.gcsafe, role: helper.} =
   ## Validate and encode GeoJSON as a BFX2 dynamic value packet.
   var
     v: tuple[ok: bool, err: string]
   v = validateGeoJsonNode(n)
   if not v.ok:
-    return (false, @[], v.err)
-  result = (true, encodeJsonNodePacket(n), "")
+    return refuse[ByteSeq](v.err)
+  result = answer(encodeJsonNodePacket(n))
 
-proc decodeGeoJsonPacket*(bs: ByteSeq): tuple[ok: bool, geoJson: JsonNode, err: string] {.gcsafe, role: parser.} =
+proc decodeGeoJsonPacket*(bs: ByteSeq): Answer[JsonNode] {.gcsafe, role: parser.} =
   ## Decode a BFX2 dynamic value packet and validate GeoJSON structure.
   var
-    d: tuple[ok: bool, node: JsonNode, err: string]
+    d: Answer[JsonNode]
     v: tuple[ok: bool, err: string]
   d = decodeJsonNodePacket(bs)
   if not d.ok:
-    return (false, newJNull(), d.err)
-  v = validateGeoJsonNode(d.node)
+    return Answer[JsonNode](ok: false, value: newJNull(), err: d.err)
+  v = validateGeoJsonNode(d.value)
   if not v.ok:
-    return (false, newJNull(), v.err)
-  result = (true, d.node, "")
+    return Answer[JsonNode](ok: false, value: newJNull(), err: v.err)
+  result = answer(d.value)
 
 proc encodeGeoJsonEnvelope*(
     schemaId: uint16;
     schemaVersion: uint16;
     n: JsonNode;
     flags: uint16 = bfxFlagChecksum
-): tuple[ok: bool, packet: ByteSeq, err: string] {.gcsafe, role: helper.} =
+): Answer[ByteSeq] {.gcsafe, role: helper.} =
   ## Validate + encode GeoJSON and wrap in a BFX2 envelope.
   var
-    p: tuple[ok: bool, packet: ByteSeq, err: string]
+    p: Answer[ByteSeq]
   p = encodeGeoJsonPacket(n)
   if not p.ok:
-    return (false, @[], p.err)
-  result = (true, encodeBfxEnvelope(schemaId, schemaVersion, p.packet, flags), "")
+    return refuse[ByteSeq](p.err)
+  result = answer(encodeBfxEnvelope(schemaId, schemaVersion, p.value, flags))
 
 proc decodeGeoJsonEnvelope*(bs: ByteSeq): tuple[
     ok: bool,
@@ -176,11 +177,11 @@ proc decodeGeoJsonEnvelope*(bs: ByteSeq): tuple[
   ## Decode BFX2 envelope payload as GeoJSON packet.
   var
     d: tuple[ok: bool, header: BfxHeader, payload: ByteSeq, err: string]
-    p: tuple[ok: bool, geoJson: JsonNode, err: string]
+    p: Answer[JsonNode]
   d = decodeBfxEnvelope(bs)
   if not d.ok:
     return (false, BfxHeader(), newJNull(), d.err)
   p = decodeGeoJsonPacket(d.payload)
   if not p.ok:
     return (false, BfxHeader(), newJNull(), p.err)
-  result = (true, d.header, p.geoJson, "")
+  result = (true, d.header, p.value, "")

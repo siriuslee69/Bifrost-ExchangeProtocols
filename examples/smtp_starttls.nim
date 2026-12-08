@@ -46,7 +46,7 @@ proc main() {.role: orchestrator.} =
     conn: SmtpTlsServer = SmtpTlsServer()
     step: SmtpTlsStep = SmtpTlsStep()
   doAssert config.ok, config.err
-  conn = initSmtpTlsServer("mx.mine.example", config.cfg)
+  conn = initSmtpTlsServer("mx.mine.example", config.value)
   echo "to the sender:  ", greetSmtpTls(conn).strip()
   step = feedSmtpTlsServer(conn, "EHLO a.example\r\nSTARTTLS\r\n" &
     "MAIL FROM:<evil@x.example>\r\n", isOurs)

@@ -235,10 +235,10 @@ proc acceptEncryptedExtensions(S: var Tls13ClientSession, H: Tls13Handshake,
     S.failClient(O, R.err)
     return
   if S.config.alpn.len > 0 and
-      (R.alpn.len == 0 or not S.offeredAlpn(R.alpn)):
+      (R.value.len == 0 or not S.offeredAlpn(R.value)):
     S.failClient(O, "TLS server selected no offered ALPN")
     return
-  S.selectedAlpn = R.alpn
+  S.selectedAlpn = R.value
   S.transcript.appendTls13Transcript(H.encoded)
   S.state = tcsAwaitCertificate
 
@@ -282,22 +282,22 @@ proc acceptCertificate(S: var Tls13ClientSession, H: Tls13Handshake,
     R = decodeTls13Certificate(H.body)
     leaf: X509ReadResult = X509ReadResult()
     err: string = ""
-  if not R.ok or R.message.requestContext.len != 0 or
-      R.message.entries.len == 0:
+  if not R.ok or R.value.requestContext.len != 0 or
+      R.value.entries.len == 0:
     S.failClient(O, if R.err.len > 0: R.err else:
       "TLS server sent no certificate")
     return
-  if S.pinned and R.message.entries.len != 1:
+  if S.pinned and R.value.entries.len != 1:
     S.failClient(O, "TLS controlled profile requires one server certificate")
     return
-  if R.message.entries.len > maxChainDepth:
+  if R.value.entries.len > maxChainDepth:
     S.failClient(O, "TLS server certificate chain is too long")
     return
-  leaf = parseX509CertificateDer(R.message.entries[0].certificateDer)
+  leaf = parseX509CertificateDer(R.value.entries[0].certificateDer)
   if not leaf.ok:
     S.failClient(O, leaf.err)
     return
-  err = serverChainError(S, R.message.entries, leaf.certificate)
+  err = serverChainError(S, R.value.entries, leaf.certificate)
   if err.len > 0:
     S.failClient(O, err)
     return

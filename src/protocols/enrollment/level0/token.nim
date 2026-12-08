@@ -157,8 +157,8 @@ proc encodeGroupEnrollment*(E: GroupEnrollment): ByteSeq {.role: dataWriter.} =
   result = enrollmentBody(E)
   appendHandshakeProofs(result, E.proofs)
 
-proc decodeGroupEnrollment*(A: openArray[uint8]): tuple[ok: bool,
-    enrollment: GroupEnrollment, err: string] {.role: parser.} =
+proc decodeGroupEnrollment*(A: openArray[uint8]): Answer[GroupEnrollment] {.
+    role: parser.} =
   ## A: wire bytes. Refuses a truncated or over-sized token; never raises.
   var
     o: int = 0
@@ -167,7 +167,7 @@ proc decodeGroupEnrollment*(A: openArray[uint8]): tuple[ok: bool,
     i: int = 0
   try:
     if takeEnrollU8(A, o) != enrollmentVersion:
-      return (ok: false, enrollment: E, err: "enrollment version is not supported")
+      return Answer[GroupEnrollment](ok: false, value: E, err: "enrollment version is not supported")
     E.group = takeEnrollString(A, o)
     E.memberKeyId = takeEnrollString(A, o)
     E.serial = takeEnrollU64(A, o)
@@ -175,15 +175,15 @@ proc decodeGroupEnrollment*(A: openArray[uint8]): tuple[ok: bool,
     E.validUntilUnix = cast[int64](takeEnrollU64(A, o))
     count = takeEnrollU32(A, o)
     if count > uint32(enrollmentMaxProofs):
-      return (ok: false, enrollment: E, err: "enrollment carries too many proofs")
+      return Answer[GroupEnrollment](ok: false, value: E, err: "enrollment carries too many proofs")
     while i < int(count):
       E.proofs.add(takeEnrollBytes(A, o))
       i = i + 1
   except ValueError as e:
-    return (ok: false, enrollment: E, err: e.msg)
+    return Answer[GroupEnrollment](ok: false, value: E, err: e.msg)
   if E.group.len > enrollmentMaxGroupBytes:
-    return (ok: false, enrollment: E, err: "enrollment group name is too long")
-  result = (ok: true, enrollment: E, err: "")
+    return Answer[GroupEnrollment](ok: false, value: E, err: "enrollment group name is too long")
+  result = answer(E)
 
 ## ╭⟢ the enroller key, for the operator's own keeping
 ##
@@ -209,8 +209,8 @@ proc encodeGroupEnroller*(e: AmeAuthorityKey): ByteSeq {.role: dataWriter,
     appendLarge(result, e.secretKeys[i])
     i = i + 1
 
-proc decodeGroupEnroller*(A: openArray[uint8]): tuple[ok: bool,
-    enroller: AmeAuthorityKey, err: string] {.role: parser,
+proc decodeGroupEnroller*(A: openArray[uint8]): Answer[AmeAuthorityKey] {.
+    role: parser,
     tag: "enrollment|cryptoBoundary".} =
   ## A: enroller bytes. Refuses a truncated or over-sized key; never raises.
   var
@@ -223,16 +223,16 @@ proc decodeGroupEnroller*(A: openArray[uint8]): tuple[ok: bool,
     sec: ByteSeq = @[]
   try:
     if takeEnrollU8(A, o) != enrollmentVersion:
-      return (ok: false, enroller: e, err: "enroller version is not supported")
+      return Answer[AmeAuthorityKey](ok: false, value: e, err: "enroller version is not supported")
     e.name = takeEnrollString(A, o)
     keyCount = takeEnrollU8(A, o)
     if keyCount == 0 or int(keyCount) > enrollmentMaxProofs:
-      return (ok: false, enroller: e, err: "enroller signing-key count is invalid")
+      return Answer[AmeAuthorityKey](ok: false, value: e, err: "enroller signing-key count is invalid")
     while i < int(keyCount):
       alg = takeEnrollU8(A, o)
       if alg < uint8(ord(low(AmeSignatureAlgorithm))) or
           alg > uint8(ord(high(AmeSignatureAlgorithm))):
-        return (ok: false, enroller: e, err: "enroller key algorithm is unknown")
+        return Answer[AmeAuthorityKey](ok: false, value: e, err: "enroller key algorithm is unknown")
       pub = takeEnrollBytes(A, o)
       sec = takeEnrollBytes(A, o)
       e.signingKeys.add(AmeIdentitySigningKey(
@@ -240,5 +240,5 @@ proc decodeGroupEnroller*(A: openArray[uint8]): tuple[ok: bool,
       e.secretKeys.add(sec)
       i = i + 1
   except ValueError as exc:
-    return (ok: false, enroller: e, err: exc.msg)
-  result = (ok: true, enroller: e, err: "")
+    return Answer[AmeAuthorityKey](ok: false, value: e, err: exc.msg)
+  result = answer(e)

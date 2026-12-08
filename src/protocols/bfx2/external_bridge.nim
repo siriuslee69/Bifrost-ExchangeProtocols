@@ -8,6 +8,7 @@ import ./schema_ids
 import ./writer
 import ./reader
 import runePragmas
+import protocols/containers/answer
 
 proc validateExternalEnvelope*(schemaId: uint16): tuple[ok: bool, err: string] {.role: parser.} =
   ## Validate that schema id is in reserved external range.
@@ -20,13 +21,13 @@ proc encodeExternalEnvelope*(
     schemaVersion: uint16;
     payload: ByteSeq;
     flags: uint16 = bfxFlagChecksum
-): tuple[ok: bool, packet: ByteSeq, err: string] {.role: helper.} =
+): Answer[ByteSeq] {.role: helper.} =
   ## Encode external envelope into BFX2 wire packet.
   var
     v: tuple[ok: bool, err: string] = validateExternalEnvelope(schemaId)
   if not v.ok:
-    return (false, @[], v.err)
-  result = (true, encodeBfxEnvelope(schemaId, schemaVersion, payload, flags), "")
+    return refuse[seq[byte]](v.err)
+  result = answer(encodeBfxEnvelope(schemaId, schemaVersion, payload, flags))
 
 proc decodeExternalEnvelope*(bs: ByteSeq): ExternalDecodeResult {.role: parser.} =
   ## Decode BFX2 wire packet and validate external schema range.
@@ -35,14 +36,14 @@ proc decodeExternalEnvelope*(bs: ByteSeq): ExternalDecodeResult {.role: parser.}
     v: tuple[ok: bool, err: string]
   d = decodeBfxEnvelope(bs)
   if not d.ok:
-    return (false, (0'u16, 0'u16, 0'u16, @[]), d.err)
+    return Answer[ExternalEnvelope](ok: false, value: (0'u16, 0'u16, 0'u16, @[]), err: d.err)
   v = validateExternalEnvelope(d.header.schemaId)
   if not v.ok:
-    return (false, (0'u16, 0'u16, 0'u16, @[]), v.err)
+    return Answer[ExternalEnvelope](ok: false, value: (0'u16, 0'u16, 0'u16, @[]), err: v.err)
   result.ok = true
-  result.envelope.schemaId = d.header.schemaId
-  result.envelope.schemaVersion = d.header.schemaVersion
-  result.envelope.flags = d.header.flags
-  result.envelope.payload = d.payload
+  result.value.schemaId = d.header.schemaId
+  result.value.schemaVersion = d.header.schemaVersion
+  result.value.flags = d.header.flags
+  result.value.payload = d.payload
   result.err = ""
 

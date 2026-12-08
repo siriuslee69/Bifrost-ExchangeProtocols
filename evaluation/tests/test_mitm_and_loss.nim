@@ -347,15 +347,15 @@ suite "MITM against the handshake":
       ## so these bytes cannot be recovered from either endpoint afterwards.
       captured: ByteSeq = encodeAmeClientHello(client.hello)
     check server.ok
-    for b in encodeAmeServerHello(server.state.serverHello):
+    for b in encodeAmeServerHello(server.value.serverHello):
       captured.add(b)
-    clientDone = finishAmeHandshake(client, server.state.serverHello,
+    clientDone = finishAmeHandshake(client, server.value.serverHello,
       initAmeCertificateAuthentication(root),
       clientCert, clientKey, nowUnix)
     check clientDone.ok
     for b in encodeAmeClientFinish(clientDone.finish):
       captured.add(b)
-    serverDone = acceptAmeHandshake(server.state, clientDone.finish,
+    serverDone = acceptAmeHandshake(server.value, clientDone.finish,
       nowUnix)
     check serverDone.ok
     ## None of what the handshake PRODUCED may be visible in what it sent.
@@ -394,7 +394,7 @@ suite "MITM against the handshake":
     check attacker.ok
     ## The client talks to the attacker and pins the honest root. A matching
     ## name is not a matching key, so the certificate does not verify.
-    clientDone = finishAmeHandshake(client, attacker.state.serverHello,
+    clientDone = finishAmeHandshake(client, attacker.value.serverHello,
       initAmeCertificateAuthentication(root),
       clientCert, clientKey, nowUnix)
     check not clientDone.ok

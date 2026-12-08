@@ -271,10 +271,10 @@ suite "relayFastExtraFrame, one hop":
       dir: AmeRouteDirectory = default(AmeRouteDirectory)
     R.addRelayTarget(idNas, "nas", ["phone"])
     R.addRelayTarget(idCam, "cam", ["laptop"])
-    sPhone = R.admitRelayNeighbour(phone.right, idPhone, "phone", at(idPhone), acrDac).slot
+    sPhone = R.admitRelayNeighbour(phone.right, idPhone, "phone", at(idPhone), acrDac).value
     sLaptop = R.admitRelayNeighbour(laptop.right, idLaptop, "laptop", at(idLaptop),
-      acrDac).slot
-    sNas = R.admitRelayNeighbour(nas.right, idNas, "nas", at(idNas), acrDac).slot
+      acrDac).value
+    sNas = R.admitRelayNeighbour(nas.right, idNas, "nas", at(idNas), acrDac).value
     discard phoneNode.admitRelayNeighbour(phone.left, idR1, "router1", at(idR1), acrDac,
       router = true)
     discard nasNode.admitRelayNeighbour(nas.left, idR1, "router1", at(idR1), acrDac,
@@ -484,12 +484,12 @@ suite "relayFastExtraFrame, two hops":
     R1.addRelayTarget(idNas, "nas", ["phone"], via = idR2)
     R1.addRelayTarget(idCam, "cam", ["phone"], via = idR2)
     R2.addRelayTarget(idNas, "nas", ["router1"])
-    pPhone = R1.admitRelayNeighbour(phone.right, idPhone, "phone", at(idPhone), acrDac).slot
+    pPhone = R1.admitRelayNeighbour(phone.right, idPhone, "phone", at(idPhone), acrDac).value
     pR2 = R1.admitRelayNeighbour(trunk.left, idR2, "router2", at(idR2), acrDac,
-      router = true).slot
+      router = true).value
     qR1 = R2.admitRelayNeighbour(trunk.right, idR1, "router1", at(idR1), acrDac,
-      router = true).slot
-    qNas = R2.admitRelayNeighbour(nas.right, idNas, "nas", at(idNas), acrDac).slot
+      router = true).value
+    qNas = R2.admitRelayNeighbour(nas.right, idNas, "nas", at(idNas), acrDac).value
     discard phoneNode.admitRelayNeighbour(phone.left, idR1, "router1", at(idR1), acrDac,
       router = true)
     discard nasNode.admitRelayNeighbour(nas.left, idR2, "router2", at(idR2), acrDac,
@@ -506,8 +506,7 @@ suite "relayFastExtraFrame, two hops":
       psk: ByteSeq = newSeq[uint8](32)
       auth: AmeAuthentication = default(AmeAuthentication)
       client: AmeClientHandshake = default(AmeClientHandshake)
-      answered: tuple[ok: bool, state: AmeServerHandshake, err: string] = (
-        ok: false, state: default(AmeServerHandshake), err: "")
+      answered: Answer[AmeServerHandshake] = default(Answer[AmeServerHandshake])
       clientDone: AmeHandshakeResult = default(AmeHandshakeResult)
       serverDone: AmeHandshakeResult = default(AmeHandshakeResult)
       e2ePhone: AmeSession = default(AmeSession)
@@ -550,10 +549,10 @@ suite "relayFastExtraFrame, two hops":
       encodeAmeClientHello(client.hello))), [initAmeTierPath(L, [t])], auth)
     check answered.ok
     clientDone = finishAmeHandshake(client, decodeAmeServerHello(L, toPhone(
-      encodeAmeServerHello(answered.state.serverHello))), auth,
+      encodeAmeServerHello(answered.value.serverHello))), auth,
       nowUnix = nowUnix)
     check clientDone.ok
-    serverDone = acceptAmeHandshake(answered.state, decodeAmeClientFinish(
+    serverDone = acceptAmeHandshake(answered.value, decodeAmeClientFinish(
       toNas(encodeAmeClientFinish(clientDone.finish))), nowUnix)
     check serverDone.ok
     e2ePhone = initAmeSession(clientDone.auth, initAmeTierPath(L, [t]),
@@ -584,7 +583,7 @@ suite "relayFastExtraFrame, two hops":
     var
       other: RtPair = rtPair(33'u8)
       qOther: int = R2.admitRelayNeighbour(other.right, 0x40'u64, "other", at(0x40'u64),
-        acrDac).slot
+        acrDac).value
       otherNode: RelayFastExtraFrame = initRelayFastExtraFrame(0x40'u64, 1)
     discard otherNode.admitRelayNeighbour(other.left, idR2, "router2", at(idR2), acrDac,
       router = true)

@@ -138,7 +138,7 @@ proc readHandshakeFrame(sock: DacSocket, timeoutMs: int,
 proc awaitFromPeer(sock: DacSocket, wanted: openArray[AmeHandshakeExpect],
     sessionId: uint64, timeoutMs, maxDatagramBytes: int,
     remote: TransportAddress):
-    tuple[ok: bool, frame: AmeHandshakeFrame, err: string] {.
+    Answer[AmeHandshakeFrame] {.
     role: dataFetcher.} =
   ## Read until one of the wanted records arrives, a read times out, or too
   ## many datagrams turn up that are none of them.
@@ -167,7 +167,7 @@ proc awaitFromPeer(sock: DacSocket, wanted: openArray[AmeHandshakeExpect],
       continue
     if not matchesExpected(got.frame, wanted):
       continue
-    return (true, got.frame, "")
+    return answer(got.frame)
   result.err = "AME handshake saw only unrelated datagrams"
 
 proc sendRecord(sock: DacSocket, remote: TransportAddress, frame: ByteSeq,
@@ -238,7 +238,7 @@ proc receiveAmeHandshakeRecord(link: var AmeDacHandshakeLink,
   ## after each silent wait send `resend` again, up to `link.waits` waits.
   var
     attempts: int = 1
-    got: tuple[ok: bool, frame: AmeHandshakeFrame, err: string] =
+    got: Answer[AmeHandshakeFrame] =
       awaitFromPeer(link.sock, wanted, sessionId, link.timeoutMs,
         link.maxDatagramBytes, link.remote)
   while not got.ok and attempts < link.waits:
@@ -252,7 +252,7 @@ proc receiveAmeHandshakeRecord(link: var AmeDacHandshakeLink,
   if not got.ok:
     return refuse[AmeHandshakeFrame]("AME handshake got no " &
       expectName(wanted[0]) & ": " & got.err)
-  result = answer(got.frame)
+  result = answer(got.value)
 
 proc ameDacServerHandshake*(sock: DacSocket, c: AmeResponderPolicy,
     nowUnix: int64, timeoutMs: int = 2000,

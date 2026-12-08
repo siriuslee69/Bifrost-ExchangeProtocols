@@ -53,7 +53,7 @@ proc slowSetup(seed: byte): SlowNet =
 
 proc srcOf(id: uint64): SourceAddr =
   ## id: a test device; its address as the relay compares it.
-  result = sourceOfAddress(at(id)).src
+  result = sourceOfAddress(at(id)).value
 
 suite "relaySlowExtractEncrypt, restrictions":
 

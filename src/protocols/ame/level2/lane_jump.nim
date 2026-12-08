@@ -131,12 +131,11 @@ proc answerAmeJumpAsk*(S: var AmeSession, carrier: AmeCarrier,
   ## S/carrier: the sender of the lane the peer cannot follow.
   ## frame: the peer's ask (kind 0x15). Returns the jump to send back.
   var
-    opened: tuple[ok: bool, payload: ByteSeq, err: string] = (ok: false,
-      payload: @[], err: "")
+    opened: Answer[ByteSeq] = default(Answer[ByteSeq])
   opened = openControlFrame(S, frame, ampkJumpAsk, carrier)
   if not opened.ok:
     raise newException(ValueError, opened.err)
-  if opened.payload.len != 8:
+  if opened.value.len != 8:
     raise newException(ValueError, "AME jump ask has the wrong length")
   result = sealAmeJump(S, carrier)
 

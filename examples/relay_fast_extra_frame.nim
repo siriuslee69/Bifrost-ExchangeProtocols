@@ -53,8 +53,7 @@ when isMainModule:
     psk: seq[byte] = newSeq[byte](32)
     e2eAuth: AmeAuthentication = default(AmeAuthentication)
     client: AmeClientHandshake = default(AmeClientHandshake)
-    server: tuple[ok: bool, state: AmeServerHandshake, err: string] = (
-      ok: false, state: default(AmeServerHandshake), err: "")
+    server: Answer[AmeServerHandshake] = default(Answer[AmeServerHandshake])
     clientDone: AmeHandshakeResult = default(AmeHandshakeResult)
     serverDone: AmeHandshakeResult = default(AmeHandshakeResult)
     e2ePhone: AmeSession = default(AmeSession)
@@ -105,8 +104,8 @@ when isMainModule:
     e2eAuth)
   doAssert server.ok, server.err
   clientDone = finishAmeHandshake(client, decodeAmeServerHello(layout,
-    nasToPhone(encodeAmeServerHello(server.state.serverHello))), e2eAuth)
-  serverDone = acceptAmeHandshake(server.state, decodeAmeClientFinish(
+    nasToPhone(encodeAmeServerHello(server.value.serverHello))), e2eAuth)
+  serverDone = acceptAmeHandshake(server.value, decodeAmeClientFinish(
     phoneToNas(encodeAmeClientFinish(clientDone.finish))))
   doAssert clientDone.ok and serverDone.ok
   e2ePhone = initAmeSession(clientDone.auth, initAmeTierPath(layout, [tier]),

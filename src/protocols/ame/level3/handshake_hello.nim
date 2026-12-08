@@ -304,8 +304,8 @@ proc answerAmeHandshake*(c: AmeClientHello,
     supported: openArray[AmeTierPath], a: AmeAuthentication,
     descriptor: AmeIdentityCertificate = default(AmeIdentityCertificate),
     identity: AmeIdentityKey = default(AmeIdentityKey),
-    params: AmeRuntimeParams = AmeRuntimeParams(authTagLen: aatl32)): tuple[
-    ok: bool, state: AmeServerHandshake, err: string] {.role: orchestrator,
+    params: AmeRuntimeParams = AmeRuntimeParams(authTagLen: aatl32)): Answer[AmeServerHandshake] {.
+        role: orchestrator,
     tag: "appApi|exchange".} =
   ## c/supported/a/descriptor/identity/params: responder inputs. `a` decides
   ## whom this side will believe AND what it proves about itself; the
@@ -350,13 +350,13 @@ proc answerAmeHandshake*(c: AmeClientHello,
   if policyError.len > 0:
     result.err = policyError
     return
-  result.state.clientHello = hello
-  result.state.authentication = local
-  sealError = buildServerHello(result.state, local, identity, descriptor,
+  result.value.clientHello = hello
+  result.value.authentication = local
+  sealError = buildServerHello(result.value, local, identity, descriptor,
     params)
   if sealError.len > 0:
     result.err = sealError
     return
-  result.state.localSignatureSecretKeys = copyByteStack(identity.secretKeys)
+  result.value.localSignatureSecretKeys = copyByteStack(identity.secretKeys)
   result.ok = true
 

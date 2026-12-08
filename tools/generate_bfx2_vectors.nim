@@ -82,7 +82,7 @@ proc main() {.role: metaOrchestrator.} =
   }
   writeVector(
     joinPath(vectorsRoot, "bfx2_external", "ermine_schema_410_v2.hex"),
-    bytesToHex(externalEncoded.packet) & "\n"
+    bytesToHex(externalEncoded.value) & "\n"
   )
   writeVector(
     joinPath(vectorsRoot, "bfx2_external", "ermine_schema_410_v2.json"),

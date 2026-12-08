@@ -169,13 +169,13 @@ suite "DAC brake across a sealed link":
     check adm.ok
     check admitAmeDacPeer(C, key, P.right, 0'u32, peerIsRelay = true).ok
     slot = linkOf(C, key)
-    step = N.setRelayBrake(adm.slot, 2'u8, 1_000'u32)
+    step = N.setRelayBrake(adm.value, 2'u8, 1_000'u32)
     check step.send.len == 1
-    check relayBrakeOf(N, adm.slot) == 2'u8
+    check relayBrakeOf(N, adm.value) == 2'u8
     got = feedAmeDacDatagram(C, key, step.send[0].frame, 1_000'u32)
     check got.kind == adrProgress
     check dacBrakeLevel(C.table.slots[slot].link) == 2'u8
-    check N.setRelayBrake(adm.slot, 2'u8, 1_100'u32).send.len == 0
+    check N.setRelayBrake(adm.value, 2'u8, 1_100'u32).send.len == 0
     check N.tickRelayBrakes(5_000'u32).len == 0
     steps = N.tickRelayBrakes(1_000'u32 + dacBrakeRefreshMs)
     check steps.len == 1
@@ -186,7 +186,7 @@ suite "DAC brake across a sealed link":
     check steps.len == 1
     discard feedAmeDacDatagram(C, key, steps[0].send[0].frame, 30_000'u32)
     check dacBrakeLevel(C.table.slots[slot].link) == 0'u8
-    check relayBrakeOf(N, adm.slot) == 0'u8
+    check relayBrakeOf(N, adm.value) == 0'u8
 
   # {.testKind: tkIntegration, covers: "feedRelayBrake".}
   test "a client that will not follow tells the relay at the start":
@@ -201,15 +201,15 @@ suite "DAC brake across a sealed link":
       ticks: seq[AmeDacRelayStep] = @[]
       step: RelayStep = default(RelayStep)
     check admitAmeDacPeer(C, key, P.right, 0'u32, peerIsRelay = true).ok
-    check relayFollowsBrake(N, adm.slot)
+    check relayFollowsBrake(N, adm.value)
     ticks = tickAmeDacRelay(C, 10'u32)
     check ticks.len == 1
     check ticks[0].send.len == 1
-    step = N.feedRelayFastExtraFrame(adm.slot, ticks[0].send[0], 10'u32)
+    step = N.feedRelayFastExtraFrame(adm.value, ticks[0].send[0], 10'u32)
     check step.event == reAnswered
-    check not relayFollowsBrake(N, adm.slot)
-    check N.setRelayBrake(adm.slot, 3'u8, 20'u32).send.len == 0
-    check relayBrakeOf(N, adm.slot) == 0'u8
+    check not relayFollowsBrake(N, adm.value)
+    check N.setRelayBrake(adm.value, 3'u8, 20'u32).send.len == 0
+    check relayBrakeOf(N, adm.value) == 0'u8
 
   # {.testKind: tkIntegration, covers: "feedRelayBrake".}
   test "a lost stance is repaired by the next order the client refuses":
@@ -225,13 +225,13 @@ suite "DAC brake across a sealed link":
       ticks: seq[AmeDacRelayStep] = @[]
     check admitAmeDacPeer(C, key, P.right, 0'u32, peerIsRelay = true).ok
     discard tickAmeDacRelay(C, 10'u32)
-    order = N.setRelayBrake(adm.slot, 1'u8, 20'u32)
+    order = N.setRelayBrake(adm.value, 1'u8, 20'u32)
     check order.send.len == 1
     discard feedAmeDacDatagram(C, key, order.send[0].frame, 20'u32)
     ticks = tickAmeDacRelay(C, 30'u32)
     check ticks.len == 1
-    discard N.feedRelayFastExtraFrame(adm.slot, ticks[0].send[0], 30'u32)
-    check not relayFollowsBrake(N, adm.slot)
+    discard N.feedRelayFastExtraFrame(adm.value, ticks[0].send[0], 30'u32)
+    check not relayFollowsBrake(N, adm.value)
 
   # {.testKind: tkEdgeCase, covers: "feedRelayBrake".}
   test "a client cannot order a relay: only the stance is read":
@@ -243,10 +243,10 @@ suite "DAC brake across a sealed link":
       frame: ByteSeq = @[]
       step: RelayStep = default(RelayStep)
     frame = sealAmeDacControl(P.right, dmkBrake, encodeDacBrake(3'u8))
-    step = N.feedRelayFastExtraFrame(adm.slot, frame, 5'u32)
+    step = N.feedRelayFastExtraFrame(adm.value, frame, 5'u32)
     check step.event == reDropped
-    check relayBrakeOf(N, adm.slot) == 0'u8
-    check relayFollowsBrake(N, adm.slot)
+    check relayBrakeOf(N, adm.value) == 0'u8
+    check relayFollowsBrake(N, adm.value)
 
 suite "DAC brake setting":
   # {.testKind: tkUnit, covers: "parseBifrostConfigText".}

@@ -140,7 +140,7 @@ proc answerAmeExchangeFrame*(S: var AmeSession, carrier: AmeCarrier,
   if not opened.ok:
     raise newException(ValueError, opened.err)
   offer = decodeAmeExchangeOffer(S.auth.current.layout.kems,
-    S.auth.current.tier.masks[afKem], opened.payload)
+    S.auth.current.tier.masks[afKem], opened.value)
   reason = ameExchangeDenyReason(S, offer)
   if reason.len > 0:
     return sealControlFrame(S, ampkExchangeDeny, carrier,
@@ -180,7 +180,7 @@ proc finishDeniedExchange(S: var AmeSession, frame: openArray[uint8],
       requestId: 0'u32, baseEpoch: 0'u32, reason: "")
   if not opened.ok:
     raise newException(ValueError, opened.err)
-  deny = decodeExchangeDeny(opened.payload)
+  deny = decodeExchangeDeny(opened.value)
   denyAmeSessionExchange(S, deny.requestId, deny.reason)
 
 proc finishAmeExchangeFrame*(S: var AmeSession, carrier: AmeCarrier,
@@ -191,8 +191,7 @@ proc finishAmeExchangeFrame*(S: var AmeSession, carrier: AmeCarrier,
   ## `S.lastExchangeDenial`. Either way this side may send again afterwards.
   requireAmeCarrierBuilt(carrier)
   var
-    opened: tuple[ok: bool, payload: ByteSeq, err: string] = (ok: false,
-      payload: @[], err: "")
+    opened: Answer[ByteSeq] = default(Answer[ByteSeq])
     requestId: uint32 = 0'u32
     fomkeCommit: FomkeUpgradeCommit = default(FomkeUpgradeCommit)
   if controlFrameKind(S, frame) == ampkExchangeDeny:
@@ -204,7 +203,7 @@ proc finishAmeExchangeFrame*(S: var AmeSession, carrier: AmeCarrier,
   requestId = S.pendingExchange.offer.requestId
   finishAmeSessionExchange(S,
     decodeAmeExchangeReply(S.auth.current.layout.kems,
-      S.auth.current.tier.masks[afKem], opened.payload))
+      S.auth.current.tier.masks[afKem], opened.value))
   ## The ratchet turns BEFORE this frame is sealed, so epoch-ready is the
   ## first message of the new epoch. That is what lets the responder tell a
   ## genuine rotation from a replayed one: it can only open this frame with a
@@ -234,7 +233,7 @@ proc confirmAmeExchangeFrame*(S: var AmeSession, carrier: AmeCarrier,
       fomkeCommit: default(FomkeUpgradeCommit))
   if not opened.ok:
     raise newException(ValueError, opened.err)
-  ready = decodeEpochReady(S.auth.current.layout, opened.payload)
+  ready = decodeEpochReady(S.auth.current.layout, opened.value)
   confirmAmeSessionExchange(S, ready.requestId, ready.epochId,
     ready.targetTier, ready.fomkeCommit)
 
@@ -452,7 +451,7 @@ proc answerAmeSessionIdRotation*(S: var AmeSession, frame: openArray[uint8],
   ## The answer is sealed BEFORE this side switches, so it travels under the
   ## id the requester still knows.
   var
-    opened: tuple[ok: bool, payload: ByteSeq, err: string] = (false, @[], "")
+    opened: Answer[ByteSeq] = default(Answer[ByteSeq])
     next: uint64 = assigned
     body: ByteSeq = @[]
   opened = openControlFrame(S, frame, ampkSessionIdRequest, carrier)
@@ -470,14 +469,14 @@ proc finishAmeSessionIdRotation*(S: var AmeSession, frame: openArray[uint8],
   ## S/frame/carrier: the assignment, opened and taken up. Returns the id this
   ## side now answers to.
   var
-    opened: tuple[ok: bool, payload: ByteSeq, err: string] = (false, @[], "")
+    opened: Answer[ByteSeq] = default(Answer[ByteSeq])
     i: int = 0
   opened = openControlFrame(S, frame, ampkSessionIdAssign, carrier)
   if not opened.ok:
     raise newException(ValueError, opened.err)
-  if opened.payload.len != 8:
+  if opened.value.len != 8:
     raise newException(ValueError, "AME session id assignment is malformed")
   while i < 8:
-    result = result or (uint64(opened.payload[i]) shl (8 * i))
+    result = result or (uint64(opened.value[i]) shl (8 * i))
     i = i + 1
   adoptAmeSessionId(S, result)

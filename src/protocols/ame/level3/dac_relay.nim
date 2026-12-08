@@ -106,8 +106,8 @@ proc initAmeDacRelay*(d: DacScenarioDefaults, seed: uint64,
   result.sessions = newSeq[AmeSession](result.table.slots.len)
 
 proc admitAmeDacPeer*(R: var AmeDacRelay, key: DacLinkKey, S: AmeSession,
-    nowMs: uint32, peerIsRelay: bool = false): tuple[ok: bool, slot: int,
-    err: string] {.role: orchestrator.} =
+    nowMs: uint32, peerIsRelay: bool = false): Answer[int] {.
+        role: orchestrator.} =
   ## R/key: relay and the peer address the session was established with.
   ## S: an AME session whose handshake already completed.
   ## nowMs: caller's millisecond clock.
@@ -119,14 +119,14 @@ proc admitAmeDacPeer*(R: var AmeDacRelay, key: DacLinkKey, S: AmeSession,
     a: tuple[admit: DacLinkAdmit, slot: int] = (dlaExisting, -1)
   a = admitDacLink(R.table, key, nowMs)
   if a.slot < 0:
-    result.slot = -1
+    result.value = -1
     result.err = "DAC relay is full of live links"
     return
   R.sessions[a.slot] = S
   setDacPeerIsRelay(R.table.slots[a.slot].link, peerIsRelay)
   setDacRelayForceRequest(R.table.slots[a.slot].link, R.relayForceRequest)
   result.ok = true
-  result.slot = a.slot
+  result.value = a.slot
 
 proc releaseAmeDacPeer*(R: var AmeDacRelay, key: DacLinkKey): bool {.
     role: actor.} =

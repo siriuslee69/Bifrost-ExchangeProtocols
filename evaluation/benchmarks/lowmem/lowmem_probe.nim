@@ -111,8 +111,7 @@ proc runProbe(): tuple[ok: bool, frame: int] {.role: orchestrator.} =
     cAuth: AmeAuthentication = default(AmeAuthentication)
     sAuth: AmeAuthentication = default(AmeAuthentication)
     client: AmeClientHandshake = default(AmeClientHandshake)
-    answered: tuple[ok: bool, state: AmeServerHandshake, err: string] = (
-      ok: false, state: default(AmeServerHandshake), err: "")
+    answered: Answer[AmeServerHandshake] = default(Answer[AmeServerHandshake])
     cDone: AmeHandshakeResult = default(AmeHandshakeResult)
     sDone: AmeHandshakeResult = default(AmeHandshakeResult)
     path: AmeTierPath = initAmeTierPath(L, [t])
@@ -132,12 +131,12 @@ proc runProbe(): tuple[ok: bool, frame: int] {.role: orchestrator.} =
   if not answered.ok:
     echo "LOWMEM answer failed: ", answered.err
     return
-  cDone = finishAmeHandshake(client, answered.state.serverHello, cAuth,
+  cDone = finishAmeHandshake(client, answered.value.serverHello, cAuth,
     cDesc, cKey, nowUnix)
   if not cDone.ok:
     echo "LOWMEM finish failed: ", cDone.err
     return
-  sDone = acceptAmeHandshake(answered.state, cDone.finish, nowUnix)
+  sDone = acceptAmeHandshake(answered.value, cDone.finish, nowUnix)
   if not sDone.ok:
     echo "LOWMEM accept failed: ", sDone.err
     return

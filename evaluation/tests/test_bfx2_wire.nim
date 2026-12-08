@@ -97,7 +97,7 @@ suite "BFX2 Wire":
   test "json node packet roundtrip":
     var
       n0: JsonNode
-      d: tuple[ok: bool, node: JsonNode, err: string]
+      d: Answer[JsonNode]
     n0 = %*{
       "name": "alpha",
       "enabled": true,
@@ -107,25 +107,25 @@ suite "BFX2 Wire":
     }
     d = decodeJsonNodePacket(encodeJsonNodePacket(n0))
     check d.ok
-    check d.node["name"].getStr() == "alpha"
-    check d.node["enabled"].getBool()
-    check d.node["count"].getInt() == 42
-    check d.node["tags"].len == 3
-    check d.node["meta"]["version"].getInt() == 1
+    check d.value["name"].getStr() == "alpha"
+    check d.value["enabled"].getBool()
+    check d.value["count"].getInt() == 42
+    check d.value["tags"].len == 3
+    check d.value["meta"]["version"].getInt() == 1
 
   # {.testKind: tkIntegration.}
   test "option null roundtrip":
     var
-      d: tuple[ok: bool, node: JsonNode, err: string]
+      d: Answer[JsonNode]
     d = decodeJsonNodePacket(encodeJsonNodePacket(newJNull()))
     check d.ok
-    check d.node.kind == JNull
+    check d.value.kind == JNull
 
   # {.testKind: tkEdgeCase.}
   test "json node packet rejects non-canonical bool payload bytes":
     var
       packet: ByteSeq
-      d: tuple[ok: bool, node: JsonNode, err: string]
+      d: Answer[JsonNode]
     packet = encodeValuePacket(bfxWtBool, @[2'u8])
     d = decodeJsonNodePacket(packet)
     check not d.ok
@@ -137,7 +137,7 @@ suite "BFX2 Wire":
       child: ByteSeq
       raw: ByteSeq = @[2'u8]
       packet: ByteSeq
-      d: tuple[ok: bool, node: JsonNode, err: string]
+      d: Answer[JsonNode]
     child = encodeJsonNodePacket(newJString("value"))
     writeU32(raw, uint32(child.len))
     raw.add(child)
@@ -151,7 +151,7 @@ suite "BFX2 Wire":
     var
       raw: ByteSeq = @[]
       packet: ByteSeq
-      d: tuple[ok: bool, node: JsonNode, err: string]
+      d: Answer[JsonNode]
     writeU64(raw, high(uint64))
     packet = encodeValuePacket(bfxWtU64, raw)
     d = decodeJsonNodePacket(packet)
@@ -163,7 +163,7 @@ suite "BFX2 Wire":
     var
       raw: ByteSeq = @[]
       packet: ByteSeq
-      d: tuple[ok: bool, node: JsonNode, err: string]
+      d: Answer[JsonNode]
     writeU16(raw, 7'u16)
     raw.add(0'u8)
     packet = encodeValuePacket(bfxWtU16, raw)
@@ -176,7 +176,7 @@ suite "BFX2 Wire":
     var
       raw: ByteSeq = @[]
       packet: ByteSeq
-      d: tuple[ok: bool, node: JsonNode, err: string]
+      d: Answer[JsonNode]
     writeU64(raw, 0x3ff0000000000000'u64)
     raw.add(0'u8)
     packet = encodeValuePacket(bfxWtF64, raw)
@@ -189,7 +189,7 @@ suite "BFX2 Wire":
     var
       n0: JsonNode
       packet: ByteSeq
-      d: tuple[ok: bool, node: JsonNode, err: string]
+      d: Answer[JsonNode]
     n0 = %*{"name": "alpha"}
     packet = encodeJsonNodePacket(n0)
     packet.add(0'u8)
@@ -203,7 +203,7 @@ suite "BFX2 Wire":
     var
       n0: JsonNode
       packet: ByteSeq
-      d: tuple[ok: bool, node: JsonNode, err: string]
+      d: Answer[JsonNode]
     n0 = %*["a", "b"]
     packet = encodeJsonNodePacket(n0)
     packet.add(0'u8)
@@ -217,7 +217,7 @@ suite "BFX2 Wire":
     var
       n0: JsonNode
       packet: ByteSeq
-      d: tuple[ok: bool, node: JsonNode, err: string]
+      d: Answer[JsonNode]
     n0 = %*{"name": "alpha"}
     packet = encodeJsonNodePacket(n0)
     packet[7] = packet[7] xor 0x01'u8
@@ -230,7 +230,7 @@ suite "BFX2 Wire":
     var
       n0: JsonNode
       packet: ByteSeq
-      d: tuple[ok: bool, node: JsonNode, err: string]
+      d: Answer[JsonNode]
     n0 = %*{"alpha": 1, "omega": 2}
     packet = encodeJsonNodePacket(n0)
     check swapFirstTwoObjectFields(packet)
@@ -242,7 +242,7 @@ suite "BFX2 Wire":
   test "json node packet rejects trailing bytes after null option payload":
     var
       packet: ByteSeq
-      d: tuple[ok: bool, node: JsonNode, err: string]
+      d: Answer[JsonNode]
     packet = encodeJsonNodePacket(newJNull())
     packet.add(0'u8)
     rewritePacketPayloadLen(packet)
@@ -356,7 +356,7 @@ suite "BFX2 Wire":
       packet: ByteSeq
       nested: JsonNode = newJNull()
       parent: JsonNode
-      d: tuple[ok: bool, node: JsonNode, err: string]
+      d: Answer[JsonNode]
       i: int = 0
     writeU32(raw, uint32(bfxMaxCollectionEntries) + 1'u32)
     packet = encodeValuePacket(bfxWtSeq, raw)

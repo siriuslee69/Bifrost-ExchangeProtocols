@@ -180,8 +180,8 @@ suite "AME private handshake":
       found: bool = false
     check server.ok
     helloWire = encodeAmeClientHello(client.hello)
-    serverWire = encodeAmeServerHello(server.state.serverHello)
-    clientDone = finishAmeHandshake(client, server.state.serverHello, p.auth,
+    serverWire = encodeAmeServerHello(server.value.serverHello)
+    clientDone = finishAmeHandshake(client, server.value.serverHello, p.auth,
       p.clientCert, p.clientKey, nowUnix)
     check clientDone.ok
     finishWire = encodeAmeClientFinish(clientDone.finish)
@@ -216,14 +216,14 @@ suite "AME private handshake":
     ## exercises the wire form and not just the in-memory objects.
     helloWire = encodeAmeClientHello(client.hello)
     client.hello = decodeAmeClientHello(helloWire)
-    serverWire = encodeAmeServerHello(server.state.serverHello)
-    server.state.serverHello = decodeAmeServerHello(p.layout, serverWire)
-    clientDone = finishAmeHandshake(client, server.state.serverHello, p.auth,
+    serverWire = encodeAmeServerHello(server.value.serverHello)
+    server.value.serverHello = decodeAmeServerHello(p.layout, serverWire)
+    clientDone = finishAmeHandshake(client, server.value.serverHello, p.auth,
       p.clientCert, p.clientKey, nowUnix)
     check clientDone.ok
     finishWire = encodeAmeClientFinish(clientDone.finish)
     clientDone.finish = decodeAmeClientFinish(finishWire)
-    serverDone = acceptAmeHandshake(server.state, clientDone.finish,
+    serverDone = acceptAmeHandshake(server.value, clientDone.finish,
       nowUnix)
     check serverDone.err == ""
     check serverDone.ok
@@ -257,9 +257,9 @@ suite "AME private handshake":
       serverSession: AmeSession = default(AmeSession)
       frame: ByteSeq = @[]
       opened: Answer[AmePacket] = default(Answer[AmePacket])
-    clientDone = finishAmeHandshake(client, server.state.serverHello, p.auth,
+    clientDone = finishAmeHandshake(client, server.value.serverHello, p.auth,
       p.clientCert, p.clientKey, nowUnix)
-    serverDone = acceptAmeHandshake(server.state, clientDone.finish,
+    serverDone = acceptAmeHandshake(server.value, clientDone.finish,
       nowUnix)
     check clientDone.ok and serverDone.ok
     clientSession = initAmeSession(clientDone.auth,
@@ -303,11 +303,11 @@ suite "AME private handshake":
     ## The responder names the tunables; they travel in the clear so the
     ## client can open the sealed block, and the tag over that block covers
     ## them, so an edited byte breaks the handshake instead of downgrading it.
-    check server.state.serverHello.params == wanted
-    check server.state.serverHello.authTag.len == 16
+    check server.value.serverHello.params == wanted
+    check server.value.serverHello.authTag.len == 16
     ## The identity block itself is padded, so a longer certificate does not
     ## announce itself by the size of the ciphertext holding it.
-    check server.state.serverHello.sealed.len mod 64 == 0
+    check server.value.serverHello.sealed.len mod 64 == 0
     ## The unpadded block is NOT asserted to be a non-multiple of 64. Its
     ## length follows randomly generated certificate key material, so it
     ## lands on a multiple about one run in sixty-four -- which failed this
@@ -324,16 +324,16 @@ suite "AME private handshake":
     ## two different certificates, so the two plaintexts differ before
     ## padding applies, and a padded 2496 against a bare 2503 failed this
     ## test roughly one run in eight while saying nothing about padding.
-    check bareServer.state.serverHello.params.padding == apadNone
-    check server.state.serverHello.params.padding == apadBlock64
-    check server.state.serverHello.sealed.len >=
-      bareServer.state.serverHello.sealed.len
-    clientDone = finishAmeHandshake(client, server.state.serverHello, p.auth,
+    check bareServer.value.serverHello.params.padding == apadNone
+    check server.value.serverHello.params.padding == apadBlock64
+    check server.value.serverHello.sealed.len >=
+      bareServer.value.serverHello.sealed.len
+    clientDone = finishAmeHandshake(client, server.value.serverHello, p.auth,
       p.clientCert, p.clientKey, nowUnix)
     check clientDone.ok
     check clientDone.finish.params == wanted
     check clientDone.finish.sealed.len mod 64 == 0
-    serverDone = acceptAmeHandshake(server.state, clientDone.finish,
+    serverDone = acceptAmeHandshake(server.value, clientDone.finish,
       nowUnix)
     check serverDone.ok
     ## Both first epochs carry the same tunables, which is what makes the
@@ -447,11 +447,11 @@ suite "AME private handshake":
       clientDone: AmeHandshakeResult = default(AmeHandshakeResult)
       serverDone: AmeHandshakeResult = default(AmeHandshakeResult)
     check server.ok
-    clientDone = finishAmeHandshake(client, server.state.serverHello,
+    clientDone = finishAmeHandshake(client, server.value.serverHello,
       initAmePinnedAuthentication(serverPin), clientDesc, clientKey, nowUnix)
     check clientDone.err == ""
     check clientDone.ok
-    serverDone = acceptAmeHandshake(server.state, clientDone.finish,
+    serverDone = acceptAmeHandshake(server.value, clientDone.finish,
       nowUnix)
     check serverDone.ok
     check clientDone.peerTrust.authority == "pinned-peer"
@@ -480,7 +480,7 @@ suite "AME private handshake":
       clientDone: AmeHandshakeResult = default(AmeHandshakeResult)
       certified: Pair = newPair("mixed")
     ## Same subject name, different keys. The name is not what is checked.
-    clientDone = finishAmeHandshake(client, server.state.serverHello,
+    clientDone = finishAmeHandshake(client, server.value.serverHello,
       initAmePinnedAuthentication(wrongPin), clientDesc, clientKey, nowUnix)
     check not clientDone.ok
     check clientDone.err == "peer identity does not match the pinned public key"
@@ -501,19 +501,19 @@ suite "AME private handshake":
       saved: AmeClientHandshake = client
       hello: AmeServerHello = default(AmeServerHello)
       done: AmeHandshakeResult = default(AmeHandshakeResult)
-    hello = server.state.serverHello
+    hello = server.value.serverHello
     hello.nonce[0] = hello.nonce[0] xor 0x01'u8
     client = saved
     done = finishAmeHandshake(client, hello, p.auth, p.clientCert,
       p.clientKey, nowUnix)
     check not done.ok
-    hello = server.state.serverHello
+    hello = server.value.serverHello
     hello.sealed[0] = hello.sealed[0] xor 0x01'u8
     client = saved
     done = finishAmeHandshake(client, hello, p.auth, p.clientCert,
       p.clientKey, nowUnix)
     check not done.ok
-    hello = server.state.serverHello
+    hello = server.value.serverHello
     hello.authTag[0] = hello.authTag[0] xor 0x01'u8
     client = saved
     done = finishAmeHandshake(client, hello, p.auth, p.clientCert,
@@ -558,8 +558,7 @@ suite "AME private handshake":
       classicOnly: AmeMaskTier = handshakeTier(p.layout, 0b01000000'u8)
       client: AmeClientHandshake = beginAmeHandshake(5'u64, p.layout,
         classicOnly)
-      server: tuple[ok: bool, state: AmeServerHandshake, err: string] = (
-        ok: false, state: default(AmeServerHandshake), err: "")
+      server: Answer[AmeServerHandshake] = default(Answer[AmeServerHandshake])
     strict.ameMinPqKems = 1
     applyBifrostConfig(strict)
     server = answerAmeHandshake(client.hello, [handshakePath(p.layout,
@@ -574,8 +573,8 @@ suite "AME private handshake":
     var
       p: Pair = newPair("zero")
       client: AmeClientHandshake = beginAmeHandshake(5'u64, p.layout, p.tier)
-      server: tuple[ok: bool, state: AmeServerHandshake, err: string] =
-        default(tuple[ok: bool, state: AmeServerHandshake, err: string])
+      server: Answer[AmeServerHandshake] =
+        fromTuple(default(tuple[ok: bool, state: AmeServerHandshake, err: string]))
     client.hello.sessionId = 0'u64
     server = answerAmeHandshake(client.hello, [handshakePath(p.layout,
       p.tier)], p.auth, p.serverCert, p.serverKey)
@@ -594,15 +593,15 @@ suite "AME private handshake":
       clientDone: AmeHandshakeResult = default(AmeHandshakeResult)
       serverDone: AmeHandshakeResult = default(AmeHandshakeResult)
     check client.secretKeys.len > 0
-    clientDone = finishAmeHandshake(client, server.state.serverHello, p.auth,
+    clientDone = finishAmeHandshake(client, server.value.serverHello, p.auth,
       p.clientCert, p.clientKey, nowUnix)
     check clientDone.ok
     check client.secretKeys.len == 0
     check client.hello.sessionId == 0'u64
-    serverDone = acceptAmeHandshake(server.state, clientDone.finish,
+    serverDone = acceptAmeHandshake(server.value, clientDone.finish,
       nowUnix)
     check serverDone.ok
-    check server.state.sharedSecrets.len == 0
+    check server.value.sharedSecrets.len == 0
 
 suite "AME anti-flood cookie":
   # {.testKind: tkUnit.}
@@ -682,10 +681,10 @@ suite "AME handshake transport":
       serverDone: AmeHandshakeResult = default(AmeHandshakeResult)
     check server.err == ""
     check server.ok
-    clientDone = finishAmeHandshake(client, server.state.serverHello, auth)
+    clientDone = finishAmeHandshake(client, server.value.serverHello, auth)
     check clientDone.err == ""
     check clientDone.ok
-    serverDone = acceptAmeHandshake(server.state, clientDone.finish)
+    serverDone = acceptAmeHandshake(server.value, clientDone.finish)
     check serverDone.err == ""
     check serverDone.ok
     ## Both sides agreed the same epoch, and both name the mode they ran.
@@ -720,10 +719,10 @@ suite "AME handshake transport":
       clientDone: AmeHandshakeResult = default(AmeHandshakeResult)
       serverDone: AmeHandshakeResult = default(AmeHandshakeResult)
     check server.ok
-    clientDone = finishAmeHandshake(client, server.state.serverHello, p.auth,
+    clientDone = finishAmeHandshake(client, server.value.serverHello, p.auth,
       p.clientCert, p.clientKey, nowUnix)
     check clientDone.ok
-    serverDone = acceptAmeHandshake(server.state, clientDone.finish,
+    serverDone = acceptAmeHandshake(server.value, clientDone.finish,
       nowUnix)
     check serverDone.ok
     check clientDone.auth.authenticationMode == am1a
@@ -753,18 +752,18 @@ suite "AME handshake transport":
       certified: Pair = newPair("am1p-mismatch")
       certClient: AmeClientHandshake = beginAmeHandshake(73'u64,
         certified.layout, certified.tier)
-      certServer: tuple[ok: bool, state: AmeServerHandshake, err: string] =
-        default(tuple[ok: bool, state: AmeServerHandshake, err: string])
+      certServer: Answer[AmeServerHandshake] =
+        fromTuple(default(tuple[ok: bool, state: AmeServerHandshake, err: string]))
     check server.ok
     ## A peer holding a different secret cannot open the block at all -- the
     ## binder went into the key schedule, so this fails before any proof.
     client = saved
-    done = finishAmeHandshake(client, server.state.serverHello, wrongSecret)
+    done = finishAmeHandshake(client, server.value.serverHello, wrongSecret)
     check not done.ok
     check done.err == "server identity block failed authentication"
     ## The right secret under the wrong name opens nothing either.
     client = saved
-    done = finishAmeHandshake(client, server.state.serverHello, wrongName)
+    done = finishAmeHandshake(client, server.value.serverHello, wrongName)
     check not done.ok
     ## A responder running AM1P refuses a hello that asked for AM1A.
     certServer = answerAmeHandshake(certClient.hello,
@@ -794,8 +793,8 @@ suite "AME handshake transport":
       opened: Answer[AmePacket] = default(Answer[AmePacket])
       commit: FomkeUpgradeCommit = default(FomkeUpgradeCommit)
     check server.ok
-    clientDone = finishAmeHandshake(client, server.state.serverHello, auth)
-    serverDone = acceptAmeHandshake(server.state, clientDone.finish)
+    clientDone = finishAmeHandshake(client, server.value.serverHello, auth)
+    serverDone = acceptAmeHandshake(server.value, clientDone.finish)
     check clientDone.ok and serverDone.ok
     a = initAmeSession(clientDone.auth, handshakePath(layout, tier), 74'u64,
       peerTrust = clientDone.peerTrust)
@@ -904,9 +903,9 @@ suite "AME secure package":
     while i < plaintext.len:
       plaintext[i] = uint8(i mod 251)
       i = i + 1
-    sender = finishAmeHandshake(client, server.state.serverHello, p.auth,
+    sender = finishAmeHandshake(client, server.value.serverHello, p.auth,
       p.clientCert, p.clientKey, nowUnix)
-    receiver = acceptAmeHandshake(server.state, sender.finish, nowUnix)
+    receiver = acceptAmeHandshake(server.value, sender.finish, nowUnix)
     check sender.ok and receiver.ok
     plan = planAmeSecurePackage(sender.auth, 55'u64, plaintext,
       dacDefaultsFor(dscCleanLan))
@@ -1059,7 +1058,7 @@ suite "a half-built authentication must not authenticate anybody":
       done: AmeHandshakeResult = default(AmeHandshakeResult)
     check server.ok
     check empty.mode == atmAuthorityCertificate
-    done = finishAmeHandshake(client, server.state.serverHello, empty,
+    done = finishAmeHandshake(client, server.value.serverHello, empty,
       p.clientCert, p.clientKey, nowUnix)
     check not done.ok
     check done.err == "pinned authority root is incomplete"

@@ -13,6 +13,7 @@ import tyr/helpers/bigint
 import tyr/signatures/ecdsa_p256
 import ../../src/protocols/acme/level0/jose_ops
 import runePragmas
+import protocols/containers/answer
 
 const
   rfcX = "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU"
@@ -65,12 +66,12 @@ suite "the signed envelope":
     var
       d: BigInt = bigFromBytesBe(b64uDecode(rfcD).bytes)
       input: string = rfcProtected & "." & rfcPayload
-      s: tuple[ok: bool, sig: string, err: string] = signEs256(d, input)
+      s: Answer[string] = signEs256(d, input)
     check bigCmp(p256PublicFromScalar(d).x, rfcKey().x) == 0
     check bigCmp(p256PublicFromScalar(d).y, rfcKey().y) == 0
     check s.ok
-    check b64uDecode(s.sig).bytes.len == 64
-    check verifyEs256(rfcKey(), input, s.sig)
+    check b64uDecode(s.value).bytes.len == 64
+    check verifyEs256(rfcKey(), input, s.value)
     check not signEs256(bigZero(), input).ok
 
   # {.testKind: tkUnit, covers: "jwsFlattened|jsonString".}
@@ -79,10 +80,10 @@ suite "the signed envelope":
       d: BigInt = bigFromBytesBe(b64uDecode(rfcD).bytes)
       protectedJson: string = "{\"alg\":\"ES256\",\"kid\":" & jsonString("https://ca.example/acct/1") &
         ",\"nonce\":\"abc\",\"url\":\"https://ca.example/new-order\"}"
-      j: tuple[ok: bool, body: string, err: string] = jwsFlattened(protectedJson, "{\"a\":1}", d)
+      j: Answer[string] = jwsFlattened(protectedJson, "{\"a\":1}", d)
       doc: JsonNode = nil
     check j.ok
-    doc = parseJson(j.body)
+    doc = parseJson(j.value)
     check doc.len == 3
     check b64uDecode(doc["protected"].getStr()).bytes == @(protectedJson.toOpenArrayByte(0, protectedJson.high))
     check verifyEs256(rfcKey(), doc["protected"].getStr() & "." & doc["payload"].getStr(),

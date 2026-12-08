@@ -70,9 +70,9 @@ suite "keyed relay overflow":
       R: RelayFastExtraFrame = initRelayFastExtraFrame(idR1, 4,
         overflowSlots = 3)
       sPhone: int = R.admitRelayNeighbour(phone.right, idPhone, "phone",
-        at(idPhone), acrDac).slot
+        at(idPhone), acrDac).value
       sNas: int = R.admitRelayNeighbour(nas.right, idNas, "nas", at(idNas),
-        acrDac).slot
+        acrDac).value
       step: RelayStep = default(RelayStep)
       out1: int = 0
       i: int = 0
@@ -101,9 +101,9 @@ suite "keyed relay overflow":
       nas: RtPair = rtPair(4'u8)
       R: RelayFastExtraFrame = initRelayFastExtraFrame(idR1, 4)
       sPhone: int = R.admitRelayNeighbour(phone.right, idPhone, "phone",
-        at(idPhone), acrDac).slot
+        at(idPhone), acrDac).value
       sNas: int = R.admitRelayNeighbour(nas.right, idNas, "nas", at(idNas),
-        acrDac).slot
+        acrDac).value
       step: RelayStep = default(RelayStep)
     R.addRelayTarget(idNas, "nas", ["phone"])
     R.setRelayBudget(1)
@@ -122,7 +122,7 @@ suite "keyed relay overflow":
       nas: RtPair = rtPair(6'u8)
       R: RelayFastExtraFrame = initRelayFastExtraFrame(idR1, 4)
       sPhone: int = R.admitRelayNeighbour(phone.right, idPhone, "phone",
-        at(idPhone), acrDac).slot
+        at(idPhone), acrDac).value
       i: int = 0
       sent: int = 0
     discard R.admitRelayNeighbour(nas.right, idNas, "nas", at(idNas), acrDac)

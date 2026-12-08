@@ -95,3 +95,10 @@ An item that is done is removed here and named in PROGRESS.md.
   done when: nim-check prints nothing for the file.
   needs: nobody
   plan: `= nil` for Socket, `= default(T)` for objects; run the file after.
+
+- [ ] ANSWER SHAPES still lists the (ok, X, err) shapes `fix answers` cannot rewrite: tuples with two or more values beside ok and err (bfx2/reader.nim, geojson.nim, relay_node.nim, handshake_dac.nim ...) and 43 declared result objects (Tls13RecordResult, DacPackageResult, ...).
+  why: WORKFLOW.md 4: one shape for "did it work, and what came out".
+  start: ../Otter-RepoEvaluation/bin/otter-repo-graph kinds . | sed -n '/^ANSWER/,$p'
+  done when: ANSWER SHAPES is gone, or lists only shapes kept on purpose.
+  needs: nobody
+  plan: two values: name an object for them (its role is preparedData), then `otter fix answers . --write`. Declared objects: wait for Otter's TODO item "fix answers for declared result objects", then run it.

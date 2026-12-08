@@ -384,14 +384,13 @@ proc openRestrictionFrame*(S: var AmeSession, carrier: AmeCarrier,
     tag: "ame|wire".} =
   ## S/carrier/frame: one AME frame of kind 0x17 from the neighbour on this link.
   var
-    opened: tuple[ok: bool, payload: ByteSeq, err: string] = (ok: false,
-      payload: @[], err: "")
+    opened: Answer[ByteSeq] = default(Answer[ByteSeq])
   try:
     opened = openControlFrame(S, frame, ampkRestriction, carrier)
     if not opened.ok:
       result.err = opened.err
       return
-    result = decodeRestrictionFrame(opened.payload)
+    result = decodeRestrictionFrame(opened.value)
   except CatchableError as exc:
     result.err = exc.msg
 
@@ -419,35 +418,35 @@ proc putRules(B: var ByteSeq, R: ReachEntry): string {.role: helper.} =
   if result.len == 0:
     result = putAddresses(B, R.rules.allowed)
 
-proc encodeBook*(B: RestrictionBook): tuple[ok: bool, bytes: ByteSeq,
-    err: string] {.role: truthBuilder.} =
+proc encodeBook*(B: RestrictionBook): Answer[ByteSeq] {.
+    role: truthBuilder.} =
   ## B: the whole book, for a store to keep. decodeBook reads it back.
   ## Refused only when a list is over its limit, which the setters never allow.
   var
     i: int = 0
     e: string = ""
-  result.bytes.add restrictionVersion
-  result.bytes.putU16(B.group.members.len)
+  result.value.add restrictionVersion
+  result.value.putU16(B.group.members.len)
   for m in B.group.members:
-    e = result.bytes.putText(m)
+    e = result.value.putText(m)
     if e.len > 0:
       result.err = e
       return
-  result.bytes.putU16(B.group.endpoints.len)
+  result.value.putU16(B.group.endpoints.len)
   for x in B.group.endpoints:
-    e = result.bytes.putText(x)
+    e = result.value.putText(x)
     if e.len > 0:
       result.err = e
       return
-  result.bytes.putU16(B.group.links.len)
+  result.value.putU16(B.group.links.len)
   for l in B.group.links:
-    result.bytes.putU16(int(l.member))
-    result.bytes.putU16(int(l.endpoint))
-  result.bytes.putU16(B.reach.len)
+    result.value.putU16(int(l.member))
+    result.value.putU16(int(l.endpoint))
+  result.value.putU16(B.reach.len)
   while i < B.reach.len:
-    e = result.bytes.putText(B.reach[i].identity)
+    e = result.value.putText(B.reach[i].identity)
     if e.len == 0:
-      e = result.bytes.putRules(B.reach[i])
+      e = result.value.putRules(B.reach[i])
     if e.len > 0:
       result.err = e
       return
@@ -461,8 +460,8 @@ proc bookCountError(n: int, what: string): string {.role: sanitizer.} =
   if n > restrictionMaxEntries:
     result = "book holds more than " & $restrictionMaxEntries & " " & what
 
-proc decodeBook*(A: openArray[uint8]): tuple[ok: bool, book: RestrictionBook,
-    err: string] {.role: sanitizer.} =
+proc decodeBook*(A: openArray[uint8]): Answer[RestrictionBook] {.
+    role: sanitizer.} =
   ## A: bytes written by encodeBook. Every count is checked against the bytes,
   ## and every link against the member and endpoint lists it points into.
   var
@@ -484,7 +483,7 @@ proc decodeBook*(A: openArray[uint8]): tuple[ok: bool, book: RestrictionBook,
   e = bookCountError(n, "members")
   while i < n and e.len == 0:
     e = readText(A, o, s)
-    result.book.group.members.add s
+    result.value.group.members.add s
     i = i + 1
   if e.len == 0 and not readU16(A, o, n):
     e = "book ends before the endpoint count"
@@ -493,7 +492,7 @@ proc decodeBook*(A: openArray[uint8]): tuple[ok: bool, book: RestrictionBook,
   i = 0
   while i < n and e.len == 0:
     e = readText(A, o, s)
-    result.book.group.endpoints.add s
+    result.value.group.endpoints.add s
     i = i + 1
   if e.len == 0 and not readU16(A, o, n):
     e = "book ends before the link count"
@@ -503,12 +502,12 @@ proc decodeBook*(A: openArray[uint8]): tuple[ok: bool, book: RestrictionBook,
   while i < n and e.len == 0:
     if not readU16(A, o, m) or not readU16(A, o, x):
       e = "book ends inside a link"
-    elif m >= result.book.group.members.len or
-        x >= result.book.group.endpoints.len:
+    elif m >= result.value.group.members.len or
+        x >= result.value.group.endpoints.len:
       e = "book has a link to a member or endpoint it does not hold"
     else:
       link = GroupLink(member: uint16(m), endpoint: uint16(x))
-      result.book.group.links.add link
+      result.value.group.links.add link
     i = i + 1
   if e.len == 0 and not readU16(A, o, n):
     e = "book ends before the connection count"
@@ -525,7 +524,7 @@ proc decodeBook*(A: openArray[uint8]): tuple[ok: bool, book: RestrictionBook,
     if e.len == 0:
       e = readAddresses(A, o, entry.rules.allowed)
     if e.len == 0:
-      result.book.reach.add entry
+      result.value.reach.add entry
     i = i + 1
   if e.len > 0:
     result.err = e

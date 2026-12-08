@@ -21,6 +21,7 @@ import ../../http/level2/https_client
 import ../level0/[account_key_ops, jose_ops, reply_ops]
 import ../types
 import runePragmas
+import protocols/containers/answer
 
 const
   acmeNonceMaxBytes = 256
@@ -118,7 +119,7 @@ proc signedPostOnce(S: var AcmeSession; url, payload, accept: string;
   ## One signed POST with the nonce at hand. An empty payload is a plain read.
   var
     step: AcmeStep = (true, "")
-    jws: tuple[ok: bool, body: string, err: string] = (false, "", "")
+    jws: Answer[string] = default(Answer[string])
     h: seq[HttpHeaderPair] = @[("Content-Type", "application/jose+json")]
     nonce: string = ""
   if S.nonce.len == 0:
@@ -132,7 +133,7 @@ proc signedPostOnce(S: var AcmeSession; url, payload, accept: string;
     return AcmeReply(ok: false, err: "signing: " & jws.err)
   if accept.len > 0:
     h.add(("Accept", accept))
-  result = toAcmeReply(S.send("POST", url, h, jws.body))
+  result = toAcmeReply(S.send("POST", url, h, jws.value))
   S.noteNonce(result.headers)
 
 proc signedPost*(S: var AcmeSession; url, payload: string; accept: string = "";
