@@ -1,4 +1,24 @@
-Commit Message: Answer[T] for every (ok, X, err) tuple (otter fix answers)
+Commit Message: Separate the steps of the controlled TLS handshake
+
+## 2026-12-12 Plan
+
+Separate the steps of the controlled TLS handshake. Check the existing public calls with regression tests, compare release timings with Otter and review its findings against the source.
+
+## 2026-12-12 Protocol review
+
+- The in-memory TLS driver now separates hello, identity, signature and Finished.
+  Both directions use one Finished routine. Each endpoint keeps its own transcript.
+  The original client key digest is pinned by the foundation test.
+- Linux, Nim 2.4.0. nimble test passed 1034 checks (1033 before), testNativeTls
+  passed 17, both OpenSSL interop runs passed. The desktop test client builds
+  with nimble buildWebui, which supplies the WebUI path missing from bare nim check.
+  The soak client still fails the compiler's GC safety check through Tyr HQC.
+- Otter dropped controlled_handshake from oversized files. It still reports
+  18 triple nesting sites, 48 layout findings and 299 of 2288 routines outside
+  its test graph. noteAmeHandshakeRecord is the default no-op progress hook.
+- Otter compareAlgorithmsStable, release build, deterministic foundation fixture,
+  10 exchanges per sample, 11 samples, median of five paired runs. About 2.62 ms
+  before and 2.61 ms after. No network I/O in this measurement.
 
 ## 2026-12-08 Answer[T] replaces the hand-made (ok, X, err) tuples
 

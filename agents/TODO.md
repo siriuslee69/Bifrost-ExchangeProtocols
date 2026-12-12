@@ -39,14 +39,14 @@ An item that is done is removed here and named in PROGRESS.md.
   needs: nobody
   plan: after Nebel's item 2 puts the byte module into Fylgia-Utils (add readU16Le/readU32Le/readU64Le there; its own `ByteSeq` is the same type as ours, but a second symbol of that name makes every file that imports both ambiguous, so import with `from ... import`), Bifrost imports it and byte_codec loses its copies. Bifrost kept its own copy now because its src imports no Fylgia module yet and Fylgia has no readers.
 
-- [ ] Otter lists six oversized files (measured before 2026-12-06; handshake_dac.nim and handshake_tcp.nim were cut to a link plus admission that day, measure again): ame/level3/handshake_dac.nim (296 code lines, 10 routines), bfx2/reader.nim (397), ame/level3/handshake_tcp.nim (4 routines, avg 43 lines), tls13/controlled_handshake.nim (3 routines, avg 54 lines), tools/run_tls13_openssl_interop.nim and tools/run_tls13_openssl_client_interop.nim.
-  why: long routines are where a missed case hides; controlled_handshake.nim's three routines are the whole TLS handshake driver.
+- [ ] Otter still flags the BFX2 reader, TLS client socket and four tools for long routines.
+  why: parsing, deadline handling and error paths are hard to follow in one block.
   start: ../Otter-RepoEvaluation/tools/agent_hooks/otter-gate.sh --force . | grep -A8 "OVERSIZED FILES"
   done when: Otter no longer lists them.
   needs: nobody
-  plan: controlled_handshake.nim first (cut each routine into the steps its comments already name; test_tls13_foundation and the interop tasks cover it).
+  plan: separate client_socket exchange steps, then the BFX2 reader. The remaining tools are the two OpenSSL drivers, generate_bfx2_vectors and https_get.
 
-- [ ] Otter lists 52 LAYOUT places (routines far from the one that calls them, mostly in ame/level1 and ame/level2) and 33 FAMILIES (groups of routines that differ in one type or one case).
+- [ ] Otter lists 48 LAYOUT places (routines far from the one that calls them, mostly in ame/level1 and ame/level2) and 17 FAMILIES (groups of routines that differ in one type or one case).
   why: a reader has to jump through hundreds of lines to follow one routine.
   start: ../Otter-RepoEvaluation/tools/agent_hooks/otter-gate.sh --force . | grep -A30 "LAYOUT"
   done when: those two headings are gone, or each remaining line is answered in docs (a misreading of Otter, with the reason).
@@ -79,15 +79,8 @@ An item that is done is removed here and named in PROGRESS.md.
   start: nimble soak --seconds=2   (the warnings end in Tyr-Crypto/src/tyr/kems/hqc/reed_solomon.nim, `computeRoots`)
   done when: `nimble soak --seconds=2` builds and runs to its summary.
   needs: nobody
-  plan: find the global variable that `computeRoots` touches (Tyr's HQC) and make it local or thread-local, in Tyr first. Tyr keeps its algorithm routines separate and is optimised last: change that one place only.
+  plan: start with the GC safety warning from Tyr HQC fft_radix.nim (radix calling radixBig), then follow the chain through computeRoots. Tyr keeps its algorithm routines separate and is optimised last: change that one place only.
 
-
-- [ ] `src/clients/desktop/app.nim` does not compile: `Error: attempting to call routine: 'clean'` (app.nim line 193; the same error is in the committed version before 2026-11-19).
-  why: the desktop client is listed in the repo and cannot be built; nobody notices because no test or task compiles it.
-  start: nim check src/clients/desktop/app.nim
-  done when: `nim check src/clients/desktop/app.nim` prints no error, or the client is removed because nothing uses it.
-  needs: nobody
-  plan: find where `clean` came from (a template of the UI library the file was written against, no longer imported); restore the import or replace the call. If the desktop client is dead, move it out and say so in the README.
 
 - [ ] evaluation/tests/test_transport_ops.nim has 16 `var` lines with no start value (lines 34-36, 50, 61-63, 77, 89, 124, 144, 190, 222-224, 241).
   why: CONVENTIONS.md "give var definitions a default value"; the hook reports them on every edit of the file.

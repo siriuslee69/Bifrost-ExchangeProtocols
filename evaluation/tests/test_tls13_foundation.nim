@@ -201,6 +201,12 @@ suite "TLS 1.3 foundation":
       check R.ok
       check R.clientState == thsConnected
       check R.serverState == thsConnected
+      # Digest from the original controlled exchange. Both sides could
+      # agree on the wrong key if the transcript boundary moved together.
+      check sha256Hash(R.clientWriteKeys.key) == [232'u8, 169, 93, 230,
+        136, 237, 229, 56, 101, 250, 9, 207, 193, 164, 57, 177,
+        204, 121, 44, 240, 119, 17, 5, 152, 109, 187, 153, 215,
+        120, 184, 131, 189]
       clientWrite = R.clientWriteKeys
       serverRead = R.serverReadKeys
       record = sealTls13Record(clientWrite, tctApplicationData,
@@ -215,6 +221,24 @@ suite "TLS 1.3 foundation":
       opened = openTls13Record(clientRead, record)
       check opened.ok
       check opened.content == @[byte 9, 8, 7]
+
+  # {.testKind: tkRegression, covers: "runControlledTls13Handshake", pins: "failed peers published keys".}
+  test "controlled exchange refuses bad seeds and unreadable certificates":
+    var
+      C = Tls13ControlledConfig(alpn: "h2")
+      R = runControlledTls13Handshake(C)
+    check not R.ok
+    check R.clientState == thsFailed and R.serverState == thsFailed
+    check R.err == "controlled TLS X25519 seeds must be 32 bytes"
+    C.clientX25519Seed = newSeq[byte](32)
+    C.serverX25519Seed = newSeq[byte](32)
+    C.serverCertificateDer = @[1'u8]
+    R = runControlledTls13Handshake(C)
+    check not R.ok
+    check R.clientState == thsFailed and R.serverState == thsFailed
+    check R.err == "client could not parse controlled certificate chain"
+    check R.clientWriteKeys == default(Tls13TrafficKeys)
+    check R.serverWriteKeys == default(Tls13TrafficKeys)
 
   # {.testKind: tkIntegration.}
   test "server session emits a verifiable flight and accepts client Finished":

@@ -3,7 +3,6 @@
 ## -----------------------------------------------------------------------
 
 import tyr/certs/[x509, verify]
-import tyr/hashes/sha256
 import tyr/kems/x25519
 
 import ../types
@@ -22,7 +21,7 @@ type
     thsConnected,
     thsFailed
 
-  Tls13ControlledConfig* = object
+  Tls13ControlledConfig* {.role: configurator.} = object
     serverCertificateDer*: ByteSeq
     pinnedRootCertificateDer*: ByteSeq
     serverEd25519SecretKey*: ByteSeq
@@ -32,7 +31,7 @@ type
     clientX25519Seed*: ByteSeq
     serverX25519Seed*: ByteSeq
 
-  Tls13ControlledResult* = object
+  Tls13ControlledResult* {.role: decision.} = object
     ok*: bool
     clientState*: Tls13HandshakeState
     serverState*: Tls13HandshakeState
@@ -44,168 +43,167 @@ type
     peerCertificate*: X509Certificate
     err*: string
 
-proc failHandshake(R: var Tls13ControlledResult, e: string) {.
-    role: actor, tag: "tls|validation".} =
+  ControlledPeer {.role: truthState, expectedCount: 2, lifeCycle: lcJob.} = object
+    transcript: Tls13Transcript
+    secrets: Tls13HandshakeSecrets
+
+proc failHandshake(R: var Tls13ControlledResult, e: string) {.role: actor.} =
+  ## R/e: both peers stop at the same failure.
   R.clientState = thsFailed
   R.serverState = thsFailed
   R.err = e
 
-proc wrapHandshake(t: Tls13HandshakeType, body: ByteSeq): ByteSeq {.
-    role: dataWriter, tag: "tls|write".} =
-  result = encodeTls13Handshake(Tls13Handshake(messageType: t, body: body))
+proc record(client, server: var ControlledPeer, A: ByteSeq) {.role: truthBuilder.} =
+  ## A: exact bytes accepted by both peers. Keep independent hash states.
+  client.transcript.appendTls13Transcript(A)
+  server.transcript.appendTls13Transcript(A)
+
+proc exchangeHellos(C: Tls13ControlledConfig, client, server: var ControlledPeer,
+    R: var Tls13ControlledResult) {.role: orchestrator.} =
+  ## C: fixed random inputs for this in-memory profile.
+  ## client/server: independent key schedules. R records progress or failure.
+  var
+    clientKp, serverKp: X25519TyrKeypair = default(X25519TyrKeypair)
+    hello = Tls13ClientHello(serverName: C.serverName)
+    reply = Tls13ServerHello()
+    body, sharedClient, sharedServer: ByteSeq = @[]
+  if C.clientX25519Seed.len != 32 or C.serverX25519Seed.len != 32:
+    R.failHandshake("controlled TLS X25519 seeds must be 32 bytes")
+    return
+  clientKp = x25519TyrKeypairFromSeed(C.clientX25519Seed)
+  serverKp = x25519TyrKeypairFromSeed(C.serverX25519Seed)
+  if C.alpn.len > 0:
+    hello.alpn = @[C.alpn]
+  hello.x25519PublicKey = clientKp.publicKey
+  reply.x25519PublicKey = serverKp.publicKey
+  for i in 0 ..< 32:
+    hello.random[i] = byte(i)
+    reply.random[i] = byte(255 - i)
+  body = encodeTls13ClientHello(hello)
+  if not decodeTls13ClientHello(body).ok:
+    R.failHandshake("server rejected controlled ClientHello")
+    return
+  record(client, server, encodeTls13Handshake(Tls13Handshake(
+    messageType: thtClientHello, body: body)))
+  R.clientState = thsClientHello
+  R.serverState = thsClientHello
+  record(client, server, encodeTls13Handshake(Tls13Handshake(
+    messageType: thtServerHello, body: encodeTls13ServerHello(reply))))
+  R.clientState = thsServerHello
+  R.serverState = thsServerHello
+  sharedClient = x25519TyrShared(clientKp.secretKey, serverKp.publicKey)
+  sharedServer = x25519TyrShared(serverKp.secretKey, clientKp.publicKey)
+  if not constantTimeEqual(sharedClient, sharedServer):
+    R.failHandshake("controlled TLS X25519 shared secrets differ")
+    return
+  client.secrets = buildTls13HandshakeSecrets([], sharedClient,
+    client.transcript.tls13TranscriptHash())
+  server.secrets = buildTls13HandshakeSecrets([], sharedServer,
+    server.transcript.tls13TranscriptHash())
+
+proc serverIdentity(C: Tls13ControlledConfig, client, server: var ControlledPeer):
+    Answer[X509Certificate] {.role: sanitizer.} =
+  ## C/client/server: exchange the negotiated protocol and verify the pinned chain.
+  var
+    msg = encodeTls13EncryptedExtensions(C.alpn)
+    parsed = decodeTls13Handshake(msg)
+    extensions = decodeTls13EncryptedExtensions(parsed.message.body)
+    flight = Tls13CertificateMessage(entries: @[Tls13CertificateEntry(
+      certificateDer: C.serverCertificateDer)])
+    decoded = default(Answer[Tls13CertificateMessage])
+    leaf, root: X509ReadResult = default(X509ReadResult)
+    policy = default(X509VerifyResult)
+  if not parsed.ok or not extensions.ok or extensions.value != C.alpn:
+    return refuse[X509Certificate]("client rejected EncryptedExtensions")
+  record(client, server, msg)
+  msg = encodeTls13Certificate(flight)
+  parsed = decodeTls13Handshake(msg)
+  decoded = decodeTls13Certificate(parsed.message.body)
+  if not parsed.ok or not decoded.ok or decoded.value.entries.len != 1:
+    return refuse[X509Certificate]("client rejected Certificate message")
+  record(client, server, msg)
+  leaf = parseX509CertificateDer(decoded.value.entries[0].certificateDer)
+  root = parseX509CertificateDer(C.pinnedRootCertificateDer)
+  if not leaf.ok or not root.ok:
+    return refuse[X509Certificate]("client could not parse controlled certificate chain")
+  policy = verifyPinnedEd25519ServerCertificate(leaf.certificate,
+    root.certificate, C.nowUnix, C.serverName)
+  if not policy.ok:
+    return refuse[X509Certificate](policy.err)
+  result = answer(move(leaf.certificate))
+
+proc verifyServer(client, server: var ControlledPeer, secret, publicKey: ByteSeq):
+    bool {.role: sanitizer.} =
+  ## client/server: each hashes its own transcript before CertificateVerify.
+  ## secret/publicKey: server signing key and the verified leaf's key.
+  var
+    signature = signTls13CertificateVerify(secret, true, server.transcript.tls13TranscriptHash())
+    msg = encodeTls13CertificateVerify(signature)
+    parsed = decodeTls13Handshake(msg)
+    decoded = decodeTls13CertificateVerify(parsed.message.body)
+  result = parsed.ok and decoded.ok and verifyTls13CertificateVerify(
+    publicKey, decoded.signature, true, client.transcript.tls13TranscriptHash())
+  if result:
+    record(client, server, msg)
+
+proc exchangeFinished(sender, receiver: var ControlledPeer,
+    sendKey, readKey: Tls13Secret): bool {.role: sanitizer.} =
+  ## sender/receiver: append Finished only after checking the preceding transcript.
+  ## sendKey/readKey: each peer's traffic secret for this direction.
+  var
+    verify = tls13FinishedVerifyData(sendKey, sender.transcript.tls13TranscriptHash())
+    msg = encodeTls13Finished(verify)
+    parsed = decodeTls13Handshake(msg)
+  result = parsed.ok and constantTimeEqual(parsed.message.body,
+    tls13FinishedVerifyData(readKey, receiver.transcript.tls13TranscriptHash()))
+  if result:
+    record(sender, receiver, msg)
 
 proc runControlledTls13Handshake*(C: Tls13ControlledConfig):
     Tls13ControlledResult {.role: metaOrchestrator,
     tag: "tls|orchestrator|cryptoBoundary".} =
   ## C: deterministic controlled-profile credentials, identity, and X25519 seeds.
   var
-    clientKp, serverKp: X25519TyrKeypair = default(X25519TyrKeypair)
-    clientHello: Tls13ClientHello = default(Tls13ClientHello)
-    serverHello: Tls13ServerHello = default(Tls13ServerHello)
-    clientHelloBody, serverHelloBody: ByteSeq = @[]
-    clientHelloMsg, serverHelloMsg: ByteSeq = @[]
-    eeMsg, certMsg, cvMsg, serverFinishedMsg, clientFinishedMsg: ByteSeq = @[]
-    sharedClient, sharedServer: ByteSeq = @[]
-    clientTranscript, serverTranscript: Tls13Transcript = default(Tls13Transcript)
-    helloHash, beforeCvHash, beforeServerFinishedHash, afterServerFinishedHash,
-      beforeClientFinishedHash: Sha256Digest = default(Sha256Digest)
-    Hc, Hs: Tls13HandshakeSecrets = default(Tls13HandshakeSecrets)
+    client = ControlledPeer(transcript: initTls13Transcript())
+    server = ControlledPeer(transcript: initTls13Transcript())
+    identity = default(Answer[X509Certificate])
     Ac, As: Tls13ApplicationSecrets = default(Tls13ApplicationSecrets)
-    certParsed, rootParsed: X509ReadResult = default(X509ReadResult)
-    certPolicy: X509VerifyResult = default(X509VerifyResult)
-    certFlight: Tls13CertificateMessage = default(Tls13CertificateMessage)
-    certDecoded: Answer[Tls13CertificateMessage] = default(Answer[Tls13CertificateMessage])
-    cvDecoded: tuple[ok: bool, signature: ByteSeq, scheme: uint16, err: string] = default(tuple[ok: bool, signature: ByteSeq, scheme: uint16, err: string])
-    eeDecoded: Answer[string] = default(Answer[string])
-    parsed: Tls13HandshakeResult = default(Tls13HandshakeResult)
-    signature, serverVerify, clientVerify: ByteSeq = @[]
-    i: int = 0
-  result.clientState = thsStart
-  result.serverState = thsStart
-  if C.clientX25519Seed.len != 32 or C.serverX25519Seed.len != 32:
-    result.failHandshake("controlled TLS X25519 seeds must be 32 bytes")
+  exchangeHellos(C, client, server, result)
+  if result.clientState == thsFailed:
     return
-  clientKp = x25519TyrKeypairFromSeed(C.clientX25519Seed)
-  serverKp = x25519TyrKeypairFromSeed(C.serverX25519Seed)
-  clientTranscript = initTls13Transcript()
-  serverTranscript = initTls13Transcript()
-  clientHello.serverName = C.serverName
-  if C.alpn.len > 0:
-    clientHello.alpn = @[C.alpn]
-  clientHello.x25519PublicKey = clientKp.publicKey
-  while i < 32:
-    clientHello.random[i] = byte(i)
-    serverHello.random[i] = byte(255 - i)
-    i = i + 1
-  clientHelloBody = encodeTls13ClientHello(clientHello)
-  clientHelloMsg = wrapHandshake(thtClientHello, clientHelloBody)
-  clientTranscript.appendTls13Transcript(clientHelloMsg)
-  serverTranscript.appendTls13Transcript(clientHelloMsg)
-  result.clientState = thsClientHello
-  result.serverState = thsClientHello
-  if not decodeTls13ClientHello(clientHelloBody).ok:
-    result.failHandshake("server rejected controlled ClientHello")
+  identity = serverIdentity(C, client, server)
+  if not identity.ok:
+    result.failHandshake(identity.err)
     return
-  serverHello.x25519PublicKey = serverKp.publicKey
-  serverHelloBody = encodeTls13ServerHello(serverHello)
-  serverHelloMsg = wrapHandshake(thtServerHello, serverHelloBody)
-  clientTranscript.appendTls13Transcript(serverHelloMsg)
-  serverTranscript.appendTls13Transcript(serverHelloMsg)
-  result.clientState = thsServerHello
-  result.serverState = thsServerHello
-  sharedClient = x25519TyrShared(clientKp.secretKey, serverKp.publicKey)
-  sharedServer = x25519TyrShared(serverKp.secretKey, clientKp.publicKey)
-  if sharedClient != sharedServer:
-    result.failHandshake("controlled TLS X25519 shared secrets differ")
-    return
-  helloHash = clientTranscript.tls13TranscriptHash()
-  Hc = buildTls13HandshakeSecrets([], sharedClient, helloHash)
-  Hs = buildTls13HandshakeSecrets([], sharedServer, helloHash)
-  eeMsg = encodeTls13EncryptedExtensions(C.alpn)
-  serverTranscript.appendTls13Transcript(eeMsg)
-  parsed = decodeTls13Handshake(eeMsg)
-  eeDecoded = decodeTls13EncryptedExtensions(parsed.message.body)
-  if not parsed.ok or not eeDecoded.ok or eeDecoded.value != C.alpn:
-    result.failHandshake("client rejected EncryptedExtensions")
-    return
-  clientTranscript.appendTls13Transcript(eeMsg)
-  certFlight.entries = @[Tls13CertificateEntry(
-    certificateDer: C.serverCertificateDer)]
-  certMsg = encodeTls13Certificate(certFlight)
-  serverTranscript.appendTls13Transcript(certMsg)
-  parsed = decodeTls13Handshake(certMsg)
-  certDecoded = decodeTls13Certificate(parsed.message.body)
-  if not parsed.ok or not certDecoded.ok or certDecoded.value.entries.len != 1:
-    result.failHandshake("client rejected Certificate message")
-    return
-  clientTranscript.appendTls13Transcript(certMsg)
-  certParsed = parseX509CertificateDer(certDecoded.value.entries[0].certificateDer)
-  rootParsed = parseX509CertificateDer(C.pinnedRootCertificateDer)
-  if not certParsed.ok or not rootParsed.ok:
-    result.failHandshake("client could not parse controlled certificate chain")
-    return
-  certPolicy = verifyPinnedEd25519ServerCertificate(certParsed.certificate,
-    rootParsed.certificate, C.nowUnix, C.serverName)
-  if not certPolicy.ok:
-    result.failHandshake(certPolicy.err)
-    return
-  beforeCvHash = serverTranscript.tls13TranscriptHash()
-  signature = signTls13CertificateVerify(C.serverEd25519SecretKey, true,
-    beforeCvHash)
-  cvMsg = encodeTls13CertificateVerify(signature)
-  serverTranscript.appendTls13Transcript(cvMsg)
-  parsed = decodeTls13Handshake(cvMsg)
-  cvDecoded = decodeTls13CertificateVerify(parsed.message.body)
-  beforeCvHash = clientTranscript.tls13TranscriptHash()
-  if not parsed.ok or not cvDecoded.ok or not verifyTls13CertificateVerify(
-      certParsed.certificate.publicKey, cvDecoded.signature, true, beforeCvHash):
+  if not verifyServer(client, server, C.serverEd25519SecretKey, identity.value.publicKey):
     result.failHandshake("client rejected server CertificateVerify")
     return
-  clientTranscript.appendTls13Transcript(cvMsg)
-  beforeServerFinishedHash = serverTranscript.tls13TranscriptHash()
-  serverVerify = @(tls13FinishedVerifyData(Hs.serverHandshakeTraffic,
-    beforeServerFinishedHash))
-  serverFinishedMsg = encodeTls13Finished(serverVerify)
-  serverTranscript.appendTls13Transcript(serverFinishedMsg)
-  parsed = decodeTls13Handshake(serverFinishedMsg)
-  beforeServerFinishedHash = clientTranscript.tls13TranscriptHash()
-  if not parsed.ok or not constantTimeEqual(parsed.message.body,
-      tls13FinishedVerifyData(Hc.serverHandshakeTraffic,
-      beforeServerFinishedHash)):
+  if not exchangeFinished(server, client, server.secrets.serverHandshakeTraffic,
+      client.secrets.serverHandshakeTraffic):
     result.failHandshake("client rejected server Finished")
     return
-  clientTranscript.appendTls13Transcript(serverFinishedMsg)
-  afterServerFinishedHash = clientTranscript.tls13TranscriptHash()
-  Ac = buildTls13ApplicationSecrets(Hc.handshakeSecret,
-    afterServerFinishedHash)
-  As = buildTls13ApplicationSecrets(Hs.handshakeSecret,
-    afterServerFinishedHash)
+  # Application traffic is bound through server Finished only.
+  Ac = buildTls13ApplicationSecrets(client.secrets.handshakeSecret,
+    client.transcript.tls13TranscriptHash())
+  As = buildTls13ApplicationSecrets(server.secrets.handshakeSecret,
+    server.transcript.tls13TranscriptHash())
   result.clientState = thsServerFlight
   result.serverState = thsServerFlight
-  beforeClientFinishedHash = clientTranscript.tls13TranscriptHash()
-  clientVerify = @(tls13FinishedVerifyData(Hc.clientHandshakeTraffic,
-    beforeClientFinishedHash))
-  clientFinishedMsg = encodeTls13Finished(clientVerify)
-  clientTranscript.appendTls13Transcript(clientFinishedMsg)
-  parsed = decodeTls13Handshake(clientFinishedMsg)
-  beforeClientFinishedHash = serverTranscript.tls13TranscriptHash()
-  if not parsed.ok or not constantTimeEqual(parsed.message.body,
-      tls13FinishedVerifyData(Hs.clientHandshakeTraffic,
-      beforeClientFinishedHash)):
+  if not exchangeFinished(client, server, client.secrets.clientHandshakeTraffic,
+      server.secrets.clientHandshakeTraffic):
     result.failHandshake("server rejected client Finished")
     return
-  serverTranscript.appendTls13Transcript(clientFinishedMsg)
   result.clientState = thsClientFinished
   result.serverState = thsClientFinished
   result.clientWriteKeys = deriveTls13TrafficKeys(Ac.clientApplicationTraffic)
   result.clientReadKeys = deriveTls13TrafficKeys(Ac.serverApplicationTraffic)
   result.serverWriteKeys = deriveTls13TrafficKeys(As.serverApplicationTraffic)
   result.serverReadKeys = deriveTls13TrafficKeys(As.clientApplicationTraffic)
-  result.selectedAlpn = eeDecoded.value
-  result.peerCertificate = certParsed.certificate
+  result.selectedAlpn = C.alpn
+  result.peerCertificate = move(identity.value)
   result.clientState = thsConnected
   result.serverState = thsConnected
-  result.ok = result.clientWriteKeys.key == result.serverReadKeys.key and
-    result.clientReadKeys.key == result.serverWriteKeys.key
+  result.ok = constantTimeEqual(result.clientWriteKeys.key, result.serverReadKeys.key) and
+    constantTimeEqual(result.clientReadKeys.key, result.serverWriteKeys.key)
   if not result.ok:
     result.failHandshake("controlled TLS application traffic keys differ")

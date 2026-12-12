@@ -713,6 +713,10 @@ fit: their keys alone are several KB to tens of KB. For AM1S and AM1P+S under
 
 ## Native TLS 1.3
 
+`nimble testNativeTls` exercises the deterministic in-memory handshake and
+checks its key digest. `nimble testNativeTlsInterop` runs the client and server
+against OpenSSL.
+
 **Definitions**
 
 - `TLS` := Transport Layer Security, the standard encrypted stream protocol.
