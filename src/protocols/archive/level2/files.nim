@@ -29,6 +29,8 @@ import ../level1/sealed
 import ./account
 import ../../byte_codec
 import runePragmas
+import tyr/hashes/blake3
+import protocols/containers/answer
 
 const
   archiveFileChunkBytes* = 1024 * 1024
@@ -144,7 +146,7 @@ proc archiveFileCheckShape*(M: ArchiveFileManifest,
       " chunks arrived")
   while i < chunkLens.len:
     total = total + uint64(max(chunkLens[i], 0))
-    if chunkLens[i] < 0 or uint32(chunkLens[i]) > M.chunkBytes:
+    if chunkLens[i] < 0 or uint64(chunkLens[i]) > uint64(M.chunkBytes):
       return (false, "chunk " & $i & " is longer than the manifest allows")
     if i + 1 < chunkLens.len and uint32(chunkLens[i]) != M.chunkBytes:
       return (false, "chunk " & $i & " is short, and it is not the last")
@@ -153,3 +155,34 @@ proc archiveFileCheckShape*(M: ArchiveFileManifest,
     return (false, "the chunks add up to " & $total & " bytes, the manifest says " &
       $M.size)
   result = (true, "")
+
+proc openArchiveFile*(fileKey, fileId, manifest: openArray[uint8],
+    chunks: openArray[ByteSeq]): Answer[ByteSeq] {.role: decryptor,
+    tag: "archive|appApi|cryptoBoundary".} =
+  ## fileKey/fileId: the file's key and stable identity.
+  ## manifest/chunks: sealed manifest and ordered chunks for an in-memory file.
+  ## Return plaintext only after checking every position, size and digest.
+  var
+    opened = openArchiveFileManifest(fileKey, fileId, manifest)
+    body: ByteSeq = @[]
+    lengths: seq[int] = @[]
+    hash = initBlake3Hasher()
+    shape: tuple[ok: bool, err: string] = (false, "")
+  if not opened.ok:
+    return refuse[ByteSeq]("cannot open the file manifest")
+  if uint64(chunks.len) != opened.manifest.chunks:
+    return refuse[ByteSeq]("file chunk count differs from the manifest")
+  for i, sealed in chunks:
+    var
+      chunk = openArchiveFileChunk(fileKey, fileId, uint64(i), sealed)
+    if not chunk.ok or chunk.plain.len > archiveFileChunkBytes:
+      return refuse[ByteSeq]("cannot open file chunk " & $i)
+    lengths.add chunk.plain.len
+    hash.updateBlake3(chunk.plain)
+    body.add chunk.plain
+  shape = archiveFileCheckShape(opened.manifest, lengths)
+  if not shape.ok:
+    return refuse[ByteSeq](shape.err)
+  if not constantTimeEqual(hash.finalBlake3(), opened.manifest.hash):
+    return refuse[ByteSeq]("file content differs from the manifest")
+  result = answer(move(body))

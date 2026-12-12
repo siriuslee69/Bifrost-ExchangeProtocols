@@ -1,4 +1,23 @@
-Commit Message: Run the ACME example offline by default
+Commit Message: Restore soak testing and verify complete archive files
+
+## 2026-12-12 Plan
+
+Restore soak testing and verify complete archive files. Check the affected tests and Otter reports.
+
+## 2026-12-12 Soak and archive consumers
+
+Tyr 90b80da supplies the checked GC safety declaration. The soak client
+passes nim check. nimble soak --seconds=10 completed with induced loss,
+35 server handshakes and 1239 completed packages. This is a smoke run.
+Rune-Pragmas 83545f0 matches the workspace.
+
+openArchiveFile checks the manifest, positions, lengths and streamed
+content digest before returning any bytes. openArchiveGroupMember binds
+the expected group to the signed place and checks the author's roster
+or enrollment and signature. All 24 archive contact tests and all ten
+examples passed. Cleared the soak build task, the missing file reader
+and the archive part of the enrollment task. Relay policy is unchanged.
+
 
 ## 2026-12-12 Plan
 

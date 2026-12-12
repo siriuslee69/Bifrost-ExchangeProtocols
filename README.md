@@ -2537,6 +2537,18 @@ It holds no database and no server; Nebel's boxes decide who keeps what.
 Only symmetric keys are stored. The whole design, with every byte, is in
 [docs/chat-archive.md](docs/chat-archive.md).
 
+For group records, pass the trusted roster for the expected space to
+`openArchiveGroupMember`. The space name doubles as the signed place.
+It checks membership at the supplied time and verifies the signature with
+those same public keys. See [the example](examples/group_enrollment.nim).
+`openArchiveMember` remains the signature-only operation.
+
+Use `openArchiveFile(key, id, sealedManifest, sealedChunks)` for a file
+that fits in memory. It returns an answer with the bytes only after every
+chunk opens at its expected index, the lengths and total size match and
+the BLAKE3 digest matches the manifest. The single-chunk API alone cannot
+establish completeness or detect a valid chunk from an earlier version.
+
 ```text
 password ──Argon2id──▶ login secret ──▶ authKey (server)  ──▶ wrapKey
 wrapKey ──opens──▶ master key record ──▶ master key ──▶ sub keys ("vault", ...)

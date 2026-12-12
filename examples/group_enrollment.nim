@@ -16,6 +16,7 @@
 
 import ../src/protocols/ame/level3/handshake_identity
 import ../src/protocols/enrollment
+import ../src/protocols/archive
 
 var
   enroller = initAmeAuthorityKey("class-enroller")
@@ -62,3 +63,10 @@ var
   rosterBack = decodeGroupRoster(rosterWire)
 echo "token round-trip:    ", back.ok and back.value == aliceEnroll
 echo "roster round-trip:   ", rosterBack.ok and rosterBack.value == roster
+# The archive uses the exact group name as the signed space ID.
+var
+  record = signArchiveMember(alice, archiveMemberLogLabel,
+    cast[seq[byte]]("class-1"), @[1'u8, 2, 3])
+  accepted = openArchiveGroupMember(roster, "class-1", alice.signingKeys,
+    aliceEnroll, nowUnix, archiveMemberLogLabel, record)
+doAssert accepted.ok and accepted.sealed == @[1'u8, 2, 3]

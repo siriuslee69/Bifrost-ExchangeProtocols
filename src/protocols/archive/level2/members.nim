@@ -31,6 +31,7 @@ import ../types
 import ../level1/keys
 import ./account
 import runePragmas
+import ../../enrollment
 
 const
   archiveMemberLogLabel* = "log"
@@ -100,3 +101,19 @@ proc openArchiveMember*(K: openArray[AmeIdentitySigningKey], label: string,
   if not verifySlots(K, memberText(label, place, A.toOpenArray(o, A.len - 1)), P):
     return
   result = (true, @(A.toOpenArray(o, A.len - 1)))
+
+proc openArchiveGroupMember*(roster: GroupRoster, space: string,
+    keys: openArray[AmeIdentitySigningKey], token: GroupEnrollment,
+    nowUnix: int64, label: string, signedRecord: openArray[uint8]):
+    tuple[ok: bool, sealed: ByteSeq] {.role: orchestrator,
+    tag: "archive|enrollment|appApi|cryptoBoundary".} =
+  ## roster/space: trusted roster for this space and its exact signed ID.
+  ## keys/token/nowUnix: author keys and admission proof at verification time.
+  ## label/signedRecord: expected record kind and the signed envelope.
+  ## A predefined member may present an empty token. Both membership and
+  ## the signature must hold for the same keys and space.
+  if space.len == 0 or space.len > high(uint16).int or label.len > high(uint16).int:
+    return
+  if not groupMemberAllowed(roster, space, keys, token, nowUnix).ok:
+    return
+  result = openArchiveMember(keys, label, toBytesArchive(space), signedRecord)

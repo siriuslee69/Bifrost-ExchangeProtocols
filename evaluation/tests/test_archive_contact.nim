@@ -11,6 +11,7 @@
 ##   "login"              the auth hash and the decoy settings
 
 import std/[strutils, unittest]
+import tyr/hashes/blake3
 
 import ../../src/protocols/types
 import ../../src/protocols/ame/types
@@ -19,6 +20,7 @@ import ../../src/protocols/ame/level3/handshake_identity
 import ../../src/protocols/fomke/types
 import ../../src/protocols/fomke/level3/ops
 import ../../src/protocols/archive
+import ../../src/protocols/enrollment
 
 proc b(s: string): ByteSeq =
   ## s: its bytes.
@@ -265,3 +267,50 @@ suite "login":
     check archiveDecoySettings(s, "ghost") == archiveDecoySettings(s, "ghost")
     check archiveDecoySettings(s, "ghost").userSalt != archiveDecoySettings(s, "other").userSalt
     check archiveSettingsError(archiveDecoySettings(s, "ghost")).len == 0
+
+suite "whole archive files":
+  # {.testKind: tkRegression, covers: "openArchiveFile", pins: "a valid old chunk changed a file".}
+  test "only the complete current file returns plaintext":
+    var
+      key = newSeq[byte](32)
+      id = newSeq[byte](16)
+      m = ArchiveFileManifest(size: 5, chunkBytes: 4, chunks: 2,
+        hash: blake3TyrHash(b("abcde")))
+      manifest = sealArchiveFileManifest(key, id, m)
+      a = sealArchiveFileChunk(key, id, 0, b("abcd"))
+      last = sealArchiveFileChunk(key, id, 1, b("e"))
+      old = sealArchiveFileChunk(key, id, 1, b("x"))
+      opened = openArchiveFile(key, id, manifest, [a, last])
+    check opened.ok and opened.value == b("abcde")
+    for chunks in [@[a], @[a, last, last], @[last, a], @[a, old]]:
+      opened = openArchiveFile(key, id, manifest, chunks)
+      check not opened.ok and opened.value.len == 0
+    m.size = 6
+    check not openArchiveFile(key, id, sealArchiveFileManifest(key, id, m), [a, last]).ok
+    manifest[0] = manifest[0] xor 1
+    check not openArchiveFile(key, id, manifest, [a, last]).ok
+    m = ArchiveFileManifest(hash: blake3TyrHash(@[]))
+    opened = openArchiveFile(key, id, sealArchiveFileManifest(key, id, m), [])
+    check opened.ok and opened.value.len == 0
+
+suite "archive group authors":
+  # {.testKind: tkIntegration, covers: "openArchiveGroupMember".}
+  test "membership and signature use the same space and public keys":
+    var
+      issuer = initAmeAuthorityKey("issuer")
+      alice = initAmeIdentityKey("alice")
+      bob = initAmeIdentityKey("bob")
+      roster = initGroupRoster(initAmeAuthorityRoot(issuer), [ameIdentityKeyId(bob.signingKeys)])
+      token = issueGroupEnrollment(issuer, "space", alice, 1'u64, 900, 1100)
+      signed = signArchiveMember(alice, "log", b("space"), b("hello"))
+      other = signArchiveMember(alice, "log", b("other"), b("hello"))
+      listed = signArchiveMember(bob, "log", b("space"), b("bob"))
+      none = GroupEnrollment()
+    check openArchiveGroupMember(roster, "space", alice.signingKeys, token, 1000, "log", signed) ==
+      (true, b("hello"))
+    check openArchiveGroupMember(roster, "space", bob.signingKeys, none, 1000, "log", listed).ok
+    check not openArchiveGroupMember(roster, "space", alice.signingKeys, none, 1000, "log", signed).ok
+    check not openArchiveGroupMember(roster, "space", alice.signingKeys, token, 1200, "log", signed).ok
+    check not openArchiveGroupMember(roster, "other", alice.signingKeys, token, 1000, "log", other).ok
+    check not openArchiveGroupMember(roster, "space", alice.signingKeys, token, 1000, "log", other).ok
+    check not openArchiveGroupMember(roster, "space", bob.signingKeys, none, 1000, "log", signed).ok

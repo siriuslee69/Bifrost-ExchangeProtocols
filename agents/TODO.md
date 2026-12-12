@@ -25,12 +25,12 @@ An item that is done is removed here and named in PROGRESS.md.
   needs: user (B2 waits for D2); B3 is needs: nobody now — D3 answered 2026-11-12
   plan: ../Vegvisir-TeachingPlan/README.md, "How to use this repo": claim one item, do it here, close it there. B3 (Fjord imports Bifrost's smtp and mail) is ready to claim; its crypto uses Tyr's native Nim protocols, not libsodium/OpenSSL (D3 answer).
 
-- [ ] Wire the enrollment trust (protocols/enrollment) into the group systems — the relay rmGroup and/or the archive spaces.
-  why: groupMemberAllowed is a standalone primitive today; the relay GroupBook and the archive spaces still decide membership by identity strings, not by the enroller key + roster. The operator said this makes sense and deferred it (2026-11-13).
-  start: grep -n "groupMemberAllowed" src/protocols/enrollment/level1/roster.nim; grep -n "groupAllows\|setGroup" src/protocols/relay/restriction_group.nim
-  done when: the relay rmGroup and/or an archive space admits members through groupMemberAllowed (roster + enroller), with tests; the standalone primitive stays usable on its own.
+- [ ] Integrate enrollment into relay rmGroup claims.
+  why: archive records can check the roster, but relay GroupBook still uses identity strings.
+  start: restriction_group.nim and the claim path in relay_node.nim
+  done when: authenticated key material and enrollment are checked on group claims, including rejection of wrong keys and expired claims.
   needs: nobody
-  plan: bottom first. The relay GroupBook keys members by identity STRING while enrollment keys them by ameIdentityKeyId, so the caller must supply each member's public keys — give the relay a roster hook (like the restriction book's load/save) and gate group claims by groupMemberAllowed; then the archive space membership. Keep the protocol modules disk-free: the roster bytes come from the caller. Pick relay-first or archive-first when starting.
+  plan: bind each member key to the authenticated claim before calling groupMemberAllowed. Keep the existing server trust check.
 
 - [ ] The little-endian helpers of protocols/byte_codec.nim are also written in Fylgia-Utils (io/byte_utils.nim: appenders only), in Eir (private copies in ten files of its src), and in Nebel and Geist (Nebel's TODO.md, item 2).
   why: Bifrost now has ONE copy; the workspace still has five. A fix in one never reaches the others.
@@ -67,21 +67,6 @@ An item that is done is removed here and named in PROGRESS.md.
   needs: nobody
   plan: DONE 2026-11-12: every src/ candidate was looked at and marked `# otter:allow` — they are key-DERIVATION LABELS or a mode name, not keys (archive/level1/keys.nim, ame/level3/handshake_transcript.nim, fomke/level1/chain.nim, fomke/level1/jump.nim); test_attack_surface.nim's canary and test_xhkdf.nim's published vectors are marked too. REMAINING: the test fixtures (test_chunkyaead, test_mitm_and_loss, test_tls13_webpki, test_config_exact, tls_test_support, test_smtp, test_transport_ops, lowmem_probe, test_ame_tcp_handshake, test_task_contract, tools/*) and docs/chat-archive.md:188 (derivation labels in a diagram). NOTE: a fixture file that uses `let` must have its `let` turned into `var` blocks first, or nim-check flags the file the moment it is touched (test_chunkyaead was backed out for this reason). The two python-looking EMBEDDED blocks in dac/types.nim and dac/level3/link.nim are ASCII tables in doc comments — say so, do not hide them.
 
-- [ ] `archiveFileCheckShape` checks the shape of an opened file (count, lengths, size) but no caller uses it yet, and nothing checks the content hash of the manifest.
-  why: the archive's chunks each open on their own, so a server that hides the last chunk gives no error; only the sealed manifest notices. No caller in Nebel, Fjord or Geist calls the archive file routines yet (grep found none), so the check has no home today.
-  start: grep -rn "openArchiveFileChunk\|archiveFileCheckShape" ../*/src --include='*.nim' | grep -v "^../Bifrost"
-  done when: the first caller that opens archive files calls `archiveFileCheckShape` and compares `M.hash` with a streamed blake3 of the plain chunks; a test of that caller cuts the file and sees it refused.
-  needs: nobody (waits for the first caller)
-  plan: when a caller appears, add one routine `openArchiveFile` that does chunk opens, shape check and hash check in one call, so no caller can forget one.
-
-- [ ] `evaluation/stress/soak/soak_client.nim` does not compile: `'soakClientThread' is not GC-safe as it calls 'reconnectPeer'`.
-  why: `nimble soak` (real sockets for hours, with induced loss) cannot start. It was already broken at commit 0e9be8c, before the folder move.
-  start: nimble soak --seconds=2   (the warnings end in Tyr-Crypto/src/tyr/kems/hqc/reed_solomon.nim, `computeRoots`)
-  done when: `nimble soak --seconds=2` builds and runs to its summary.
-  needs: nobody
-  plan: start with the GC safety warning from Tyr HQC fft_radix.nim (radix calling radixBig), then follow the chain through computeRoots. Tyr keeps its algorithm routines separate and is optimised last: change that one place only.
-
-
 - [ ] evaluation/tests/test_transport_ops.nim has 16 `var` lines with no start value (lines 34-36, 50, 61-63, 77, 89, 124, 144, 190, 222-224, 241).
   why: CONVENTIONS.md "give var definitions a default value"; the hook reports them on every edit of the file.
   start: tools via Otter: ../Otter-RepoEvaluation/tools/agent_hooks/nim-check.sh evaluation/tests/test_transport_ops.nim
@@ -95,3 +80,10 @@ An item that is done is removed here and named in PROGRESS.md.
   done when: ANSWER SHAPES is gone, or lists only shapes kept on purpose.
   needs: nobody
   plan: two values: name an object for them (its role is preparedData), then `otter fix answers . --write`. Declared objects: wait for Otter's TODO item "fix answers for declared result objects", then run it.
+
+- [ ] Check the same runtime revisions in sibling and isolated builds.
+  why: config.nims can select sibling Tyr while Nebel selects its pin.
+  start: compare gitlinks with sibling HEADs and run repo-check.sh .
+  done when: a clean recursive build and workspace build both pass the same protocol and soak checks.
+  needs: permission before publishing local pins
+  plan: include the dependency revisions in build reports and test both layouts.
