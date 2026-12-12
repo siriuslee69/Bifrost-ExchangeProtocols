@@ -844,6 +844,13 @@ Tyr's `ecdsa_p384`. 107 of the 118 roots of a system bundle are usable; the othe
 (P-521 keys and the like) are skipped and counted. Tests: `evaluation/tests/test_https_client.nim`
 (offline, against a local TLS server thread).
 
+Run `nim r examples/acme_get_certificate.nim` to compute an HTTP-01
+response offline. For a live staging order, read the example first.
+It requires an explicit `--staging --agree-terms EMAIL DOMAIN [DOMAIN ...]`,
+serves challenges through your web server at `/var/www/acme` and writes
+the certificate and keys into a fresh `acme-*` directory. Run it from
+a private directory. Staging certificates are for testing.
+
 A note on reading sockets: Nim's `recv(size, timeout)` waits until `size` bytes have
 come. A TLS server's first flight is shorter than any useful `size`, so such a read
 sits until its deadline with the answer unread. Use `readAvailableSocket` (it takes

@@ -1,4 +1,19 @@
-Commit Message: Separate the steps of the controlled TLS handshake
+Commit Message: Run the ACME example offline by default
+
+## 2026-12-12 Plan
+
+Correct stale imports found by runExamples. Exercise key authorization locally
+and make a staging order an explicit choice. Recheck the protocol tests.
+
+## 2026-12-12 ACME example
+
+- Switched the example to the live protocols imports. The default computes
+  an HTTP-01 response offline. Staging requires explicit terms acceptance and
+  caller-supplied names. A new output folder keeps earlier keys intact.
+- All ten examples ran with nimble runExamples and the six ACME protocol
+  checks passed. No order was placed. The previous full suite still covers
+  the unchanged library.
+
 
 ## 2026-12-12 Plan
 

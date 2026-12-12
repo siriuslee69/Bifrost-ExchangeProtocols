@@ -13,22 +13,24 @@
 ##   the CA ──▶ you   the certificate chain
 ##   you              take the answer away again                         (the `remove` hook)
 ##
-## Nothing here touches a disk: you give the hooks, and you save the two texts.
-## Try it against the CA's test server first (it issues certificates nobody trusts,
-## and has much higher rate limits):
+## By default the example computes a challenge response locally. To request
+## a staging certificate, serve /var/www/acme over HTTP for the names you
+## control, review the CA's terms and run from a private working directory.
 ##
-##   nim r examples/acme_get_certificate.nim
+##   nim c -r examples/acme_get_certificate.nim --staging --agree-terms EMAIL DOMAIN [DOMAIN ...]
 
-import std/os
-import bifrost_exchange_protocols/protocols/tls13/trust_roots
-import bifrost_exchange_protocols/protocols/acme
+import std/[os, tempfiles]
+import runePragmas
+import protocols/tls13/trust_roots
+import protocols/acme
 
 const
   testServer = "https://acme-staging-v02.api.letsencrypt.org/directory"
   webroot = "/var/www/acme"
     ## The folder your web server serves; Torii serves <webroot>/.well-known/acme-challenge/.
 
-proc place(token, keyAuthorization: string): tuple[ok: bool, err: string] =
+proc place(token, keyAuthorization: string): tuple[ok: bool, err: string] {.
+    role: dataWriter.} =
   ## The CA will fetch this file. `token` is checked (letters, digits, - and _
   ## only) before it gets here, so it is safe as a file name.
   var
@@ -37,25 +39,42 @@ proc place(token, keyAuthorization: string): tuple[ok: bool, err: string] =
   writeFile(dir / token, keyAuthorization)
   result = (true, "")
 
-proc remove(token: string) =
+proc remove(token: string) {.role: actor.} =
   ## Called once the CA is done, whatever the outcome.
   removeFile(webroot / ".well-known" / "acme-challenge" / token)
 
-var
-  cfg: AcmeConfig = defaultAcmeConfig(testServer, @["mailto:you@example.org"])
-  roots: TrustRoots = loadRootsFile("")        # this machine's trusted CAs
-  key: AcmeAccountKey = newAccountKey()        # keep it: the CA knows you by it
-  got: AcmeResult = AcmeResult()
+proc requestStaging(key: AcmeAccountKey, email: string, names: seq[string]) {.
+    role: orchestrator.} =
+  ## key/email/names: order from the staging CA with explicit consent.
+  var
+    cfg = defaultAcmeConfig(testServer, @["mailto:" & email])
+    roots = loadRootsFile("")
+    got = AcmeResult()
+    output = ""
+  if not roots.ok:
+    quit(roots.err)
+  cfg.agreeTerms = true
+  got = obtainCertificate(cfg, key, names,
+    AcmeHooks(place: place, remove: remove), httpsSender(roots.roots))
+  for line in got.log:
+    echo line
+  if not got.ok:
+    quit("no certificate: " & got.err)
+  output = createTempDir("acme-", "", getCurrentDir())
+  when defined(posix):
+    setFilePermissions(output, {fpUserRead, fpUserWrite, fpUserExec})
+  writeFile(output / "fullchain.pem", got.chainPem)
+  writeFile(output / "privkey.pem", got.keyPem)
+  writeFile(output / "account.pem", accountKeyToPem(key))
+  echo "Saved staging certificate and keys in ", output
 
-cfg.agreeTerms = true                          # you accept the CA's terms of service
-doAssert roots.ok, roots.err
-got = obtainCertificate(cfg, key, @["example.org", "www.example.org"],
-  AcmeHooks(place: place, remove: remove), httpsSender(roots.roots))
-for line in got.log:
-  echo line
-if got.ok:
-  writeFile("fullchain.pem", got.chainPem)     # the certificate, then the CA's own
-  writeFile("privkey.pem", got.keyPem)         # a NEW key for this certificate
-  writeFile("account.pem", accountKeyToPem(key))
-else:
-  echo "no certificate: ", got.err
+when isMainModule:
+  var
+    args = commandLineParams()
+    key = newAccountKey()
+  if args.len == 0:
+    echo "Offline HTTP-01 response: ", keyAuthorization("example", key.pub)
+  elif args.len >= 4 and args[0] == "--staging" and args[1] == "--agree-terms":
+    requestStaging(key, args[2], args[3 .. ^1])
+  else:
+    quit("Usage: acme_get_certificate [--staging --agree-terms EMAIL DOMAIN ...]")
