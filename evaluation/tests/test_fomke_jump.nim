@@ -30,6 +30,7 @@ import ../../src/protocols/fomke/level1/chain
 import ../../src/protocols/fomke/level1/jump
 import ../../src/protocols/fomke/level2/state_codec
 import runePragmas
+import protocols/containers/answer
 
 const
   jKems: AmeKemAlgorithms = [akaX25519, akaFireSaber]
@@ -106,7 +107,7 @@ suite "FOMKE jump":
     var
       p: JPair = jPair(3'u8)
       opened: FomkeOpenResult = default(FomkeOpenResult)
-      jumped: FomkeJumpResult = default(FomkeJumpResult)
+      jumped: Answer[uint64] = default(Answer[uint64])
       J: FomkeJump = default(FomkeJump)
     loseMessages(p.alice.fomke, 100)
 
@@ -120,7 +121,7 @@ suite "FOMKE jump":
     check J.index == 101'u64
     jumped = openFomkeJump(p.bob.fomke, J)
     check jumped.ok
-    check jumped.gaveUp == 101'u64
+    check jumped.value == 101'u64
     opened = openFomkeMessage(p.bob.fomke, sealFomkeMessage(p.alice.fomke,
       @[byte 8]))
     check opened.ok
@@ -190,7 +191,7 @@ suite "FOMKE jump":
     check fomkeSkippedMessages(q.bob.fomke) == 1
     jumped = openFomkeJump(q.bob.fomke, sealFomkeJump(q.alice.fomke))
     check jumped.ok
-    check jumped.gaveUp == 0'u64
+    check jumped.value == 0'u64
     check openFomkeMessage(q.bob.fomke, late).ok
 
   # {.testKind: tkEdgeCase, covers: "openFomkeJump".}
@@ -202,7 +203,7 @@ suite "FOMKE jump":
       @[byte 2])).ok
     loseMessages(q.alice.fomke, 40)
     jumped = openFomkeJump(q.bob.fomke, sealFomkeJump(q.alice.fomke))
-    check jumped.gaveUp == 41'u64
+    check jumped.value == 41'u64
     check fomkeSkippedMessages(q.bob.fomke) == 0
     check not openFomkeMessage(q.bob.fomke, late).ok
 
@@ -212,7 +213,7 @@ suite "AME lane jump":
     var
       p: JPair = jPair(6'u8)
       i: int = 0
-      res: FomkeJumpResult = default(FomkeJumpResult)
+      res: Answer[uint64] = default(Answer[uint64])
     while i < 100:
       discard sealAmeFrame(p.alice, acrDac, @[byte 0])
       i = i + 1
@@ -221,7 +222,7 @@ suite "AME lane jump":
     res = openAmeJump(p.bob, acrDac, answerAmeJumpAsk(p.alice, acrDac,
       sealAmeJumpAsk(p.bob, acrDac)))
     check res.ok
-    check res.gaveUp == 101'u64
+    check res.value == 101'u64
     check not ameSessionBehind(p.bob)
     check openAmeFrame(p.bob, acrDac, sealAmeFrame(p.alice, acrDac, @[byte 2])).ok
     check openAmeFrame(p.alice, acrDac, sealAmeFrame(p.bob, acrDac, @[byte 3])).ok

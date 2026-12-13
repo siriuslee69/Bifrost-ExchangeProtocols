@@ -6,6 +6,7 @@ import ../types
 import ./types
 import ../byte_codec
 import runePragmas
+import ../stream_read
 
 const
   defaultStreamFrameBytes* = 16_777_216'u32
@@ -44,7 +45,7 @@ proc encodeProtocolStreamFrame*(payload: openArray[uint8],
     result.add(b)
 
 proc decodeProtocolStreamFrame*(A: openArray[uint8],
-    maxFrameBytes: uint32 = defaultStreamFrameBytes): ProtocolStreamFrameResult {.
+    maxFrameBytes: uint32 = defaultStreamFrameBytes): StreamRead[ByteSeq] {.
     role: parser.} =
   ## A: stream buffer beginning at a frame boundary.
   ## maxFrameBytes: maximum accepted payload length.
@@ -69,24 +70,24 @@ proc decodeProtocolStreamFrame*(A: openArray[uint8],
   result.ok = true
   result.needMore = false
   result.consumed = total
-  result.payload = copyStreamSpan(A, streamFrameHeaderLen, int(n))
+  result.value = copyStreamSpan(A, streamFrameHeaderLen, int(n))
   result.err = ""
 
 proc decodeProtocolStreamFrames*(A: openArray[uint8],
-    maxFrameBytes: uint32 = defaultStreamFrameBytes): ProtocolStreamBatchResult {.
+    maxFrameBytes: uint32 = defaultStreamFrameBytes): StreamRead[seq[ByteSeq]] {.
     role: parser.} =
   ## A: stream buffer that may hold zero, one, or many frames.
   ## maxFrameBytes: maximum accepted payload length.
   var
     offset: int = 0
-    one: ProtocolStreamFrameResult = default(ProtocolStreamFrameResult)
+    one: StreamRead[ByteSeq] = default(StreamRead[ByteSeq])
   result.ok = true
-  result.frames = @[]
+  result.value = @[]
   while offset < A.len:
     one = decodeProtocolStreamFrame(copyStreamSpan(A, offset, A.len - offset),
       maxFrameBytes)
     if one.ok:
-      result.frames.add(one.payload)
+      result.value.add(one.value)
       offset = offset + one.consumed
     elif one.needMore:
       result.needMore = true

@@ -22,6 +22,7 @@ import std/[unittest, strutils]
 import ../../src/protocols/types
 import ../../src/protocols/tls13/hello
 import runePragmas
+import protocols/containers/answer
 
 proc honestClient(): ByteSeq {.role: configurator.} =
   var
@@ -64,12 +65,12 @@ proc editOnce(B: ByteSeq, pattern, replacement: openArray[byte]): ByteSeq {.
 
 proc clientRefused(B: ByteSeq, why: string): bool {.role: parser.} =
   var
-    R: Tls13ClientHelloResult = decodeTls13ClientHello(B)
+    R: Answer[Tls13ClientHello] = decodeTls13ClientHello(B)
   result = (not R.ok) and why in R.err
 
 proc serverRefused(B: ByteSeq, why: string): bool {.role: parser.} =
   var
-    R: Tls13ServerHelloResult = decodeTls13ServerHello(B)
+    R: Answer[Tls13ServerHello] = decodeTls13ServerHello(B)
   result = (not R.ok) and why in R.err
 
 const

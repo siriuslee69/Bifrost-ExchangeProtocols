@@ -14,6 +14,7 @@ import ./socket_write
 import ./host_literal
 import ./wait_readable
 import runePragmas
+import protocols/containers/answer
 
 const
   maxTcpFrameBytes* = 16_777_216'u32
@@ -235,7 +236,7 @@ proc recvExact(sock: Socket, n, timeoutMs: int):
   result.err = ""
 
 proc recvTcpFrame*(sock: Socket, timeoutMs: int,
-    maxFrameBytes: uint32 = maxTcpFrameBytes): TcpFrameResult {.role: orchestrator.} =
+    maxFrameBytes: uint32 = maxTcpFrameBytes): Answer[ByteSeq] {.role: orchestrator.} =
   ## recvTcpFrame: receive TCP frame.
   var
     head: string = ""
@@ -259,7 +260,7 @@ proc recvTcpFrame*(sock: Socket, timeoutMs: int,
     return
   if n == 0'u32:
     result.ok = true
-    result.payload = @[]
+    result.value = @[]
     result.err = ""
     return
   exact = recvExact(sock, int(n), timeoutMs)
@@ -272,7 +273,7 @@ proc recvTcpFrame*(sock: Socket, timeoutMs: int,
     return
   body = exact.value
   result.ok = true
-  result.payload = stringToBytes(body)
+  result.value = stringToBytes(body)
   result.err = ""
 
 proc openTcpTarget(target: ResolvedTcpTarget, port: uint16, timeoutMs: int,

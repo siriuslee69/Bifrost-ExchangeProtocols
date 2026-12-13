@@ -12,6 +12,8 @@ import tyr/kems/x25519
 import ../../src/protocols/types
 import ../../src/protocols/tls13
 import ../../src/protocols/byte_codec
+import ../../src/protocols/stream_read
+import protocols/containers/answer
 
 const
   fixtureCertificate = """-----BEGIN CERTIFICATE-----
@@ -33,7 +35,7 @@ suite "TLS 1.3 foundation":
     var
       r: Tls13Record = default(Tls13Record)
       A: seq[byte] = @[]
-      d: Tls13RecordResult = default(Tls13RecordResult)
+      d: StreamRead[Tls13Record] = default(StreamRead[Tls13Record])
     r.contentType = tctHandshake
     r.legacyVersion = tls13LegacyRecordVersion
     r.fragment = @[byte 1, 2, 3]
@@ -43,21 +45,21 @@ suite "TLS 1.3 foundation":
     d = decodeTls13Record(A)
     check d.ok
     check d.consumed == A.len
-    check d.record.fragment == r.fragment
+    check d.value.fragment == r.fragment
 
   # {.testKind: tkIntegration.}
   test "handshake codec preserves exact transcript bytes":
     var
       h: Tls13Handshake = default(Tls13Handshake)
       A: seq[byte] = @[]
-      d: Tls13HandshakeResult = default(Tls13HandshakeResult)
+      d: StreamRead[Tls13Handshake] = default(StreamRead[Tls13Handshake])
     h.messageType = thtClientHello
     h.body = @[byte 3, 3, 0, 1]
     A = encodeTls13Handshake(h)
     d = decodeTls13Handshake(A)
     check d.ok
-    check d.message.body == h.body
-    check d.message.encoded == A
+    check d.value.body == h.body
+    check d.value.encoded == A
 
   # {.testKind: tkEdgeCase.}
   test "legacy compression accepts null and rejects non-null-only offers":
@@ -128,8 +130,8 @@ suite "TLS 1.3 foundation":
       C: Tls13ClientHello = default(Tls13ClientHello)
       S: Tls13ServerHello = default(Tls13ServerHello)
       clientBody, serverBody: ByteSeq = @[]
-      clientParsed: Tls13ClientHelloResult = default(Tls13ClientHelloResult)
-      serverParsed: Tls13ServerHelloResult = default(Tls13ServerHelloResult)
+      clientParsed: Answer[Tls13ClientHello] = default(Answer[Tls13ClientHello])
+      serverParsed: Answer[Tls13ServerHello] = default(Answer[Tls13ServerHello])
       i: int = 0
     C.serverName = "example.com"
     C.alpn = @["http/1.1"]
@@ -148,11 +150,11 @@ suite "TLS 1.3 foundation":
     clientParsed = decodeTls13ClientHello(clientBody)
     serverParsed = decodeTls13ServerHello(serverBody)
     check clientParsed.ok
-    check clientParsed.hello.serverName == "example.com"
-    check clientParsed.hello.alpn == @["http/1.1"]
-    check clientParsed.hello.x25519PublicKey == C.x25519PublicKey
+    check clientParsed.value.serverName == "example.com"
+    check clientParsed.value.alpn == @["http/1.1"]
+    check clientParsed.value.x25519PublicKey == C.x25519PublicKey
     check serverParsed.ok
-    check serverParsed.hello.x25519PublicKey == S.x25519PublicKey
+    check serverParsed.value.x25519PublicKey == S.x25519PublicKey
 
   # {.testKind: tkIntegration.}
   test "transcript Finished and CertificateVerify are role bound":
@@ -253,9 +255,9 @@ suite "TLS 1.3 foundation":
         serverConfig: Tls13ServerConfig = default(Tls13ServerConfig)
         server: Tls13ServerSession = default(Tls13ServerSession)
         output: Tls13ServerOutput = default(Tls13ServerOutput)
-        recordResult: Tls13RecordResult = default(Tls13RecordResult)
-        handshakeResult: Tls13HandshakeResult = default(Tls13HandshakeResult)
-        serverHelloResult: Tls13ServerHelloResult = default(Tls13ServerHelloResult)
+        recordResult: StreamRead[Tls13Record] = default(StreamRead[Tls13Record])
+        handshakeResult: StreamRead[Tls13Handshake] = default(StreamRead[Tls13Handshake])
+        serverHelloResult: Answer[Tls13ServerHello] = default(Answer[Tls13ServerHello])
         transcript: Tls13Transcript = initTls13Transcript()
         shared: ByteSeq = @[]
         handshakeSecrets: Tls13HandshakeSecrets = default(Tls13HandshakeSecrets)
@@ -291,14 +293,14 @@ suite "TLS 1.3 foundation":
       check output.outbound.len == 5
       recordResult = decodeTls13Record(output.outbound[0])
       check recordResult.ok
-      handshakeResult = decodeTls13Handshake(recordResult.record.fragment)
+      handshakeResult = decodeTls13Handshake(recordResult.value.fragment)
       check handshakeResult.ok
-      check handshakeResult.message.messageType == thtServerHello
-      serverHelloResult = decodeTls13ServerHello(handshakeResult.message.body)
+      check handshakeResult.value.messageType == thtServerHello
+      serverHelloResult = decodeTls13ServerHello(handshakeResult.value.body)
       check serverHelloResult.ok
-      transcript.appendTls13Transcript(handshakeResult.message.encoded)
+      transcript.appendTls13Transcript(handshakeResult.value.encoded)
       shared = x25519TyrShared(clientKeypair.secretKey,
-        serverHelloResult.hello.x25519PublicKey)
+        serverHelloResult.value.x25519PublicKey)
       transcriptHash = transcript.tls13TranscriptHash()
       handshakeSecrets = buildTls13HandshakeSecrets([], shared, transcriptHash)
       serverHandshakeKeys = deriveTls13TrafficKeys(
@@ -309,26 +311,26 @@ suite "TLS 1.3 foundation":
       while i < output.outbound.len:
         recordResult = decodeTls13Record(output.outbound[i])
         check recordResult.ok
-        opened = openTls13Record(serverHandshakeKeys, recordResult.record)
+        opened = openTls13Record(serverHandshakeKeys, recordResult.value)
         check opened.ok
         check opened.contentType == tctHandshake
         handshakeResult = decodeTls13Handshake(opened.content)
         check handshakeResult.ok
-        if handshakeResult.message.messageType == thtFinished:
+        if handshakeResult.value.messageType == thtFinished:
           transcriptHash = transcript.tls13TranscriptHash()
-          check constantTimeEqual(handshakeResult.message.body,
+          check constantTimeEqual(handshakeResult.value.body,
             tls13FinishedVerifyData(handshakeSecrets.serverHandshakeTraffic,
             transcriptHash))
-        transcript.appendTls13Transcript(handshakeResult.message.encoded)
-        events.add(handshakeResult.message.encoded)
+        transcript.appendTls13Transcript(handshakeResult.value.encoded)
+        events.add(handshakeResult.value.encoded)
         i = i + 1
       check events.len == 4
-      check decodeTls13Handshake(events[0]).message.messageType ==
+      check decodeTls13Handshake(events[0]).value.messageType ==
         thtEncryptedExtensions
-      check decodeTls13Handshake(events[1]).message.messageType == thtCertificate
-      check decodeTls13Handshake(events[2]).message.messageType ==
+      check decodeTls13Handshake(events[1]).value.messageType == thtCertificate
+      check decodeTls13Handshake(events[2]).value.messageType ==
         thtCertificateVerify
-      check decodeTls13Handshake(events[3]).message.messageType == thtFinished
+      check decodeTls13Handshake(events[3]).value.messageType == thtFinished
       transcriptHash = transcript.tls13TranscriptHash()
       applicationSecrets = buildTls13ApplicationSecrets(
         handshakeSecrets.handshakeSecret, transcriptHash)
@@ -351,7 +353,7 @@ suite "TLS 1.3 foundation":
       wire = server.encodeTls13ServerApplication(@[byte 7, 9])
       recordResult = decodeTls13Record(wire)
       check recordResult.ok
-      opened = openTls13Record(serverApplicationKeys, recordResult.record)
+      opened = openTls13Record(serverApplicationKeys, recordResult.value)
       check opened.ok
       check opened.content == @[byte 7, 9]
       wire = encodeTls13Record(sealTls13Record(clientApplicationKeys,
@@ -363,7 +365,7 @@ suite "TLS 1.3 foundation":
       check output.outbound.len == 1
       recordResult = decodeTls13Record(output.outbound[0])
       check recordResult.ok
-      opened = openTls13Record(serverApplicationKeys, recordResult.record)
+      opened = openTls13Record(serverApplicationKeys, recordResult.value)
       check opened.ok
       check opened.contentType == tctAlert
       check opened.content.len == 2
@@ -381,7 +383,7 @@ suite "TLS 1.3 foundation":
         serverConfig: Tls13ServerConfig = default(Tls13ServerConfig)
         server: Tls13ServerSession = default(Tls13ServerSession)
         output: Tls13ServerOutput = default(Tls13ServerOutput)
-        recordResult: Tls13RecordResult = default(Tls13RecordResult)
+        recordResult: StreamRead[Tls13Record] = default(StreamRead[Tls13Record])
         wire: ByteSeq = @[]
       check certPem.ok
       check key.ok
@@ -401,9 +403,9 @@ suite "TLS 1.3 foundation":
       check output.outbound.len == 1
       recordResult = decodeTls13Record(output.outbound[0])
       check recordResult.ok
-      check recordResult.record.contentType == tctAlert
-      check recordResult.record.fragment.len == 2
-      check recordResult.record.fragment[0] == byte(ord(talFatal))
+      check recordResult.value.contentType == tctAlert
+      check recordResult.value.fragment.len == 2
+      check recordResult.value.fragment[0] == byte(ord(talFatal))
 
   # {.testKind: tkIntegration.}
   test "client and server sessions complete from coalesced server records":
@@ -604,6 +606,6 @@ suite "TLS 1.3 foundation":
       wire = encodeTls13PlainAlert(talWarning, tadCloseNotify)
       R = decodeTls13Record(wire)
     check R.ok
-    check R.record.fragment == @[byte 1, 0]
+    check R.value.fragment == @[byte 1, 0]
     check tls13AlertForError("certificate parser internal path") ==
       tadBadCertificate

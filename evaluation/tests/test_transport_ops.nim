@@ -16,6 +16,8 @@ import ../../src/protocols/transport/stream_framing
 import ../../src/protocols/transport/tcp_ops
 import ../../src/protocols/transport/udp_ops
 import runePragmas
+import ../../src/protocols/stream_read
+import protocols/containers/answer
 
 type
   TransportServerArgs = object
@@ -33,7 +35,7 @@ proc runTransportServer(a: TransportServerArgs) {.thread.} =
   var
     server: Socket
     client: Socket
-    recvRes: TcpFrameResult
+    recvRes: Answer[ByteSeq]
   server = listenTcp(a.a)
   defer:
     server.close()
@@ -42,7 +44,7 @@ proc runTransportServer(a: TransportServerArgs) {.thread.} =
     client.close()
   recvRes = recvTcpFrame(client, 4000)
   if recvRes.ok:
-    sendTcpFrame(client, recvRes.payload)
+    sendTcpFrame(client, recvRes.value)
 
 proc runUdpServer(a: UdpServerArgs) {.thread, role: orchestrator.} =
   var
@@ -60,7 +62,7 @@ when defined(ssl):
     var
       server: Socket
       client: Socket
-      recvRes: TcpFrameResult
+      recvRes: Answer[ByteSeq]
     server = listenTcp(a.e)
     defer:
       server.close()
@@ -241,7 +243,7 @@ suite "transport ops":
       th: Thread[TransportServerArgs]
       args: TransportServerArgs
       sock: Socket
-      recvRes: TcpFrameResult
+      recvRes: Answer[ByteSeq]
       payload: ByteSeq
     args.a = initTransportAddress("127.0.0.1", 49002'u16)
     createThread(th, runTransportServer, args)
@@ -254,7 +256,7 @@ suite "transport ops":
     recvRes = recvTcpFrame(sock, 4000)
     joinThread(th)
     check recvRes.ok
-    check recvRes.payload == payload
+    check recvRes.value == payload
 
   # {.testKind: tkIntegration.}
   test "recv tcp frame timeout returns an error instead of throwing":
@@ -263,7 +265,7 @@ suite "transport ops":
       serverSock: Socket
       clientSock: Socket
       bound: tuple[host: string, port: Port]
-      recvRes: TcpFrameResult
+      recvRes: Answer[ByteSeq]
       payload: ByteSeq = @[byte 8, 5, 3]
     listener = listenTcp(initTransportAddress("127.0.0.1", 0'u16))
     defer:
@@ -283,7 +285,7 @@ suite "transport ops":
     sendTcpFrame(clientSock, payload)
     recvRes = recvTcpFrame(serverSock, 4000)
     check recvRes.ok
-    check recvRes.payload == payload
+    check recvRes.value == payload
 
   # {.testKind: tkEdgeCase, covers: "acceptTcpClient", pins: "accept waited forever for a client that never came".}
   test "acceptTcpClient gives up after its timeout when nobody connects":
@@ -314,7 +316,7 @@ suite "transport ops":
         th: Thread[TransportServerArgs]
         args: TransportServerArgs
         sock: Socket
-        recvRes: TcpFrameResult
+        recvRes: Answer[ByteSeq]
         payload: ByteSeq
       args.a = nextUnusedTcpAddress("::1")
       createThread(th, runTransportServer, args)
@@ -327,7 +329,7 @@ suite "transport ops":
       recvRes = recvTcpFrame(sock, 4000)
       joinThread(th)
       check recvRes.ok
-      check recvRes.payload == payload
+      check recvRes.value == payload
 
   # {.testKind: tkIntegration.}
   test "tcp ipv6 wildcard listener accepts an ipv4 client":
@@ -339,7 +341,7 @@ suite "transport ops":
         serverSock: Socket
         clientSock: Socket
         bound: tuple[host: string, port: Port]
-        recvRes: TcpFrameResult
+        recvRes: Answer[ByteSeq]
         payload: ByteSeq
       listener = listenTcp(initTransportAddress("::", 0'u16))
       defer:
@@ -356,7 +358,7 @@ suite "transport ops":
       sendTcpFrame(clientSock, payload)
       recvRes = recvTcpFrame(serverSock, 4000)
       check recvRes.ok
-      check recvRes.payload == payload
+      check recvRes.value == payload
 
   when defined(ssl):
     # {.testKind: tkIntegration.}
@@ -366,7 +368,7 @@ suite "transport ops":
         args: TlsTransportServerArgs
         certs: tuple[certFile: string, keyFile: string]
         sock: Socket
-        recvRes: TcpFrameResult
+        recvRes: Answer[ByteSeq]
         payload: ByteSeq
       certs = ensureTlsTestCertificate()
       args.e = initTcpEndpoint("127.0.0.1", nextUnusedTcpAddress("127.0.0.1").port,
@@ -409,7 +411,7 @@ suite "transport ops":
         args: TlsTransportServerArgs
         certs: tuple[certFile: string, keyFile: string]
         sock: Socket
-        recvRes: TcpFrameResult
+        recvRes: Answer[ByteSeq]
         payload: ByteSeq
       certs = ensureTlsTestCertificate()
       args.e = initTcpEndpoint("127.0.0.1", nextUnusedTcpAddress("127.0.0.1").port,
@@ -452,7 +454,7 @@ suite "transport ops":
       payload: ByteSeq
       frame: ByteSeq
       tail: ByteSeq
-      decoded: ProtocolStreamFrameResult
+      decoded: StreamRead[ByteSeq]
     payload = @[1'u8, 2'u8, 3'u8, 4'u8]
     tail = @[99'u8, 100'u8]
     frame = encodeProtocolStreamFrame(payload)
@@ -462,13 +464,13 @@ suite "transport ops":
     check decoded.ok
     check not decoded.needMore
     check decoded.consumed == 8
-    check decoded.payload == payload
+    check decoded.value == payload
 
   # {.testKind: tkEdgeCase.}
   test "protocol stream frame rejects oversized declared lengths":
     var
       frame: ByteSeq
-      decoded: ProtocolStreamFrameResult
+      decoded: StreamRead[ByteSeq]
     frame = @[5'u8, 0'u8, 0'u8, 0'u8, 1'u8, 2'u8, 3'u8, 4'u8, 5'u8]
     decoded = decodeProtocolStreamFrame(frame, maxFrameBytes = 4'u32)
     check not decoded.ok
@@ -481,7 +483,7 @@ suite "transport ops":
       first: ByteSeq
       second: ByteSeq
       buffer: ByteSeq
-      decoded: ProtocolStreamBatchResult
+      decoded: StreamRead[seq[ByteSeq]]
     first = encodeProtocolStreamFrame(@[9'u8, 8'u8])
     second = encodeProtocolStreamFrame(@[7'u8])
     buffer = @[]
@@ -495,9 +497,9 @@ suite "transport ops":
     check decoded.ok
     check decoded.needMore
     check decoded.consumed == first.len + second.len
-    check decoded.frames.len == 2
-    check decoded.frames[0] == @[9'u8, 8'u8]
-    check decoded.frames[1] == @[7'u8]
+    check decoded.value.len == 2
+    check decoded.value[0] == @[9'u8, 8'u8]
+    check decoded.value[1] == @[7'u8]
 
   # {.testKind: tkIntegration.}
   test "send and receive udp datagram":

@@ -84,6 +84,7 @@ import ../types
 import ../../byte_codec
 import runePragmas
 import ./chain
+import protocols/containers/answer
 
 const
   fomkeJumpKeyLabel = "FOMKE-JUMP-KEY-v1" # otter:allow derivation label, not a key
@@ -199,7 +200,7 @@ proc dropLaneSkipped(S: var FomkeState, lane: FomkeLane): int {.
 
 proc openFomkeJump*(S: var FomkeState, J: FomkeJump,
     aad: openArray[uint8] = [],
-    maxJump: uint32 = fomkeDefaultMaxJump): FomkeJumpResult {.
+    maxJump: uint32 = fomkeDefaultMaxJump): Answer[uint64] {.
     role: orchestrator, tag: "appApi|cryptoBoundary|fomke".} =
   ## S: the RECEIVER of the jumping lane.
   ## J: the jump. aad: the same binding bytes the sender used.
@@ -221,9 +222,9 @@ proc openFomkeJump*(S: var FomkeState, J: FomkeJump,
       return
     C = laneChain(S, J.lane)
     if J.index > C.nextIndex:
-      result.gaveUp = J.index - C.nextIndex
+      result.value = J.index - C.nextIndex
       stepLaneTo(C, J.lane, S.epoch, S.kdf, J.index)
-      result.gaveUp = result.gaveUp + uint64(dropLaneSkipped(S, J.lane))
+      result.value = result.value + uint64(dropLaneSkipped(S, J.lane))
     setLaneChain(S, J.lane, C)
     S.recvJumps = J.number + 1'u32
     result.ok = true

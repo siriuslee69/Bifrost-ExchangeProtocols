@@ -21,18 +21,12 @@ import ../byte_codec
 import ../transport/socket_read
 import ./client_session
 import runePragmas
+import protocols/containers/answer
 
 const
   tlsClientReadChunk = 16_384
   tlsClientDefaultCap* = 8_388_608
     ## Largest reply taken: 8 MiB.
-
-type
-  TlsExchange* {.role: truthState.} = object
-    ok*: bool
-    data*: ByteSeq
-      ## What the server sent after the handshake, in order.
-    err*: string
 
 proc msLeft(deadline: MonoTime): int {.role: parser.} =
   ## deadline -> milliseconds until it; 0 or less when it has passed.
@@ -40,7 +34,7 @@ proc msLeft(deadline: MonoTime): int {.role: parser.} =
 
 proc tlsClientExchange*(host: string; port: int; request: ByteSeq;
     roots: seq[ByteSeq]; nowUnix: int64; timeoutMs: int;
-    maxReplyBytes: int = tlsClientDefaultCap): TlsExchange {.
+    maxReplyBytes: int = tlsClientDefaultCap): Answer[ByteSeq] {.
     role: orchestrator, tag: "tls|transport".} =
   ## host/port/request/roots/nowUnix/timeoutMs/maxReplyBytes: where to connect
   ## (and the name the certificate must carry), the bytes to send once the
@@ -60,7 +54,7 @@ proc tlsClientExchange*(host: string; port: int; request: ByteSeq;
     connected: bool = false
     piece: ByteSeq = @[]
     hello: ByteSeq = @[]
-  result = TlsExchange(ok: false, data: @[], err: "")
+  result = Answer[ByteSeq](ok: false, value: @[], err: "")
   cfg.trustedRootsDer = roots
   cfg.serverName = host
   cfg.alpn = @["http/1.1"]
@@ -102,8 +96,8 @@ proc tlsClientExchange*(host: string; port: int; request: ByteSeq;
         sock.send(bytesToString(session.encodeTls13ClientApplication(request)))
         sent = true
       for a in got.applicationData:
-        result.data.add(a)
-      if result.data.len > maxReplyBytes:
+        result.value.add(a)
+      if result.value.len > maxReplyBytes:
         result.err = "the reply is longer than " & $maxReplyBytes & " bytes"
         sock.close()
         return

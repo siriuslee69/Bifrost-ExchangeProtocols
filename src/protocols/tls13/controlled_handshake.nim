@@ -107,7 +107,7 @@ proc serverIdentity(C: Tls13ControlledConfig, client, server: var ControlledPeer
   var
     msg = encodeTls13EncryptedExtensions(C.alpn)
     parsed = decodeTls13Handshake(msg)
-    extensions = decodeTls13EncryptedExtensions(parsed.message.body)
+    extensions = decodeTls13EncryptedExtensions(parsed.value.body)
     flight = Tls13CertificateMessage(entries: @[Tls13CertificateEntry(
       certificateDer: C.serverCertificateDer)])
     decoded = default(Answer[Tls13CertificateMessage])
@@ -118,7 +118,7 @@ proc serverIdentity(C: Tls13ControlledConfig, client, server: var ControlledPeer
   record(client, server, msg)
   msg = encodeTls13Certificate(flight)
   parsed = decodeTls13Handshake(msg)
-  decoded = decodeTls13Certificate(parsed.message.body)
+  decoded = decodeTls13Certificate(parsed.value.body)
   if not parsed.ok or not decoded.ok or decoded.value.entries.len != 1:
     return refuse[X509Certificate]("client rejected Certificate message")
   record(client, server, msg)
@@ -140,7 +140,7 @@ proc verifyServer(client, server: var ControlledPeer, secret, publicKey: ByteSeq
     signature = signTls13CertificateVerify(secret, true, server.transcript.tls13TranscriptHash())
     msg = encodeTls13CertificateVerify(signature)
     parsed = decodeTls13Handshake(msg)
-    decoded = decodeTls13CertificateVerify(parsed.message.body)
+    decoded = decodeTls13CertificateVerify(parsed.value.body)
   result = parsed.ok and decoded.ok and verifyTls13CertificateVerify(
     publicKey, decoded.signature, true, client.transcript.tls13TranscriptHash())
   if result:
@@ -154,7 +154,7 @@ proc exchangeFinished(sender, receiver: var ControlledPeer,
     verify = tls13FinishedVerifyData(sendKey, sender.transcript.tls13TranscriptHash())
     msg = encodeTls13Finished(verify)
     parsed = decodeTls13Handshake(msg)
-  result = parsed.ok and constantTimeEqual(parsed.message.body,
+  result = parsed.ok and constantTimeEqual(parsed.value.body,
     tls13FinishedVerifyData(readKey, receiver.transcript.tls13TranscriptHash()))
   if result:
     record(sender, receiver, msg)

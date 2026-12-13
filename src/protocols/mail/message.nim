@@ -129,7 +129,7 @@ proc buildDkimHeader*(data, domain, selector, privateKeyPem: string,
     bh: string = encode(dkimSha256(relaxedBody(parts.body)))
     present: seq[string] = @[]
     v: string = ""
-    signed: DkimSignResult = DkimSignResult()
+    signed: Answer[string] = Answer[string]()
   for n in names:
     if pickHeader(parts.headers, n) >= 0:
       present.add(n.toLowerAscii())
@@ -140,4 +140,4 @@ proc buildDkimHeader*(data, domain, selector, privateKeyPem: string,
   signed = dkimSignRsaSha256(signingInput(parts.headers, present, v), privateKeyPem)
   if not signed.ok:
     return refuse[string](signed.err)
-  result = answer[string]("DKIM-Signature:" & v & encode(signed.signature) & "\r\n")
+  result = answer[string]("DKIM-Signature:" & v & encode(signed.value) & "\r\n")

@@ -6,6 +6,7 @@ import ../types
 import ./[types, codec, records, key_schedule]
 import runePragmas
 import tyr/helpers/secure_memory
+import ../stream_read
 
 const
   tls13DefaultRecordBufferLimit* = 4 * tls13CiphertextLimit
@@ -184,7 +185,7 @@ proc drainHandshakeEvents(C: var Tls13Connection,
     tag: "tls|parsing".} =
   ## C/E: connection handshake buffer and emitted complete messages.
   var
-    R: Tls13HandshakeResult = default(Tls13HandshakeResult)
+    R: StreamRead[Tls13Handshake] = default(StreamRead[Tls13Handshake])
     event: Tls13Event = default(Tls13Event)
   while C.handshakeBuffer.len > 0:
     R = decodeTls13Handshake(C.handshakeBuffer, C.maxHandshakeBuffer)
@@ -194,8 +195,8 @@ proc drainHandshakeEvents(C: var Tls13Connection,
       E.add(C.errorEvent(R.err))
       return
     event.kind = tekHandshake
-    event.handshake = R.message
-    event.err = keyUpdateError(C, R.message)
+    event.handshake = R.value
+    event.err = keyUpdateError(C, R.value)
     if event.err.len > 0:
       E.add(C.errorEvent(event.err))
       return
@@ -245,7 +246,7 @@ proc feedTls13One*(C: var Tls13Connection,
     A: openArray[byte]): Tls13FeedStep {.role: orchestrator,
     tag: "tls|transport|parsing".} =
   ## C/A: connection and new bytes; process at most one complete record.
-  var R: Tls13RecordResult = default(Tls13RecordResult)
+  var R: StreamRead[Tls13Record] = default(StreamRead[Tls13Record])
   if C.failed:
     result.events.add(C.errorEvent("TLS connection is already failed"))
     return
@@ -266,7 +267,7 @@ proc feedTls13One*(C: var Tls13Connection,
   if not R.ok:
     result.events.add(C.errorEvent(R.err))
     return
-  C.routeRecord(R.record, result.events)
+  C.routeRecord(R.value, result.events)
   C.recordBuffer.dropPrefix(R.consumed)
   result.progressed = true
 

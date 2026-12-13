@@ -41,6 +41,7 @@ import ./handshake_wire
 import ./handshake_transport
 import ./handshake_driver
 import runePragmas
+import protocols/containers/answer
 
 export handshake_transport
 
@@ -72,7 +73,7 @@ proc receiveAmeHandshakeRecord(link: var AmeTcpHandshakeLink,
   ## link/wanted/sessionId/resend: read exactly one record. It must be one of
   ## `wanted`; a stream never resends, so `resend` is not used.
   var
-    got: TcpFrameResult = recvTcpFrame(link.sock, link.timeoutMs,
+    got: Answer[ByteSeq] = recvTcpFrame(link.sock, link.timeoutMs,
       uint32(ameHandshakeMaxRecordBytes))
     frame: AmeHandshakeFrame = default(AmeHandshakeFrame)
   if not got.ok and got.err.len == 0:
@@ -80,7 +81,7 @@ proc receiveAmeHandshakeRecord(link: var AmeTcpHandshakeLink,
   if not got.ok:
     return refuse[AmeHandshakeFrame](got.err)
   try:
-    frame = decodeAmeHandshakeFrame(got.payload)
+    frame = decodeAmeHandshakeFrame(got.value)
     requireExpectedFrame(frame, wanted, sessionId)
   except CatchableError as e:
     return refuse[AmeHandshakeFrame](e.msg)

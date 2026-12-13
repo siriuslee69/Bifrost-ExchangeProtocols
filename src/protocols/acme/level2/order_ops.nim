@@ -32,12 +32,6 @@ const
   acmeNameLimit = 100
   acmeChainMaxBytes = 262_144
 
-type
-  Polled {.role: preparedData.} = object
-    ok: bool
-    body: string
-    err: string
-
 proc namesProblem(names: seq[string]): string {.role: sanitizer.} =
   ## names -> "" when they may be ordered, else why not: 1 .. 100 plain lower
   ## case host names, none twice (a wildcard needs the DNS challenge; not here).
@@ -59,7 +53,7 @@ proc orderPayload(names: seq[string]): string {.role: dataWriter.} =
     result.add((if i > 0: "," else: "") & "{\"type\":\"dns\",\"value\":" & jsonString(n) & "}")
   result.add("]}")
 
-proc pollStatus(S: var AcmeSession; url: string; done, failed: openArray[string]): Polled {.
+proc pollStatus(S: var AcmeSession; url: string; done, failed: openArray[string]): Answer[string] {.
     role: orchestrator.} =
   ## S/url/done/failed: look at `url` (an order or an authorization) until its
   ## status is one of `done` (ok, with the reply), one of `failed` (not ok, with
@@ -68,7 +62,7 @@ proc pollStatus(S: var AcmeSession; url: string; done, failed: openArray[string]
     r: AcmeReply = AcmeReply()
     st: string = ""
     i: int = 0
-  result = Polled(ok: false, body: "", err: "")
+  result = Answer[string](ok: false, value: "", err: "")
   while i < S.cfg.maxPolls:
     r = S.signedPost(url, "")
     if not r.ok:
@@ -76,7 +70,7 @@ proc pollStatus(S: var AcmeSession; url: string; done, failed: openArray[string]
       return
     st = statusOf(r.body)
     if st in done:
-      return Polled(ok: true, body: r.body, err: "")
+      return Answer[string](ok: true, value: r.body, err: "")
     if st in failed:
       result.err = "the CA says '" & st & "': " & failureDetail(r.body)
       return
@@ -116,7 +110,7 @@ proc answerChallenge(S: var AcmeSession; a: AcmeAuthorization; authUrl: string;
     ch: AcmeChallenge = challengeOf(a)
     put: AcmeStep = (true, "")
     r: AcmeReply = AcmeReply()
-    w: Polled = Polled()
+    w: Answer[string] = Answer[string]()
   if ch.kind.len == 0:
     return (false, "the CA offers no http-01 challenge for " & cleanText(a.identifier, 80))
   put = H.callPlace(ch.token, keyAuthorization(ch.token, S.key.pub))
@@ -182,7 +176,7 @@ proc finalize(S: var AcmeSession; order: AcmeOrder; orderUrl: string;
   var
     q: CsrResult = buildCsrP256(names, keyD)
     r: AcmeReply = AcmeReply()
-    w: Polled = Polled()
+    w: Answer[string] = Answer[string]()
     o: AcmeOrder = AcmeOrder()
   result = default(Answer[string])
   if not q.ok:
@@ -196,7 +190,7 @@ proc finalize(S: var AcmeSession; order: AcmeOrder; orderUrl: string;
   if not w.ok:
     result.err = w.err
     return
-  o = parseOrder(w.body, S.origin)
+  o = parseOrder(w.value, S.origin)
   if not o.ok or o.certificate.len == 0:
     result.err = "the order is valid but names no certificate"
     return
@@ -240,7 +234,7 @@ proc obtainCertificate*(cfg: AcmeConfig; key: AcmeAccountKey; names: seq[string]
     step: AcmeStep = (true, "")
     problem: string = namesProblem(names)
     o: tuple[ok: bool, url: string, order: AcmeOrder, err: string] = (false, "", AcmeOrder(), "")
-    w: Polled = Polled()
+    w: Answer[string] = Answer[string]()
     fin: Answer[string] = default(Answer[string])
     dl: Answer[string] = default(Answer[string])
     keyD: BigInt = p256RandomScalar()

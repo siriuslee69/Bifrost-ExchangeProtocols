@@ -49,38 +49,6 @@ type
     address*: TransportAddress
     tls*: TlsConfig
 
-  ## TcpFrameResult: generic framed receive result.
-  TcpFrameResult* {.role: truthState.} = object
-    ok*: bool
-    payload*: ByteSeq
-    err*: string
-
-  ## ProtocolStreamFrameResult: one length-prefixed frame parsed from a byte stream.
-  ## ok: true when a full frame was decoded.
-  ## needMore: true when the buffer is valid but incomplete.
-  ## consumed: number of input bytes consumed when ok is true.
-  ## payload: decoded payload bytes when ok is true.
-  ## err: human-readable failure detail.
-  ProtocolStreamFrameResult* {.role: truthState.} = object
-    ok*: bool
-    needMore*: bool
-    consumed*: int
-    payload*: ByteSeq
-    err*: string
-
-  ## ProtocolStreamBatchResult: repeated frame parse result for buffered streams.
-  ## ok: true when no malformed or oversized frame was found.
-  ## needMore: true when trailing bytes form an incomplete frame.
-  ## consumed: full-frame byte count consumed from the input buffer.
-  ## frames: decoded payloads in stream order.
-  ## err: human-readable failure detail.
-  ProtocolStreamBatchResult* {.role: truthState.} = object
-    ok*: bool
-    needMore*: bool
-    consumed*: int
-    frames*: seq[ByteSeq]
-    err*: string
-
   ## Datagram: one received datagram, as it came off the socket.
   ##   payload: its bytes, unchecked.
   ##   remote:  who sent it.

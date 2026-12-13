@@ -156,7 +156,7 @@ suite "TLS 1.3 record fuzz":
         legacyVersion: 0x0303'u16,
         fragment: encodeTls13Handshake(Tls13Handshake(
           messageType: thtServerHello, body: rampBytes(90)))))):
-      discard decodeTls13Handshake(decodeTls13Record(data).record.fragment)
+      discard decodeTls13Handshake(decodeTls13Record(data).value.fragment)
 
 suite "TLS 1.3 handshake message fuzz":
   # {.testKind: tkFuzz.}
@@ -191,7 +191,7 @@ suite "TLS 1.3 handshake message fuzz":
   # {.testKind: tkFuzz.}
   test "the EncryptedExtensions decoder never raises a Defect":
     fuzzBody("decodeTls13EncryptedExtensions", 403'u64,
-        decodeTls13Handshake(encodeTls13EncryptedExtensions("h2")).message.body):
+        decodeTls13Handshake(encodeTls13EncryptedExtensions("h2")).value.body):
       discard decodeTls13EncryptedExtensions(data)
 
   # {.testKind: tkFuzz.}
@@ -202,14 +202,14 @@ suite "TLS 1.3 handshake message fuzz":
       Tls13CertificateEntry(certificateDer: rampBytes(600)),
       Tls13CertificateEntry(certificateDer: rampBytes(400))]
     fuzzBody("decodeTls13Certificate", 404'u64,
-        decodeTls13Handshake(encodeTls13Certificate(C)).message.body):
+        decodeTls13Handshake(encodeTls13Certificate(C)).value.body):
       discard decodeTls13Certificate(data)
 
   # {.testKind: tkFuzz.}
   test "the CertificateVerify decoder never raises a Defect":
     fuzzBody("decodeTls13CertificateVerify", 405'u64,
         decodeTls13Handshake(encodeTls13CertificateVerify(rampBytes(256),
-        0x0804'u16)).message.body):
+        0x0804'u16)).value.body):
       discard decodeTls13CertificateVerify(data)
 
   # {.testKind: tkFuzz.}
@@ -218,6 +218,6 @@ suite "TLS 1.3 handshake message fuzz":
       C: Tls13CertificateMessage
       encoded: ByteSeq
     C.entries = @[Tls13CertificateEntry(certificateDer: rampBytes(4000))]
-    encoded = decodeTls13Handshake(encodeTls13Certificate(C)).message.body
+    encoded = decodeTls13Handshake(encodeTls13Certificate(C)).value.body
     check decodeTls13Certificate(encoded, maxChainBytes = 64_000).ok
     check not decodeTls13Certificate(encoded, maxChainBytes = 100).ok

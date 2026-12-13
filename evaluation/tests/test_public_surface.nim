@@ -28,6 +28,7 @@ import ../../src/protocols/transport/protocols as transport_protocols
 import ../../src/protocols/mail/dkim_crypto
 import ../../src/protocols/tls13/connection
 import runePragmas
+import protocols/containers/answer
 
 suite "protocol descriptors name themselves":
   ## Four descriptors, one per protocol. Only FOMKE's was reached by a test,
@@ -146,7 +147,7 @@ suite "DKIM signing and verifying":
   # {.testKind: tkEdgeCase.}
   test "a malformed key or signature is refused rather than trusted":
     var
-      signed: DkimSignResult = dkimSignRsaSha256("data", "not a PEM key")
+      signed: Answer[string] = dkimSignRsaSha256("data", "not a PEM key")
     check not signed.ok
     check signed.err.len > 0
     ## Verification of nonsense must be false, never an exception that a

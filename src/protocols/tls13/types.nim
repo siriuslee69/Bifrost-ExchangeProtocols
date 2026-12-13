@@ -38,24 +38,10 @@ type
     legacyVersion*: uint16
     fragment*: ByteSeq
 
-  Tls13RecordResult* {.role: truthState, tag: "tls|parsing".} = object
-    ok*: bool
-    needMore*: bool
-    consumed*: int
-    record*: Tls13Record
-    err*: string
-
   Tls13Handshake* {.role: truthState, tag: "tls|packet".} = object
     messageType*: Tls13HandshakeType
     body*: ByteSeq
     encoded*: ByteSeq
-
-  Tls13HandshakeResult* {.role: truthState, tag: "tls|parsing".} = object
-    ok*: bool
-    needMore*: bool
-    consumed*: int
-    message*: Tls13Handshake
-    err*: string
 
   Tls13TrafficKeys* {.role: memory, tag: "tls|cryptoBoundary".} = object
     key*: array[tls13AeadKeyLen, byte]

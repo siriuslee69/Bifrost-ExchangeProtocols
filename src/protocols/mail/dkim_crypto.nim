@@ -18,24 +18,14 @@ import tyr/hashes/sha256
 
 import ../byte_codec
 import runePragmas
-
-type
-  DkimSignResult* {.role: truthState, tag: "cryptoBoundary".} = object
-    ok*: bool
-    signature*: string ## raw signature octets, not base64
-    err*: string
-
-  DkimKeyResult* {.role: truthState, tag: "cryptoBoundary".} = object
-    ok*: bool
-    key*: RsaPublicKey
-    err*: string
+import protocols/containers/answer
 
 proc dkimSha256*(s: string): string {.role: math, tag: "cryptoBoundary".} =
   ## s: data to hash.
   ## Returns the raw 32-byte SHA-256 digest, used for the DKIM `bh=` tag.
   result = bytesToString(sha256Hash(stringToBytes(s)))
 
-proc dkimLoadPublicKey*(p: string): DkimKeyResult {.role: truthBuilder,
+proc dkimLoadPublicKey*(p: string): Answer[RsaPublicKey] {.role: truthBuilder,
     tag: "cryptoBoundary|validation".} =
   ## p: base64 SubjectPublicKeyInfo from the DNS `p=` tag, whitespace allowed.
   var
@@ -57,7 +47,7 @@ proc dkimLoadPublicKey*(p: string): DkimKeyResult {.role: truthBuilder,
   if not parsed.ok:
     result.err = "DKIM public key is unusable: " & parsed.err
     return
-  result.key = parsed.key
+  result.value = parsed.key
   result.ok = true
 
 proc dkimVerifyRsaSha256*(data, signatureB64, publicKeyB64: string): bool {.
@@ -67,7 +57,7 @@ proc dkimVerifyRsaSha256*(data, signatureB64, publicKeyB64: string): bool {.
   ## publicKeyB64: the DNS `p=` tag value.
   var
     sig: string = ""
-    key: DkimKeyResult = DkimKeyResult()
+    key: Answer[RsaPublicKey] = Answer[RsaPublicKey]()
   if signatureB64.len == 0 or publicKeyB64.len == 0:
     return false
   key = dkimLoadPublicKey(publicKeyB64)
@@ -79,9 +69,9 @@ proc dkimVerifyRsaSha256*(data, signatureB64, publicKeyB64: string): bool {.
     return false
   if sig.len == 0:
     return false
-  result = rsaVerifyPkcs1v15Sha256(key.key, stringToBytes(data), stringToBytes(sig))
+  result = rsaVerifyPkcs1v15Sha256(key.value, stringToBytes(data), stringToBytes(sig))
 
-proc dkimSignRsaSha256*(data, privateKeyPem: string): DkimSignResult {.
+proc dkimSignRsaSha256*(data, privateKeyPem: string): Answer[string] {.
     role: actor, tag: "cryptoBoundary".} =
   ## data: canonicalized header set to sign.
   ## privateKeyPem: PEM text of the signing key, PKCS#1 or PKCS#8.
@@ -95,5 +85,5 @@ proc dkimSignRsaSha256*(data, privateKeyPem: string): DkimSignResult {.
   if not signed.ok:
     result.err = signed.err
     return
-  result.signature = bytesToString(signed.signature)
+  result.value = bytesToString(signed.signature)
   result.ok = true

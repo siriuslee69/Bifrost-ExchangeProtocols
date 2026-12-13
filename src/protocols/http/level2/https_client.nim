@@ -20,6 +20,7 @@ import ../../byte_codec
 import ../../tls13/client_socket
 import ../level1/client_response
 import runePragmas
+import protocols/containers/answer
 
 type
   HttpsReply* {.role: truthState.} = object
@@ -82,7 +83,7 @@ proc httpsRequest*(host: string; port: int; meth, path: string;
   ## the largest reply -> the reply, or why there is none.
   var
     problem: string = requestProblem(host, meth, path, headers)
-    ex: TlsExchange = default(TlsExchange)
+    ex: Answer[ByteSeq] = default(Answer[ByteSeq])
     resp: ClientResponse = default(ClientResponse)
   result = HttpsReply(ok: false, status: 0, headers: @[], body: "", err: problem)
   if problem.len > 0:
@@ -95,7 +96,7 @@ proc httpsRequest*(host: string; port: int; meth, path: string;
   if not ex.ok:
     result.err = ex.err
     return
-  resp = parseHttpClientResponse(bytesToString(ex.data), maxReplyBytes)
+  resp = parseHttpClientResponse(bytesToString(ex.value), maxReplyBytes)
   if not resp.ok:
     result.err = resp.err
     return

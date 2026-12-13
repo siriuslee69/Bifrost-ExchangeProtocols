@@ -76,7 +76,7 @@ proc serveOneLine(a: ServerArgs) {.thread, role: orchestrator.} =
   var
     client: Socket = nil
     S: Tls13SocketSession = initTls13SocketSession()
-    started: Tls13SocketResult = Tls13SocketResult()
+    started: tuple[ok: bool, err: string] = (false, "")
     line: Option[string] = none(string)
   a.listener.accept(client)
   started = startTls13ServerSocket(client, S, a.cfg, 5000)

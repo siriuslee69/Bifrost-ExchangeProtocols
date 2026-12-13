@@ -9,6 +9,7 @@ import webui
 import runePragmas
 import ../shared/lan_message
 import ../../protocols/transport/[tcp_ops, types]
+import protocols/containers/answer
 
 const
   DesktopPort = 48371'u16
@@ -71,7 +72,7 @@ proc closeSocket(s: Socket) {.role: helper, tag: "networkSurface".} =
 proc handleClient(c: Socket) {.role: orchestrator, tag: "networkSurface".} =
   ## c: accepted one-message BMSG connection.
   var
-    frame: TcpFrameResult = default(TcpFrameResult)
+    frame: Answer[seq[byte]] = default(Answer[seq[byte]])
     m: LanMessage = default(LanMessage)
     ack: LanMessage = default(LanMessage)
     peer: string = "peer"
@@ -80,7 +81,7 @@ proc handleClient(c: Socket) {.role: orchestrator, tag: "networkSurface".} =
     frame = recvTcpFrame(c, 3000, uint32(LanMessageMaxBodyBytes))
     if not frame.ok:
       raise newException(IOError, frame.err)
-    m = decodeLanMessage(frame.payload)
+    m = decodeLanMessage(frame.value)
     if m.protocol != lpTcp:
       raise newException(ValueError, "desktop listener accepts TCP BMSG only")
     addEvent("in", m.senderName & " @ " & peer, m.body, m.isAck)
@@ -109,7 +110,7 @@ proc sendMessage(host, body: string): JsonNode {.role: orchestrator, tag: "netwo
     cleanHost: string = host.strip()
     cleanBody: string = body.strip()
     c: Socket = nil
-    frame: TcpFrameResult
+    frame: Answer[seq[byte]]
     m: LanMessage
     ack: LanMessage
   result = newJObject()
@@ -126,7 +127,7 @@ proc sendMessage(host, body: string): JsonNode {.role: orchestrator, tag: "netwo
     frame = recvTcpFrame(c, 3500, uint32(LanMessageMaxBodyBytes))
     if not frame.ok:
       raise newException(IOError, "ack failed: " & frame.err)
-    ack = decodeLanMessage(frame.payload)
+    ack = decodeLanMessage(frame.value)
     if not ack.isAck or ack.protocol != lpTcp:
       raise newException(ValueError, "peer returned an invalid acknowledgement")
     addEvent("in", ack.senderName & " @ " & cleanHost, ack.body, true)

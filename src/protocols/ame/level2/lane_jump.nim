@@ -60,6 +60,7 @@ import ./wire
 import ./seal_open
 import ../../byte_codec
 import runePragmas
+import protocols/containers/answer
 
 const
   ameJumpBodyLen* = 17 + fomkeJumpTagBytes
@@ -151,7 +152,7 @@ proc acceptJumpSequence(S: var AmeSession, carrier: AmeCarrier,
     S.tcpRecvSequence = S.tcpRecvSequence + 1'u32
 
 proc openAmeJump*(S: var AmeSession, carrier: AmeCarrier,
-    frame: openArray[uint8]): FomkeJumpResult {.role: orchestrator,
+    frame: openArray[uint8]): Answer[uint64] {.role: orchestrator,
     tag: "appApi".} =
   ## S/carrier: the side whose copy of the peer's lane is stuck.
   ## frame: one AME frame of kind 0x16. Nothing here raises; on `ok` the
@@ -177,4 +178,4 @@ proc openAmeJump*(S: var AmeSession, carrier: AmeCarrier,
     result.ok = result.err.len == 0
     S.laneBehind = false
   except CatchableError as exc:
-    result = FomkeJumpResult(err: exc.msg)
+    result = Answer[uint64](err: exc.msg)

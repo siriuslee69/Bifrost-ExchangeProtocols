@@ -5,6 +5,7 @@
 import ../types
 import ./types
 import runePragmas
+import ../stream_read
 
 const
   tls13RecordHeaderLen* = 5
@@ -92,7 +93,7 @@ proc encodeTls13Record*(r: Tls13Record): ByteSeq {.role: dataWriter,
   appendU16Be(result, uint16(r.fragment.len))
   result.add(r.fragment)
 
-proc decodeTls13Record*(A: openArray[byte]): Tls13RecordResult {.role: parser,
+proc decodeTls13Record*(A: openArray[byte]): StreamRead[Tls13Record] {.role: parser,
     tag: "tls|read|validation".} =
   ## A: stream bytes beginning at a TLS record boundary.
   var
@@ -120,9 +121,9 @@ proc decodeTls13Record*(A: openArray[byte]): Tls13RecordResult {.role: parser,
     result.needMore = true
     result.err = "need complete TLS record fragment"
     return
-  result.record.contentType = t
-  result.record.legacyVersion = version
-  result.record.fragment = copySpan(A, tls13RecordHeaderLen, int(n))
+  result.value.contentType = t
+  result.value.legacyVersion = version
+  result.value.fragment = copySpan(A, tls13RecordHeaderLen, int(n))
   result.consumed = tls13RecordHeaderLen + int(n)
   result.ok = true
 
@@ -137,7 +138,7 @@ proc encodeTls13Handshake*(h: Tls13Handshake,
   result.add(h.body)
 
 proc decodeTls13Handshake*(A: openArray[byte],
-    maxBytes: int = tls13DefaultHandshakeLimit): Tls13HandshakeResult {.
+    maxBytes: int = tls13DefaultHandshakeLimit): StreamRead[Tls13Handshake] {.
     role: parser, tag: "tls|read|validation".} =
   ## A/maxBytes: buffered handshake bytes and caller resource bound.
   var
@@ -161,10 +162,10 @@ proc decodeTls13Handshake*(A: openArray[byte],
     result.needMore = true
     result.err = "need complete TLS handshake body"
     return
-  result.message.messageType = t
-  result.message.body = copySpan(A, tls13HandshakeHeaderLen, int(n))
+  result.value.messageType = t
+  result.value.body = copySpan(A, tls13HandshakeHeaderLen, int(n))
   result.consumed = tls13HandshakeHeaderLen + int(n)
-  result.message.encoded = copySpan(A, 0, result.consumed)
+  result.value.encoded = copySpan(A, 0, result.consumed)
   result.ok = true
 
 proc validateTls13LegacyCompression*(A: openArray[byte]): bool {.role: parser,

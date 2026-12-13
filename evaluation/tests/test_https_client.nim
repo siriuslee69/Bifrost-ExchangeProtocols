@@ -143,7 +143,7 @@ proc serve(a: ServerPlan) {.thread, role: orchestrator.} =
   var
     client: Socket = nil
     S: Tls13SocketSession = initTls13SocketSession()
-    started: Tls13SocketResult = Tls13SocketResult()
+    started: tuple[ok: bool, err: string] = (false, "")
     head: tuple[first: string, length: int] = (first: "", length: 0)
   a.listener.accept(client)
   if a.mode == smClose:

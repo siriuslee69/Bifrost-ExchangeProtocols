@@ -7,6 +7,7 @@ import std/[monotimes, net, nativesockets, os, osproc, strutils, times]
 import runePragmas
 import ../src/clients/shared/lan_message
 import ../src/protocols/transport/[tcp_ops, types]
+import protocols/containers/answer
 
 const
   HostPort = 49371'u16
@@ -82,11 +83,11 @@ proc serveExchange(S: ptr HostExchangeState) {.thread, role: orchestrator, tag: 
   var
     server: Socket
     client: Socket
-    incoming: TcpFrameResult
+    incoming: Answer[seq[byte]]
     m: LanMessage
     ack: LanMessage
     callback: Socket
-    callbackFrame: TcpFrameResult
+    callbackFrame: Answer[seq[byte]]
   try:
     server = listenTcp(initTransportAddress("0.0.0.0", HostPort))
     server.getFd().setBlocking(false)
@@ -107,7 +108,7 @@ proc serveExchange(S: ptr HostExchangeState) {.thread, role: orchestrator, tag: 
     callbackFrame = recvTcpFrame(callback, 10_000, uint32(LanMessageMaxBodyBytes))
     if not callbackFrame.ok:
       raise newException(IOError, callbackFrame.err)
-    S.callbackAck = decodeLanMessage(callbackFrame.payload).body
+    S.callbackAck = decodeLanMessage(callbackFrame.value).body
     callback.close()
     while getMonoTime() < deadline and not accepted:
       try:
@@ -121,7 +122,7 @@ proc serveExchange(S: ptr HostExchangeState) {.thread, role: orchestrator, tag: 
     incoming = recvTcpFrame(client, 10_000, uint32(LanMessageMaxBodyBytes))
     if not incoming.ok:
       raise newException(IOError, incoming.err)
-    m = decodeLanMessage(incoming.payload)
+    m = decodeLanMessage(incoming.value)
     S.receivedBody = m.body
     ack = initLanAck(m, "desktop-test", "Desktop", 2)
     sendTcpFrame(client, encodeLanMessage(ack))

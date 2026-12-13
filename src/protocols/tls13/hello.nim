@@ -8,6 +8,7 @@ import ../types
 import ./codec
 import ../byte_codec
 import runePragmas
+import protocols/containers/answer
 
 const
   tls13Version* = 0x0304'u16
@@ -42,16 +43,6 @@ type
     random*: array[32, byte]
     legacySessionId*: ByteSeq
     x25519PublicKey*: ByteSeq
-
-  Tls13ClientHelloResult* {.role: truthState, tag: "tls|parsing".} = object
-    ok*: bool
-    hello*: Tls13ClientHello
-    err*: string
-
-  Tls13ServerHelloResult* {.role: truthState, tag: "tls|parsing".} = object
-    ok*: bool
-    hello*: Tls13ServerHello
-    err*: string
 
 proc readU16(A: openArray[byte], o: int, v: var uint16): bool {.role: parser,
     tag: "tls|read".} =
@@ -452,7 +443,7 @@ proc parseExtensions(A: openArray[byte], start, finish: int,
     return "TLS ClientHello is missing required groups or signature algorithms"
   result = ""
 
-proc decodeTls13ClientHello*(A: openArray[byte]): Tls13ClientHelloResult {.
+proc decodeTls13ClientHello*(A: openArray[byte]): Answer[Tls13ClientHello] {.
     role: parser, tag: "tls|read|validation".} =
   ## A: ClientHello body without handshake header.
   var
@@ -464,7 +455,7 @@ proc decodeTls13ClientHello*(A: openArray[byte]): Tls13ClientHelloResult {.
     return
   o = 2
   while i < 32:
-    result.hello.random[i] = A[o + i]
+    result.value.random[i] = A[o + i]
     i = i + 1
   o = o + 32
   sidLen = int(A[o])
@@ -472,7 +463,7 @@ proc decodeTls13ClientHello*(A: openArray[byte]): Tls13ClientHelloResult {.
   if sidLen > 32 or o + sidLen + 2 > A.len:
     result.err = "TLS ClientHello session id is invalid"
     return
-  result.hello.legacySessionId = @A[o ..< o + sidLen]
+  result.value.legacySessionId = @A[o ..< o + sidLen]
   o = o + sidLen
   if not readU16(A, o, v):
     result.err = "TLS ClientHello cipher suites are incomplete"
@@ -501,11 +492,11 @@ proc decodeTls13ClientHello*(A: openArray[byte]): Tls13ClientHelloResult {.
     result.err = "TLS ClientHello extension length is invalid"
     return
   result.err = parseExtensions(A, o, A.len, false,
-    result.hello.x25519PublicKey, versionOk, result.hello.serverName,
-    result.hello.alpn, result.hello.signatureSchemes)
+    result.value.x25519PublicKey, versionOk, result.value.serverName,
+    result.value.alpn, result.value.signatureSchemes)
   result.ok = result.err.len == 0
 
-proc decodeTls13ServerHello*(A: openArray[byte]): Tls13ServerHelloResult {.
+proc decodeTls13ServerHello*(A: openArray[byte]): Answer[Tls13ServerHello] {.
     role: parser, tag: "tls|read|validation".} =
   ## A: ServerHello body without handshake header.
   var
@@ -520,7 +511,7 @@ proc decodeTls13ServerHello*(A: openArray[byte]): Tls13ServerHelloResult {.
     return
   o = 2
   while i < 32:
-    result.hello.random[i] = A[o + i]
+    result.value.random[i] = A[o + i]
     i = i + 1
   o = o + 32
   sidLen = int(A[o])
@@ -528,7 +519,7 @@ proc decodeTls13ServerHello*(A: openArray[byte]): Tls13ServerHelloResult {.
   if sidLen > 32 or o + sidLen + 5 > A.len:
     result.err = "TLS ServerHello session id is invalid"
     return
-  result.hello.legacySessionId = @A[o ..< o + sidLen]
+  result.value.legacySessionId = @A[o ..< o + sidLen]
   o = o + sidLen
   if not readU16(A, o, v) or v != tls13SuiteChaCha20Poly1305Sha256 or
       A[o + 2] != 0'u8 or not readU16(A, o + 3, v):
@@ -540,6 +531,6 @@ proc decodeTls13ServerHello*(A: openArray[byte]): Tls13ServerHelloResult {.
     result.err = "TLS ServerHello extension length is invalid"
     return
   result.err = parseExtensions(A, o, A.len, true,
-    result.hello.x25519PublicKey, versionOk, ignoredName, ignoredAlpn,
+    result.value.x25519PublicKey, versionOk, ignoredName, ignoredAlpn,
     ignoredSchemes)
   result.ok = result.err.len == 0

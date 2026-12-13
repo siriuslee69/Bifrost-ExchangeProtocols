@@ -18,6 +18,7 @@ import ./[types, codec, connection, hello, key_schedule, transcript,
   handshake_messages, alerts, session_failure]
 import ../byte_codec
 import runePragmas
+import protocols/containers/answer
 
 type
   Tls13ServerSessionState* = enum
@@ -396,7 +397,7 @@ proc acceptServerClientHello(S: var Tls13ServerSession, H: Tls13Handshake,
     tag: "tls|cryptoBoundary".} =
   ## S/H/O: session awaiting a ClientHello, the message, and the output.
   var
-    clientHello: Tls13ClientHelloResult = default(Tls13ClientHelloResult)
+    clientHello: Answer[Tls13ClientHello] = default(Answer[Tls13ClientHello])
   if H.messageType != thtClientHello:
     S.failServer(O, "TLS server expected ClientHello")
     return true
@@ -405,7 +406,7 @@ proc acceptServerClientHello(S: var Tls13ServerSession, H: Tls13Handshake,
     S.failServer(O, clientHello.err)
     return true
   try:
-    S.emitServerFlight(clientHello.hello, H.encoded, O)
+    S.emitServerFlight(clientHello.value, H.encoded, O)
   except CatchableError as e:
     S.failServer(O, e.msg)
   result = S.state == tssFailed

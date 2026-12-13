@@ -37,13 +37,7 @@ const
   tlsMaxChainCertificates* = 8
     ## a chain longer than this is not a chain; it is refused
 
-type
-  PemSplit {.role: preparedData, tag: "tls|config".} = object
-    ok: bool
-    blocks: seq[string]
-    err: string
-
-proc splitPemBlocks(s, label: string, maxBlocks: int): PemSplit {.
+proc splitPemBlocks(s, label: string, maxBlocks: int): Answer[seq[string]] {.
     role: parser, tag: "tls|config".} =
   ## s/label/maxBlocks: every armoured block with that label, in order.
   var
@@ -58,8 +52,8 @@ proc splitPemBlocks(s, label: string, maxBlocks: int): PemSplit {.
     if b < 0:
       result.err = "a " & label & " block has no end line"
       return
-    result.blocks.add(s[a ..< b + endMark.len])
-    if result.blocks.len > maxBlocks:
+    result.value.add(s[a ..< b + endMark.len])
+    if result.value.len > maxBlocks:
       result.err = "more than " & $maxBlocks & " " & label & " blocks"
       return
     at = b + endMark.len
@@ -137,7 +131,7 @@ proc tls13ServerConfigFromPem*(certChainPem, keyPem: string,
   ## alpn: the protocol names the server speaks, if any.
   ## Answers the config, tried once; or why it cannot be used.
   var
-    chain: PemSplit = splitPemBlocks(certChainPem, "CERTIFICATE",
+    chain: Answer[seq[string]] = splitPemBlocks(certChainPem, "CERTIFICATE",
       tlsMaxChainCertificates)
     key: PemReadResult = readPemBlock(keyPem)
     one: PemReadResult = PemReadResult()
@@ -147,11 +141,11 @@ proc tls13ServerConfigFromPem*(certChainPem, keyPem: string,
   if not chain.ok:
     result.err = chain.err
     return
-  if chain.blocks.len == 0:
+  if chain.value.len == 0:
     result.err = "no certificate found in the chain text"
     return
-  while i < chain.blocks.len:
-    one = readPemBlock(chain.blocks[i], "CERTIFICATE")
+  while i < chain.value.len:
+    one = readPemBlock(chain.value[i], "CERTIFICATE")
     if not one.ok:
       result.err = "certificate " & $(i + 1) & ": " & one.err
       return
@@ -185,7 +179,7 @@ proc tls13RootsFromPem*(bundlePem: string): tuple[ok: bool,
   ## the engine does not know is SKIPPED and counted, not fatal: one exotic
   ## root must not make every other one unusable. ok is false when none is usable.
   var
-    all: PemSplit = splitPemBlocks(bundlePem, "CERTIFICATE",
+    all: Answer[seq[string]] = splitPemBlocks(bundlePem, "CERTIFICATE",
       tlsMaxTrustBundleCertificates)
     one: PemReadResult = PemReadResult()
     parsed: X509ReadResult = X509ReadResult()
@@ -194,8 +188,8 @@ proc tls13RootsFromPem*(bundlePem: string): tuple[ok: bool,
   if not all.ok:
     result.err = all.err
     return
-  while i < all.blocks.len:
-    one = readPemBlock(all.blocks[i], "CERTIFICATE")
+  while i < all.value.len:
+    one = readPemBlock(all.value[i], "CERTIFICATE")
     parsed = X509ReadResult()
     if one.ok:
       parsed = parseX509CertificateDer(one.pemBlock.der)

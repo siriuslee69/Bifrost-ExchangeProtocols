@@ -297,14 +297,6 @@ type
     index*: uint64
     tag*: ByteSeq
 
-  ## FomkeJumpResult: what accepting a jump did.
-  ## gaveUp: messages that can now never be opened -- the held keys of that
-  ##   lane, plus every position the lane stepped over.
-  FomkeJumpResult* {.role: truthState, tag: "fomke|types".} = object
-    ok*: bool
-    gaveUp*: uint64
-    err*: string
-
   FomkeCheckpoint* {.role: truthState, tag: "cryptoBoundary|fomke|types".} = object
     ok*: bool
     state*: FomkeState

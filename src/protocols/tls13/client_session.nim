@@ -15,6 +15,7 @@ import ./[types, codec, connection, hello, key_schedule, transcript,
   handshake_messages, alerts, session_failure]
 import ../byte_codec
 import runePragmas
+import protocols/containers/answer
 
 type
   Tls13ClientSessionState* = enum
@@ -202,7 +203,7 @@ proc acceptServerHello(S: var Tls13ClientSession, H: Tls13Handshake,
     O: var Tls13ClientOutput) {.role: actor,
     tag: "tls|validation|cryptoBoundary".} =
   var
-    R: Tls13ServerHelloResult = decodeTls13ServerHello(H.body)
+    R: Answer[Tls13ServerHello] = decodeTls13ServerHello(H.body)
     shared: ByteSeq = @[]
     transcriptHash: Sha256Digest = default(Sha256Digest)
   defer:
@@ -210,11 +211,11 @@ proc acceptServerHello(S: var Tls13ClientSession, H: Tls13Handshake,
   if not R.ok:
     S.failClient(O, R.err)
     return
-  if R.hello.legacySessionId != S.sessionId:
+  if R.value.legacySessionId != S.sessionId:
     S.failClient(O, "TLS ServerHello did not echo the session id")
     return
   try:
-    shared = x25519TyrShared(S.x25519SecretKey, R.hello.x25519PublicKey)
+    shared = x25519TyrShared(S.x25519SecretKey, R.value.x25519PublicKey)
   except CatchableError as e:
     S.failClient(O, e.msg)
     return

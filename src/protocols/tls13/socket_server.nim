@@ -33,10 +33,6 @@ type
     active*: bool
     closed*: bool
 
-  Tls13SocketResult* {.role: truthState, tag: "tls|transport".} = object
-    ok*: bool
-    err*: string
-
 proc initTls13SocketSession*(): Tls13SocketSession {.role: truthBuilder,
     tag: "tls|transport".} =
   ## Return an inactive socket session.
@@ -80,7 +76,7 @@ proc readChunk(sock: var Socket, timeoutMs: int): tuple[ok: bool, data: string] 
 
 proc startTls13ServerSocket*(sock: var Socket, S: var Tls13SocketSession,
     cfg: Tls13ServerConfig,
-    timeoutMs: int = tls13SocketHandshakeTimeoutMs): Tls13SocketResult {.
+    timeoutMs: int = tls13SocketHandshakeTimeoutMs): tuple[ok: bool, err: string] {.
     role: orchestrator, tag: "tls|transport|cryptoBoundary".} =
   ## sock: connected plaintext socket to upgrade in place.
   ## S: socket session receiving the established TLS state.

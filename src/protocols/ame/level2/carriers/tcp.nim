@@ -13,6 +13,7 @@ import ../../../types
 import ../../types
 import ../framing
 import runePragmas
+import protocols/containers/answer
 
 proc loseAmeTcpConnection(sock: Socket, S: var AmeSession, err: string) {.
     role: actor.} =
@@ -50,4 +51,4 @@ proc recvAmeTcp*(sock: Socket, S: var AmeSession, timeoutMs: int = 4000,
   if not frame.ok:
     result.err = frame.err
     return
-  result = openAmeFrame(S, acrTcp, frame.payload)
+  result = openAmeFrame(S, acrTcp, frame.value)
