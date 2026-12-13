@@ -50,6 +50,9 @@ Checked: nimble test 1039 OK; testTls 28, testMinimalAme 135, testHandshakeFlags
 testPresetLayout 16, testDacFlag, testFuzz 31, testDanger 77, testNativeTls 17,
 testNativeTlsWebpki, testDowngrade 13: all exit 0.
 
+The number, text and hex helpers of byte_codec come from Fylgia's `protocols/io/le_bytes`
+(98181aa) and are handed on from here; lan_message and archive/level0/body lost their copies.
+
 Last problem: `nim check` does not see code behind `-d:ssl`; test_transport_ops.nim
 still read `.payload` there. Check with that switch too.
 

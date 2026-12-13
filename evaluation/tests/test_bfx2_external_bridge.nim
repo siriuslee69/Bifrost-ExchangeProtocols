@@ -5,44 +5,7 @@
 import std/[json, os, strutils, unittest]
 
 import bifrost_exchange_protocols
-
-proc hexNibble(c: char): int =
-  ## Parse one hexadecimal nibble.
-  if c >= '0' and c <= '9':
-    return ord(c) - ord('0')
-  if c >= 'a' and c <= 'f':
-    return 10 + ord(c) - ord('a')
-  if c >= 'A' and c <= 'F':
-    return 10 + ord(c) - ord('A')
-  result = -1
-
-proc parseHexBytes(s: string): ByteSeq =
-  ## Parse hex string into bytes.
-  var
-    t: string
-    i: int
-    hi: int
-    lo: int
-  t = s.strip()
-  if (t.len mod 2) != 0:
-    return @[]
-  i = 0
-  while i < t.len:
-    hi = hexNibble(t[i])
-    lo = hexNibble(t[i + 1])
-    if hi < 0 or lo < 0:
-      return @[]
-    result.add(uint8((hi shl 4) or lo))
-    i = i + 2
-
-proc bytesToHex(bs: ByteSeq): string =
-  ## Encode bytes as uppercase hex.
-  var
-    i: int
-  i = 0
-  while i < bs.len:
-    result.add(toHex(int(bs[i]), 2))
-    i = i + 1
+import ../../src/protocols/byte_codec
 
 suite "BFX2 External Bridge":
   # {.testKind: tkUnit.}
@@ -94,7 +57,7 @@ suite "BFX2 External Bridge":
     jsonPath = joinPath(getCurrentDir(), "evaluation", "tests", "vectors", "bfx2_external", "ermine_schema_410_v2.json")
     packetHex = readFile(hexPath).strip().toUpperAscii()
     meta = parseJson(readFile(jsonPath))
-    payload = parseHexBytes(meta["payloadHex"].getStr())
+    payload = unhex(meta["payloadHex"].getStr())
     enc = encodeExternalEnvelope(
       uint16(meta["schemaId"].getInt()),
       uint16(meta["schemaVersion"].getInt()),
@@ -102,7 +65,7 @@ suite "BFX2 External Bridge":
       uint16(meta["flags"].getInt())
     )
     check enc.ok
-    check bytesToHex(enc.value) == packetHex
-    dec = decodeExternalEnvelope(parseHexBytes(packetHex))
+    check hexOf(enc.value) == packetHex.strip().toLowerAscii()
+    dec = decodeExternalEnvelope(unhex(packetHex))
     check dec.ok
     check dec.value.schemaId == uint16(meta["schemaId"].getInt())

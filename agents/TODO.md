@@ -18,13 +18,6 @@ An item that is done is removed here and named in PROGRESS.md.
   needs: user (B2 waits for D2); B3 is needs: nobody now — D3 answered 2026-11-12
   plan: ../Vegvisir-TeachingPlan/README.md, "How to use this repo": claim one item, do it here, close it there. B3 (Fjord imports Bifrost's smtp and mail) is ready to claim; its crypto uses Tyr's native Nim protocols, not libsodium/OpenSSL (D3 answer).
 
-- [ ] The little-endian helpers of protocols/byte_codec.nim are also written in Fylgia-Utils (io/byte_utils.nim: appenders only), in Eir (private copies in ten files of its src), and in Nebel and Geist (Nebel's TODO.md, item 2).
-  why: Bifrost now has ONE copy; the workspace still has five. A fix in one never reaches the others.
-  start: ../Otter-RepoEvaluation/tools/agent_hooks/dup-check.sh --workspace .
-  done when: dup-check --workspace prints no ELSEWHERE for these helpers, and byte_codec.nim holds only what is specific to Bifrost (constantTimeEqual, isAllZero, readText).
-  needs: nobody
-  plan: after Nebel's item 2 puts the byte module into Fylgia-Utils (add readU16Le/readU32Le/readU64Le there; its own `ByteSeq` is the same type as ours, but a second symbol of that name makes every file that imports both ambiguous, so import with `from ... import`), Bifrost imports it and byte_codec loses its copies. Bifrost kept its own copy now because its src imports no Fylgia module yet and Fylgia has no readers.
-
 - [ ] Check the same runtime revisions in sibling and isolated builds.
   why: config.nims can select sibling Tyr while Nebel selects its pin.
   start: compare gitlinks with sibling HEADs and run repo-check.sh .

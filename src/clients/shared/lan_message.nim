@@ -5,6 +5,7 @@
 import std/[times, unicode]
 
 import runePragmas
+import protocols/io/le_bytes
 import ../../protocols/types
 
 type
@@ -31,57 +32,14 @@ const
   LanMessageFixedBytes = 32
   LanMessageMaxBodyBytes* = 1024 * 1024
 
-proc addU16(A: var ByteSeq, v: uint16) {.role: dataWriter, tag: "interop".} =
-  ## A: output bytes. v: little-endian unsigned value.
-  A.add(byte(v and 0xff'u16))
-  A.add(byte(v shr 8))
-
-proc addU32(A: var ByteSeq, v: uint32) {.role: dataWriter, tag: "interop".} =
-  ## A: output bytes. v: little-endian unsigned value.
-  var
-    i: int = 0
-  while i < 4:
-    A.add(byte((v shr (i * 8)) and 0xff'u32))
-    i = i + 1
-
-proc addU64(A: var ByteSeq, v: uint64) {.role: dataWriter, tag: "interop".} =
-  ## A: output bytes. v: little-endian unsigned value.
-  var
-    i: int = 0
-  while i < 8:
-    A.add(byte((v shr (i * 8)) and 0xff'u64))
-    i = i + 1
-
-proc readU16(A: openArray[byte], i: int): uint16 {.role: parser, tag: "interop".} =
-  ## A: input bytes. i: first byte offset.
-  result = uint16(A[i]) or (uint16(A[i + 1]) shl 8)
-
-proc readU32(A: openArray[byte], i: int): uint32 {.role: parser, tag: "interop".} =
-  ## A: input bytes. i: first byte offset.
-  var
-    j: int = 0
-  while j < 4:
-    result = result or (uint32(A[i + j]) shl (j * 8))
-    j = j + 1
-
-proc readU64(A: openArray[byte], i: int): uint64 {.role: parser, tag: "interop".} =
-  ## A: input bytes. i: first byte offset.
-  var
-    j: int = 0
-  while j < 8:
-    result = result or (uint64(A[i + j]) shl (j * 8))
-    j = j + 1
-
 proc addText(A: var ByteSeq, s: string) {.role: dataWriter, tag: "interop".} =
   ## A: output bytes. s: UTF-8 text to append unchanged.
   for c in s:
     A.add(byte(c))
 
-proc readText(A: openArray[byte], i, n: int): string {.role: parser, tag: "interop".} =
-  ## A: input bytes. i/n: first byte and byte count.
-  result = newString(n)
-  for j in 0 ..< n:
-    result[j] = char(A[i + j])
+proc checkedText(A: openArray[byte], i, n: int): string {.role: sanitizer, tag: "interop".} =
+  ## A: input bytes. i/n: first byte and byte count. Raises when it is no UTF-8.
+  result = readText(A, i, n)
   if validateUtf8(result) >= 0:
     raise newException(ValueError, "BMSG text is not valid UTF-8")
 
@@ -122,14 +80,14 @@ proc encodeLanMessage*(m: LanMessage): ByteSeq {.role: dataWriter, tag: "codecBo
   requireLanText(m.senderName, "sender name", int(high(uint16)))
   requireLanText(m.body, "message body", LanMessageMaxBodyBytes)
   result.add(LanMessageMagic)
-  addU16(result, LanMessageVersion)
+  appendU16Le(result, LanMessageVersion)
   result.add(byte(ord(m.protocol)))
   result.add(if m.isAck: 1'u8 else: 0'u8)
-  addU64(result, m.timestampMillis)
-  addU64(result, m.sequence)
-  addU16(result, uint16(m.senderId.len))
-  addU16(result, uint16(m.senderName.len))
-  addU32(result, uint32(m.body.len))
+  appendU64Le(result, m.timestampMillis)
+  appendU64Le(result, m.sequence)
+  appendU16Le(result, uint16(m.senderId.len))
+  appendU16Le(result, uint16(m.senderName.len))
+  appendU32Le(result, uint32(m.body.len))
   addText(result, m.senderId)
   addText(result, m.senderName)
   addText(result, m.body)
@@ -149,7 +107,7 @@ proc decodeLanMessage*(A: openArray[byte]): LanMessage {.role: parser, tag: "cod
   for i in 0 ..< LanMessageMagic.len:
     if A[i] != LanMessageMagic[i]:
       raise newException(ValueError, "BMSG magic mismatch")
-  if readU16(A, 4) != LanMessageVersion:
+  if readU16Le(A, 4) != LanMessageVersion:
     raise newException(ValueError, "BMSG version mismatch")
   protocolId = int(A[6])
   if protocolId < ord(low(LanProtocol)) or protocolId > ord(high(LanProtocol)):
@@ -157,9 +115,9 @@ proc decodeLanMessage*(A: openArray[byte]): LanMessage {.role: parser, tag: "cod
   flags = A[7]
   if (flags and 0xfe'u8) != 0'u8:
     raise newException(ValueError, "BMSG flags mismatch")
-  idLen = int(readU16(A, 24))
-  nameLen = int(readU16(A, 26))
-  bodyLen = int(readU32(A, 28))
+  idLen = int(readU16Le(A, 24))
+  nameLen = int(readU16Le(A, 26))
+  bodyLen = int(readU32Le(A, 28))
   if bodyLen > LanMessageMaxBodyBytes:
     raise newException(ValueError, "BMSG body exceeds byte limit")
   expected = uint64(LanMessageFixedBytes) + uint64(idLen) + uint64(nameLen) + uint64(bodyLen)
@@ -167,10 +125,10 @@ proc decodeLanMessage*(A: openArray[byte]): LanMessage {.role: parser, tag: "cod
     raise newException(ValueError, "BMSG length mismatch")
   result.protocol = LanProtocol(protocolId)
   result.isAck = (flags and 1'u8) == 1'u8
-  result.timestampMillis = readU64(A, 8)
-  result.sequence = readU64(A, 16)
-  result.senderId = readText(A, offset, idLen)
+  result.timestampMillis = readU64Le(A, 8)
+  result.sequence = readU64Le(A, 16)
+  result.senderId = checkedText(A, offset, idLen)
   offset = offset + idLen
-  result.senderName = readText(A, offset, nameLen)
+  result.senderName = checkedText(A, offset, nameLen)
   offset = offset + nameLen
-  result.body = readText(A, offset, bodyLen)
+  result.body = checkedText(A, offset, bodyLen)

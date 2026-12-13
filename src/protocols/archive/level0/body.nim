@@ -74,12 +74,6 @@ proc textBytesOf(s: string): ByteSeq {.role: helper, inline.} =
   ## s: its bytes.
   result = @(toOpenArrayByte(s, 0, s.len - 1))
 
-proc textOfBytes(A: openArray[uint8]): string {.role: helper.} =
-  ## A: the same bytes as text.
-  result = newString(A.len)
-  if A.len > 0:
-    copyMem(addr result[0], unsafeAddr A[0], A.len)
-
 proc appendSizedText(A: var ByteSeq, s: string) {.role: dataWriter, inline.} =
   ## A/s: s with its u16 length in front.
   requireAmeU16Len(s.len, "archive text field")
@@ -95,7 +89,7 @@ proc takeSizedText(A: openArray[uint8], o: var int): string {.role: parser.} =
   n = int(readU16Le(A, o))
   if o + 2 + n > A.len:
     raise newException(ValueError, "archive body is short")
-  result = textOfBytes(A.toOpenArray(o + 2, o + 2 + n - 1))
+  result = bytesToString(A.toOpenArray(o + 2, o + 2 + n - 1))
   o = o + 2 + n
 
 proc appendBodyContent(A: var ByteSeq, B: ArchiveBody) {.role: dataWriter.} =
@@ -176,11 +170,11 @@ proc readBodyContent(R: var ArchiveBody, C: openArray[uint8]) {.role: parser.} =
     i: int = 0
     n: int = 0
   case R.kind
-  of abkText: R.text = textOfBytes(C)
+  of abkText: R.text = bytesToString(C)
   of abkAttachment: R.file = readAttachment(C)
   of abkEdit:
     R.target = positionAt(C, 0)
-    R.text = textOfBytes(C.toOpenArray(archivePositionBytes, C.len - 1))
+    R.text = bytesToString(C.toOpenArray(archivePositionBytes, C.len - 1))
   of abkDelete: R.target = positionAt(C, 0)
   of abkSeen:
     n = countedPart(C, archivePositionBytes)

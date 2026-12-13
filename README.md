@@ -3961,11 +3961,6 @@ submodule pins that were not pushed. Where the code is right and the tool cannot
 know it, the source carries a mark with its reason (`otter: kind keep`,
 `otter:latest`, `otter: field keep`, `stage: stDone`; Agent-Conventions/OTTER.md).
 
-- **Check `evaluation/` before deleting a "never read" field.** The tool does
-  not scan it, so its list is a list of candidates.
-- **`stage: stDone` does not silence a placeholder finding.** A routine that
-  only raises or only returns a constant stays listed.
-
 ### Standing risks
 
 - **The primitives are self-made.** XHKDF and the XOR-combined multi-MAC tag

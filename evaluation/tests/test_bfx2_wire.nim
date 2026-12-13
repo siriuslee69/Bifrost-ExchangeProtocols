@@ -5,89 +5,26 @@
 import std/[json, os, strutils, unittest]
 
 import bifrost_exchange_protocols
+import runePragmas
 import ../../src/protocols/byte_codec
 
-proc hexNibble(c: char): int =
-  if c >= '0' and c <= '9':
-    return ord(c) - ord('0')
-  if c >= 'a' and c <= 'f':
-    return 10 + ord(c) - ord('a')
-  if c >= 'A' and c <= 'F':
-    return 10 + ord(c) - ord('A')
-  result = -1
+proc rewritePacketPayloadLen(P: var ByteSeq) {.role: helper.} =
+  ## P: a packet whose bytes were changed; its length field is made to fit again.
+  for i in 0 ..< 4:
+    P[1 + i] = uint8((uint32(P.len - 5) shr (8 * i)) and 0xff'u32)
 
-proc parseHexBytes(s: string): ByteSeq =
-  let t = s.strip()
-  if (t.len mod 2) != 0:
-    return @[]
-  var i = 0
-  while i < t.len:
-    let hi = hexNibble(t[i])
-    let lo = hexNibble(t[i + 1])
-    if hi < 0 or lo < 0:
-      return @[]
-    result.add(uint8((hi shl 4) or lo))
-    i = i + 2
+proc fieldEnd(P: ByteSeq, o: int): int {.role: parser.} =
+  ## P/o: an object packet and where one field starts. Where it ends.
+  result = o + 8 + int(readU32Le(P, o + 4))
 
-proc bytesToHex(bs: ByteSeq): string =
-  var i = 0
-  while i < bs.len:
-    result.add(toHex(int(bs[i]), 2))
-    i.inc
-
-proc rewritePacketPayloadLen(packet: var ByteSeq) =
-  var rawLen: uint32 = 0'u32
-  if packet.len < 5:
-    return
-  rawLen = uint32(packet.len - 5)
-  packet[1] = uint8(rawLen and 0xff'u32)
-  packet[2] = uint8((rawLen shr 8) and 0xff'u32)
-  packet[3] = uint8((rawLen shr 16) and 0xff'u32)
-  packet[4] = uint8((rawLen shr 24) and 0xff'u32)
-
-proc swapFirstTwoObjectFields(packet: var ByteSeq): bool =
+proc swapFirstTwoObjectFields(P: var ByteSeq) {.role: helper.} =
+  ## P: an object packet this test wrote, with two fields or more. The first two
+  ## change places: type 1 | length 4 | count 2 | field | field | ...
   var
-    rawLen: uint32 = 0'u32
-    fieldCount: uint16 = 0'u16
-    firstLen: uint32 = 0'u32
-    secondLen: uint32 = 0'u32
-    rawStart: int = 5
-    firstStart: int = 0
-    firstEnd: int = 0
-    secondEnd: int = 0
-    firstField: ByteSeq
-    secondField: ByteSeq
-    prefix: ByteSeq
-    suffix: ByteSeq
-  if packet.len < 7 or packet[0] != uint8(bfxWtObject):
-    return false
-  rawLen = readU32Le(packet, 1)
-  if packet.len != rawStart + int(rawLen):
-    return false
-  fieldCount = readU16Le(packet, rawStart)
-  if fieldCount < 2:
-    return false
-  firstStart = rawStart + 2
-  if firstStart + 8 > packet.len:
-    return false
-  firstLen = readU32Le(packet, firstStart + 4)
-  firstEnd = firstStart + 8 + int(firstLen)
-  if firstEnd + 8 > packet.len:
-    return false
-  secondLen = readU32Le(packet, firstEnd + 4)
-  secondEnd = firstEnd + 8 + int(secondLen)
-  if secondEnd > packet.len:
-    return false
-  firstField = packet[firstStart ..< firstEnd]
-  secondField = packet[firstEnd ..< secondEnd]
-  prefix = packet[0 ..< firstStart]
-  if secondEnd < packet.len:
-    suffix = packet[secondEnd .. ^1]
-  packet = prefix
-  packet.add(secondField)
-  packet.add(firstField)
-  packet.add(suffix)
-  result = true
+    a: int = 7
+    b: int = fieldEnd(P, a)
+    c: int = fieldEnd(P, b)
+  P = P[0 ..< a] & P[b ..< c] & P[a ..< b] & P[c .. ^1]
 
 suite "BFX2 Wire":
   # {.testKind: tkIntegration.}
@@ -230,7 +167,7 @@ suite "BFX2 Wire":
       d: Answer[JsonNode]
     n0 = %*{"alpha": 1, "omega": 2}
     packet = encodeJsonNodePacket(n0)
-    check swapFirstTwoObjectFields(packet)
+    swapFirstTwoObjectFields(packet)
     d = decodeJsonNodePacket(packet)
     check not d.ok
     check d.err == bfxErrInvalidObjectField
@@ -304,8 +241,8 @@ suite "BFX2 Wire":
       payload,
       uint16(meta["flags"].getInt())
     )
-    check bytesToHex(packet) == packetHex
-    let dec = decodeBfxEnvelope(parseHexBytes(packetHex))
+    check hexOf(packet) == packetHex.strip().toLowerAscii()
+    let dec = decodeBfxEnvelope(unhex(packetHex))
     check dec.ok
     check dec.value.header.schemaId == uint16(meta["schemaId"].getInt())
     check dec.value.payload == payload
