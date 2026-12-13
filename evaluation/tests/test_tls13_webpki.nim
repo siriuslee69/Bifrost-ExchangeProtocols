@@ -68,7 +68,7 @@ proc handshake(srvCfg: Tls13ServerConfig, cliCfg: Tls13ClientConfig):
     if toServer.len == 0 and toClient.len == 0: break
   result = (false, "handshake did not converge", "")
 
-let nowU = getTime().toUnix()
+var nowU = getTime().toUnix()
 
 # --- RSA server certificate ---
 var rsaSrv: Tls13ServerConfig = default(Tls13ServerConfig)
@@ -78,7 +78,7 @@ var rsaCli: Tls13ClientConfig = default(Tls13ClientConfig)
 rsaCli.pinnedRootCertificateDer = rd("evaluation/tests/fixtures/webpki/rroot.der")
 rsaCli.serverName = "mail.fjord.example"
 rsaCli.nowUnix = nowU
-let r1 = handshake(rsaSrv, rsaCli)
+var r1 = handshake(rsaSrv, rsaCli)
 chk("TLS 1.3 handshake with an RSA-2048 certificate", r1.ok)
 if not r1.ok: echo "   err: ", r1.err
 else: chk("RSA session carries application data", r1.echoed == "MAIL FROM:<a@b.example>")
@@ -91,7 +91,7 @@ var ecCli: Tls13ClientConfig = default(Tls13ClientConfig)
 ecCli.pinnedRootCertificateDer = rd("evaluation/tests/fixtures/webpki/eroot.der")
 ecCli.serverName = "mail.fjord.example"
 ecCli.nowUnix = nowU
-let r2 = handshake(ecSrv, ecCli)
+var r2 = handshake(ecSrv, ecCli)
 chk("TLS 1.3 handshake with an ECDSA P-256 certificate", r2.ok)
 if not r2.ok: echo "   err: ", r2.err
 else: chk("ECDSA session carries application data", r2.echoed == "MAIL FROM:<a@b.example>")
@@ -157,7 +157,7 @@ var chainCli: Tls13ClientConfig = default(Tls13ClientConfig)
 chainCli.trustedRootsDer = @[rd("evaluation/tests/fixtures/webpki/croot.der")]
 chainCli.serverName = "mail.fjord.example"
 chainCli.nowUnix = nowU
-let r3 = handshake(chainSrv, chainCli)
+var r3 = handshake(chainSrv, chainCli)
 chk("TLS 1.3 handshake across root -> intermediate -> leaf", r3.ok)
 if not r3.ok: echo "   err: ", r3.err
 else: chk("chained session carries application data",

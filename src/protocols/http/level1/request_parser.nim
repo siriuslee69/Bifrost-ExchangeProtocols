@@ -135,7 +135,7 @@ proc parseRequestLine(P: var HttpRequestParser; l: string): HttpParseError {.
     target: string = ""
     ver: string = ""
     parsed: tuple[ok: bool, path: string, query: string,
-      params: seq[HttpQueryParam]]
+      params: seq[HttpQueryParam]] = (false, "", "", @[])
   if l.len > httpMaxRequestLineLen:
     return hpeRequestLineTooLong
   sp1 = l.find(' ')

@@ -86,7 +86,7 @@ proc runInterop() {.role: metaOrchestrator, tag: "tls|interop".} =
     "-addext", "extendedKeyUsage=serverAuth"
   ])
   discard runChecked("nim", @[
-    "c", "--out:" & serverPath, "tools/test_tls13_openssl_server.nim"
+    "c", "--out:" & serverPath, "tools/tls13_openssl_server_peer.nim"
   ])
   server = startProcess(serverPath, args = @[
     "--cert:" & certPath,

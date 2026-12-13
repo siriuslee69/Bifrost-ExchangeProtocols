@@ -75,7 +75,7 @@ subjectAltName=DNS:localhost,IP:127.0.0.1
     "-out", leafCert
   ])
   discard runChecked("nim", @[
-    "c", "--out:" & clientPath, "tools/test_tls13_openssl_client.nim"
+    "c", "--out:" & clientPath, "tools/tls13_openssl_client_peer.nim"
   ])
   server = startProcess("openssl", args = @[
     "s_server",

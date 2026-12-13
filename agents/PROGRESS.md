@@ -1,4 +1,11 @@
-Commit Message: One answer shape, flat routines, the small-device presets keep their checks
+Commit Message: Every variable has a start value; three tools say what they are
+
+## 2026-12-13 The rest of the per-file findings
+
+- `otter fix decls` over src, evaluation, examples and tools. No behaviour changed.
+- tools/test_*.nim were not tests: android_lan_ip_check, tls13_openssl_server_peer, tls13_openssl_client_peer.
+- Checked: nimble test 1039 OK, runExamples, testMinimalAme, testNativeTls, testNativeTlsWebpki,
+  testNativeTlsInterop (against OpenSSL), testDanger. Not run: androidLanTest (needs a phone).
 
 ## 2026-12-13 Otter's whole list for this repo
 

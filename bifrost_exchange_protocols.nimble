@@ -894,7 +894,7 @@ task androidConnectedTest, "Run Android client instrumented tests on a connected
 
 task androidLanTest, "Run direct host-to-Android BMSG exchange over LAN IP":
   runGradle(@[":androidApp:assembleDebug", ":androidApp:assembleDebugAndroidTest"])
-  runNim("c", "tools/test_android_lan_ip.nim", @["--threads:on", "-r"])
+  runNim("c", "tools/android_lan_ip_check.nim", @["--threads:on", "-r"])
 
 task installAndroid, "Install the Android LAN client debug APK on a connected device":
   runGradle(@[":androidApp:installDebug"])
