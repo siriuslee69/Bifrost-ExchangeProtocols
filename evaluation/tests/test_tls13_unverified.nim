@@ -47,8 +47,8 @@ proc handshake(srvCfg: Tls13ServerConfig, cliCfg: Tls13ClientConfig,
     cli: Tls13ClientSession = initTls13ClientSession(cliCfg)
     toServer: ByteSeq = startTls13Client(cli)
     toClient: ByteSeq = @[]
-    sOut: Tls13ServerOutput = Tls13ServerOutput()
-    cOut: Tls13ClientOutput = Tls13ClientOutput()
+    sOut: Tls13Output = Tls13Output()
+    cOut: Tls13Output = Tls13Output()
     srvUp: bool = false
     cliUp: bool = false
     rounds: int = 0

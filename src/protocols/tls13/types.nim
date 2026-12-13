@@ -43,6 +43,15 @@ type
     body*: ByteSeq
     encoded*: ByteSeq
 
+  Tls13Output* {.role: decision, tag: "tls|transport".} = object
+    ## What one step of a session decided, client or server: bytes to send,
+    ## bytes to hand up, and whether the link is up or over.
+    outbound*: seq[ByteSeq]
+    applicationData*: seq[ByteSeq]
+    connected*: bool
+    closed*: bool
+    err*: string
+
   Tls13TrafficKeys* {.role: memory, tag: "tls|cryptoBoundary".} = object
     key*: array[tls13AeadKeyLen, byte]
     iv*: array[tls13AeadIvLen, byte]

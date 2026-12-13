@@ -169,7 +169,7 @@ proc newHttpResponse*(status: int; body: ByteSeq = @[];
   result.body = body
   result.headers = @[]
   if contentType.len > 0:
-    result.headers.add(HttpHeader(name: "Content-Type", value: contentType))
+    result.headers.add(HeaderField(name: "Content-Type", value: contentType))
 
 proc textResponse*(status: int; s: string;
     contentType: string = "text/plain; charset=utf-8"): HttpResponse {.

@@ -51,7 +51,7 @@ proc sendAll(sock: var Socket, data: openArray[byte]): bool {.role: dataWriter,
   except CatchableError:
     result = false
 
-proc flushOutbound(sock: var Socket, O: Tls13ServerOutput): bool {.
+proc flushOutbound(sock: var Socket, O: Tls13Output): bool {.
     role: dataWriter, tag: "tls|transport|write".} =
   ## sock/O: socket and the records the session produced.
   var i: int = 0
@@ -86,7 +86,7 @@ proc startTls13ServerSocket*(sock: var Socket, S: var Tls13SocketSession,
   ## Drives the handshake to completion, then leaves the session ready for
   ## line-oriented application traffic.
   var
-    O: Tls13ServerOutput = default(Tls13ServerOutput)
+    O: Tls13Output = default(Tls13Output)
     chunk: tuple[ok: bool, data: string] = (ok: false, data: "")
     deadline: float = epochTime() + float(timeoutMs) / 1000.0
   try:
@@ -142,7 +142,7 @@ proc pumpPlaintext(sock: var Socket, S: var Tls13SocketSession,
   ## Reads one ciphertext chunk and appends whatever plaintext it yields.
   var
     chunk: tuple[ok: bool, data: string] = readChunk(sock, timeoutMs)
-    O: Tls13ServerOutput = default(Tls13ServerOutput)
+    O: Tls13Output = default(Tls13Output)
   if not chunk.ok:
     return false
   O = feedTls13Server(S.session, stringToBytes(chunk.data))

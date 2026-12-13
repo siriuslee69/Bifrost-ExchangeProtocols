@@ -24,6 +24,7 @@
 import std/[json, strutils]
 import ../../http/level0/https_url_ops
 import ../../http/level1/client_response
+import ../../types
 import runePragmas
 import protocols/containers/answer
 
@@ -249,13 +250,13 @@ proc problemText*(status: int; body: string): string {.role: parser.} =
   elif body.len > 0:
     result.add(": " & cleanText(body, 120))
 
-proc replyHeader*(H: openArray[HttpHeaderPair]; name: string): string {.role: parser.} =
+proc replyHeader*(H: openArray[HeaderField]; name: string): string {.role: parser.} =
   ## H/name: the headers of a reply and a lower case header name -> its value, "" if absent.
   for h in H:
     if h.name == name:
       return h.value
 
-proc waitMs*(H: openArray[HttpHeaderPair]; pollMs: int): int {.role: parser.} =
+proc waitMs*(H: openArray[HeaderField]; pollMs: int): int {.role: parser.} =
   ## H/pollMs: the reply's headers and our own pause -> how long to wait: the CA's
   ## Retry-After (seconds, 1 .. 3600) when it asks for more than pollMs, at most
   ## 30 s; otherwise pollMs.

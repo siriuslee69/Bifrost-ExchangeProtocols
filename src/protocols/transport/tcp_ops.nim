@@ -2,7 +2,7 @@
 ## TCP Ops <- generic framed TCP helpers for protocol repos (IPv4/6)
 ## ----------------------------------------------------------------
 
-import std/[net, nativesockets, options, strutils]
+import std/[net, nativesockets]
 when not defined(windows):
   import std/posix
 
@@ -39,153 +39,13 @@ proc decodeLen32*(s: string): uint32 {.role: parser.} =
     (uint32(uint8(s[2])) shl 16) or
     (uint32(uint8(s[3])) shl 24)
 
-proc isIpv6Host(h: string): bool {.role: helper.} =
-  ## isIpv6Host: build is ipv 6 host.
-  var
-    clean: string = ""
-  clean = normalizeHostLiteral(h)
-  result = clean.contains(':')
-
-type
-  ResolvedTcpTarget = object
-    host: string
-    domain: Domain
-
-proc addResolvedTcpTarget(order: var seq[ResolvedTcpTarget], host: string,
-    d: Domain) {.role: dataWriter.} =
-  ## order: unique resolution order collected for one host name.
-  ## host/d: newly resolved literal host and matching socket family.
-  var
-    i: int = 0
-  while i < order.len:
-    if order[i].domain == d and order[i].host == host:
-      return
-    i = i + 1
-  order.add(ResolvedTcpTarget(host: host, domain: d))
-
-proc collectTcpTargets(R: var seq[ResolvedTcpTarget], aiList: ptr AddrInfo) {.
-    role: truthBuilder.} =
-  ## R/aiList: every address the resolver returned, in a family we know.
-  var
-    it: ptr AddrInfo = aiList
-    known: Option[Domain] = none(Domain)
-  while it != nil:
-    known = toKnownDomain(it.ai_family)
-    if known.isSome and known.get() != AF_UNSPEC:
-      addResolvedTcpTarget(R, normalizeHostLiteral(getAddrString(it.ai_addr)), known.get())
-    it = it.ai_next
-
-proc resolvedTcpTargets(h: string): seq[ResolvedTcpTarget] {.role: helper.} =
-  ## h: TCP host literal or hostname whose concrete targets should be tried.
-  var
-    clean: string = ""
-    aiList: ptr AddrInfo = nil
-  clean = normalizeHostLiteral(h)
-  if isIpv6Host(clean):
-    result.add(ResolvedTcpTarget(host: clean, domain: AF_INET6))
-    return
-  if clean.toLowerAscii() == "localhost":
-    addResolvedTcpTarget(result, "::1", AF_INET6)
-    addResolvedTcpTarget(result, "127.0.0.1", AF_INET)
-    return
-  try:
-    aiList = getAddrInfo(clean, Port(0), AF_UNSPEC, SOCK_STREAM, IPPROTO_TCP)
-    collectTcpTargets(result, aiList)
-  except CatchableError:
-    discard
-  finally:
-    if aiList != nil:
-      freeAddrInfo(aiList)
-  if result.len == 0:
-    result.add(ResolvedTcpTarget(host: clean, domain: AF_INET))
-
-proc formatHostPort(h: string, p: uint16): string {.role: helper.} =
-  ## formatHostPort: format host port.
-  var
-    clean: string = ""
-  clean = normalizeHostLiteral(h)
-  if isIpv6Host(clean):
-    result = "[" & clean & "]:" & $p
-  else:
-    result = clean & ":" & $p
-
-proc parseHostPort(rawInput: string, scheme: string):
-    tuple[ok: bool, host: string, port: uint16] {.role: parser.} =
-  ## parseHostPort: parse host port.
-  var
-    raw: string = ""
-    idx: int = 0
-    endBracket: int = 0
-    hostPart: string = ""
-    portRaw: string = ""
-    p: int = 0
-  raw = rawInput.strip()
-  if raw.len == 0:
-    return
-  if raw.startsWith(scheme):
-    raw = raw[scheme.len .. ^1]
-  elif raw.find("://") >= 0:
-    return
-  raw = raw.strip()
-  if raw.len == 0:
-    return
-  if raw.find("://") >= 0:
-    return
-
-  if raw[0] == '[':
-    endBracket = raw.find(']')
-    if endBracket <= 0:
-      return
-    if endBracket + 2 >= raw.len or raw[endBracket + 1] != ':':
-      return
-    hostPart = raw[1 ..< endBracket]
-    portRaw = raw[endBracket + 2 .. ^1]
-  else:
-    idx = raw.rfind(':')
-    if idx <= 0 or idx >= raw.len - 1:
-      return
-    hostPart = raw[0 ..< idx]
-    portRaw = raw[idx + 1 .. ^1]
-    if raw.find(':') != idx:
-      return
-
-  hostPart = normalizeHostLiteral(hostPart)
-  if hostPart.len == 0:
-    return
-  try:
-    hostPart = initTransportAddress(hostPart, 1'u16).host
-  except ValueError:
-    return
-
-  try:
-    p = parseInt(portRaw)
-    if p <= 0 or p > int(high(uint16)):
-      return
-    result.ok = true
-    result.host = hostPart
-    result.port = uint16(p)
-  except CatchableError:
-    result.ok = false
-
-proc tcpDomainForHost(h: string): Domain {.role: helper.} =
-  ## tcpDomainForHost: build TCP domain for host.
-  result = resolvedTcpTargets(h)[0].domain
-
 proc formatTcpAddress*(a: TransportAddress): string {.role: truthBuilder.} =
   ## formatTcpAddress: format TCP address.
   result = formatHostPort(a.host, a.port)
 
-proc parseTcpAddress*(s: string): tuple[ok: bool, a: TransportAddress] {.role: parser.} =
-  ## parseTcpAddress: parse TCP address.
-  var
-    p: tuple[ok: bool, host: string, port: uint16] =
-      (ok: false, host: "", port: 0'u16)
-  p = parseHostPort(s, "tcp://")
-  if not p.ok:
-    return
-  result.a.host = p.host
-  result.a.port = p.port
-  result.ok = true
+proc parseTcpAddress*(s: string): tuple[ok: bool, a: TransportAddress] {.role: sanitizer.} =
+  ## s: "host:port", with or without "tcp://".
+  result = parseHostPort(s, "tcp://")
 
 proc requireTcpFrameSendable*(n: int,
     maxFrameBytes: uint32 = maxTcpFrameBytes) {.role: parser.} =
@@ -276,7 +136,7 @@ proc recvTcpFrame*(sock: Socket, timeoutMs: int,
   result.value = stringToBytes(body)
   result.err = ""
 
-proc openTcpTarget(target: ResolvedTcpTarget, port: uint16, timeoutMs: int,
+proc openTcpTarget(target: HostTarget, port: uint16, timeoutMs: int,
     t: TlsConfig, host: string): Socket {.role: orchestrator.} =
   ## target/port/timeoutMs: connect to one resolved address; t/host: wrap
   ## it in TLS when enabled. A failure closes the socket and raises.
@@ -294,10 +154,10 @@ proc connectTcp*(a: TransportAddress, timeoutMs: int,
   ## connectTcp: connect TCP.
   var
     host: string = ""
-    targets: seq[ResolvedTcpTarget] = @[]
+    targets: seq[HostTarget] = @[]
     lastErr: string = ""
   host = normalizeHostLiteral(a.host)
-  targets = resolvedTcpTargets(host)
+  targets = hostTargets(host, SOCK_STREAM, IPPROTO_TCP)
   for target in targets:
     try:
       return openTcpTarget(target, a.port, timeoutMs, t, host)
@@ -316,7 +176,7 @@ proc listenTcp*(a: TransportAddress): Socket {.role: orchestrator.} =
   var
     host: string = ""
   host = normalizeHostLiteral(a.host)
-  result = newSocket(tcpDomainForHost(host), SOCK_STREAM, IPPROTO_TCP)
+  result = newSocket(hostTargets(host, SOCK_STREAM, IPPROTO_TCP)[0].domain, SOCK_STREAM, IPPROTO_TCP)
   result.setSockOpt(OptReuseAddr, true)
   maybeEnableDualStackWildcard(result, host)
   result.bindAddr(Port(a.port), host)

@@ -14,6 +14,7 @@ import runePragmas
 import std/[os, strutils]
 import ../src/protocols/tls13/trust_roots
 import ../src/protocols/http/level2/https_client
+import ../src/protocols/http/types
 import ../src/protocols/http/level1/client_response
 
 proc main(): int {.role: orchestrator.} =
@@ -27,7 +28,7 @@ proc main(): int {.role: orchestrator.} =
     port: int = 443
     path: string = "/"
     roots: TrustRoots = default(TrustRoots)
-    reply: HttpsReply = default(HttpsReply)
+    reply: HttpReply = default(HttpReply)
   if not url.startsWith("https://"):
     echo "usage: https_get https://host[:port]/path [ca-bundle.crt]"
     return 1

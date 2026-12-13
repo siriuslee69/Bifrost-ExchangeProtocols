@@ -218,7 +218,7 @@ suite "together":
 suite "dkim":
   # {.testKind: tkUnit, covers: "relaxedHeader|relaxedBody".}
   test "the relaxed forms":
-    check relaxedHeader(MailHeader(name: "SubJect", value: "  Hi \t there \r\n x ")) ==
+    check relaxedHeader(HeaderField(name: "SubJect", value: "  Hi \t there \r\n x ")) ==
       "subject:Hi there x\r\n"
     check relaxedBody("a  b \r\n\r\n\r\n") == "a b\r\n"
     check relaxedBody("\r\n\r\n") == ""

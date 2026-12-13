@@ -84,7 +84,7 @@ proc loadServerConfig(C: HarnessConfig): Tls13ServerConfig {.
   result.ed25519SecretKey = keypair.secretKey
   result.alpn = @["http/1.1"]
 
-proc sendServerOutput(c: Socket, O: Tls13ServerOutput) {.role: dataWriter,
+proc sendServerOutput(c: Socket, O: Tls13Output) {.role: dataWriter,
     tag: "tls|interop".} =
   var i: int = 0
   while i < O.outbound.len:
@@ -105,7 +105,7 @@ proc runHarness(C: HarnessConfig) {.role: metaOrchestrator,
   var
     listener, client: Socket
     S: Tls13ServerSession = initTls13ServerSession(loadServerConfig(C))
-    O: Tls13ServerOutput
+    O: Tls13Output
     chunk: string = ""
     replied: bool = false
   listener = newSocket(AF_INET, SOCK_STREAM, IPPROTO_TCP, buffered = false)

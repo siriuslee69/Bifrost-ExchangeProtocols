@@ -99,7 +99,7 @@ suite "HTTP header and date helpers":
       H: HttpHeaders = @[]
     H.setHeader("X-A", "1")
     H.setHeader("X-B", "2")
-    H.add(HttpHeader(name: "X-A", value: "3"))
+    H.add(HeaderField(name: "X-A", value: "3"))
     check H.len == 3
     H.delHeader("x-a")
     check H.len == 1

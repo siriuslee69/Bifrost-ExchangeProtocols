@@ -20,6 +20,8 @@ import ../byte_codec
 import runePragmas
 import protocols/containers/answer
 
+export Tls13Output
+
 type
   Tls13ServerSessionState* = enum
     tssAwaitClientHello,
@@ -72,13 +74,6 @@ type
     ed25519SecretKey: ByteSeq
     rsaKey: RsaPrivateKey
     ecdsaScalar: BigInt
-
-  Tls13ServerOutput* {.role: truthState.} = object
-    outbound*: seq[ByteSeq]
-    applicationData*: seq[ByteSeq]
-    connected*: bool
-    closed*: bool
-    err*: string
 
   Tls13ServerSession* {.role: memory,
       tag: "tls|transport|cryptoBoundary".} = object
@@ -255,7 +250,7 @@ proc clientOffered(offered: openArray[uint16], scheme: uint16): bool {.
       return true
     i = i + 1
 
-proc failServer(S: var Tls13ServerSession, O: var Tls13ServerOutput,
+proc failServer(S: var Tls13ServerSession, O: var Tls13Output,
     e: string) {.role: actor,
     tag: "tls|validation|cryptoBoundary".} =
   S.state = tssFailed
@@ -275,7 +270,7 @@ proc random32(): array[32, byte] {.role: dataFetcher,
     i = i + 1
 
 proc emitServerFlight(S: var Tls13ServerSession, H: Tls13ClientHello,
-    encodedClientHello: openArray[byte], O: var Tls13ServerOutput) {.
+    encodedClientHello: openArray[byte], O: var Tls13Output) {.
     role: orchestrator, tag: "tls|cryptoBoundary".} =
   var
     kp: X25519TyrKeypair = default(X25519TyrKeypair)
@@ -365,7 +360,7 @@ proc emitServerFlight(S: var Tls13ServerSession, H: Tls13ClientHello,
   secureClearBytes(shared)
 
 proc acceptClientFinished(S: var Tls13ServerSession, H: Tls13Handshake,
-    O: var Tls13ServerOutput) {.role: actor,
+    O: var Tls13Output) {.role: actor,
     tag: "tls|validation|cryptoBoundary".} =
   var
     transcriptHash: Sha256Digest = S.transcript.tls13TranscriptHash()
@@ -393,7 +388,7 @@ proc acceptClientFinished(S: var Tls13ServerSession, H: Tls13Handshake,
 ## or an alert -- so the loop that remains has nothing in it but the walk.
 
 proc acceptServerClientHello(S: var Tls13ServerSession, H: Tls13Handshake,
-    O: var Tls13ServerOutput): bool {.inline, role: orchestrator,
+    O: var Tls13Output): bool {.inline, role: orchestrator,
     tag: "tls|cryptoBoundary".} =
   ## S/H/O: session awaiting a ClientHello, the message, and the output.
   var
@@ -412,7 +407,7 @@ proc acceptServerClientHello(S: var Tls13ServerSession, H: Tls13Handshake,
   result = S.state == tssFailed
 
 proc acceptServerPostHandshake(S: var Tls13ServerSession, H: Tls13Handshake,
-    O: var Tls13ServerOutput): bool {.inline, role: orchestrator,
+    O: var Tls13Output): bool {.inline, role: orchestrator,
     tag: "tls|cryptoBoundary".} =
   ## S/H/O: connected session and a message arriving after the handshake.
   ## Only a KeyUpdate is allowed here, and only the "please update" form of
@@ -425,7 +420,7 @@ proc acceptServerPostHandshake(S: var Tls13ServerSession, H: Tls13Handshake,
     O.outbound.add(S.connection.encodeTls13KeyUpdate())
 
 proc acceptServerHandshake(S: var Tls13ServerSession, H: Tls13Handshake,
-    O: var Tls13ServerOutput): bool {.inline, role: orchestrator,
+    O: var Tls13Output): bool {.inline, role: orchestrator,
     tag: "tls|cryptoBoundary".} =
   ## S/H/O: which handshake message is allowed depends on the state.
   case S.state
@@ -441,7 +436,7 @@ proc acceptServerHandshake(S: var Tls13ServerSession, H: Tls13Handshake,
     result = true
 
 proc acceptServerEvent(S: var Tls13ServerSession, E: Tls13Event,
-    O: var Tls13ServerOutput): bool {.inline, role: orchestrator,
+    O: var Tls13Output): bool {.inline, role: orchestrator,
     tag: "tls|cryptoBoundary".} =
   ## S/E/O: one decoded event. True when the caller must stop reading.
   case E.kind
@@ -467,7 +462,7 @@ proc acceptServerEvent(S: var Tls13ServerSession, E: Tls13Event,
     result = acceptServerHandshake(S, E.handshake, O)
 
 proc acceptServerEvents(S: var Tls13ServerSession, E: seq[Tls13Event],
-    O: var Tls13ServerOutput): bool {.role: actor,
+    O: var Tls13Output): bool {.role: actor,
     tag: "tls|transport|cryptoBoundary".} =
   ## S/E/O: act on each event of one feed step; true once one ends the feed.
   result = false
@@ -476,7 +471,7 @@ proc acceptServerEvents(S: var Tls13ServerSession, E: seq[Tls13Event],
       return true
 
 proc feedTls13Server*(S: var Tls13ServerSession,
-    A: openArray[byte]): Tls13ServerOutput {.role: orchestrator,
+    A: openArray[byte]): Tls13Output {.role: orchestrator,
     tag: "tls|transport|cryptoBoundary".} =
   ## S/A: server session and arbitrary next transport bytes.
   var

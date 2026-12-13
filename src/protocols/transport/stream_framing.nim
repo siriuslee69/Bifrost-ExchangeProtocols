@@ -3,7 +3,6 @@
 ## -----------------------------------------------------------------------
 
 import ../types
-import ./types
 import ../byte_codec
 import runePragmas
 import ../stream_read

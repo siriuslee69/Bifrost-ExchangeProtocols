@@ -20,6 +20,7 @@ import ../../http/level1/client_response
 import ../../http/level2/https_client
 import ../level0/[account_key_ops, jose_ops, reply_ops]
 import ../types
+import ../../http/types
 import runePragmas
 import protocols/containers/answer
 
@@ -30,14 +31,6 @@ const
 type
   AcmeStep* = tuple[ok: bool, err: string]
     ## ok / err, never "" for success.
-
-  AcmeReply* {.role: preparedData.} = object
-    ok*: bool
-      ## The exchange worked AND the status is 2xx.
-    status*: int
-    headers*: seq[HttpHeaderPair]
-    body*: string
-    err*: string
 
   AcmeSession* {.role: truthState, expectedCount: 1, lifeCycle: lcJob.} = object
     cfg*: AcmeConfig
@@ -62,16 +55,16 @@ proc isNonce(s: string): bool {.role: sanitizer.} =
   result = s.len > 0 and s.len <= acmeNonceMaxBytes and
     s.allCharsInSet({'A' .. 'Z', 'a' .. 'z', '0' .. '9', '-', '_'})
 
-proc noteNonce(S: var AcmeSession; H: openArray[HttpHeaderPair]) {.role: actor.} =
+proc noteNonce(S: var AcmeSession; H: openArray[HeaderField]) {.role: actor.} =
   ## S/H: the headers of a reply -> keep its Replay-Nonce for the next request.
   var
     v: string = replyHeader(H, "replay-nonce")
   if isNonce(v):
     S.nonce = v
 
-proc toAcmeReply(R: HttpsReply): AcmeReply {.role: parser.} =
+proc accepted(R: HttpReply): HttpReply {.role: parser.} =
   ## R: what the transport gave back -> ok for 2xx, else a one-line reason.
-  result = AcmeReply(ok: false, status: R.status, headers: R.headers, body: R.body, err: R.err)
+  result = HttpReply(ok: false, status: R.status, headers: R.headers, body: R.body, err: R.err)
   if not R.ok:
     return
   if R.status < 200 or R.status > 299:
@@ -82,10 +75,10 @@ proc toAcmeReply(R: HttpsReply): AcmeReply {.role: parser.} =
 proc fetchDirectory*(S: var AcmeSession): AcmeStep {.role: orchestrator.} =
   ## S -> reads the CA's list of addresses into S.dir.
   var
-    r: AcmeReply = AcmeReply()
+    r: HttpReply = HttpReply()
   if not S.origin.ok:
     return (false, "directoryUrl: " & S.origin.err)
-  r = toAcmeReply(S.send("GET", S.cfg.directoryUrl, @[], ""))
+  r = accepted(S.send("GET", S.cfg.directoryUrl, @[], ""))
   if not r.ok:
     return (false, "directory: " & r.err)
   S.dir = parseDirectory(r.body, S.origin)
@@ -97,7 +90,7 @@ proc fetchDirectory*(S: var AcmeSession): AcmeStep {.role: orchestrator.} =
 proc freshNonce(S: var AcmeSession): AcmeStep {.role: dataFetcher.} =
   ## S -> asks the CA for a nonce (GET newNonce) and keeps it.
   var
-    r: AcmeReply = toAcmeReply(S.send("GET", S.dir.newNonce, @[], ""))
+    r: HttpReply = accepted(S.send("GET", S.dir.newNonce, @[], ""))
   if not r.ok:
     return (false, "newNonce: " & r.err)
   S.noteNonce(r.headers)
@@ -115,35 +108,35 @@ proc protectedHeader(S: AcmeSession; url, nonce: string; useJwk: bool): string {
     ",\"url\":" & jsonString(url) & "}"
 
 proc signedPostOnce(S: var AcmeSession; url, payload, accept: string;
-    useJwk: bool): AcmeReply {.role: orchestrator.} =
+    useJwk: bool): HttpReply {.role: orchestrator.} =
   ## One signed POST with the nonce at hand. An empty payload is a plain read.
   var
     step: AcmeStep = (true, "")
     jws: Answer[string] = default(Answer[string])
-    h: seq[HttpHeaderPair] = @[("Content-Type", "application/jose+json")]
+    h: seq[HeaderField] = @[HeaderField(name: "Content-Type", value: "application/jose+json")]
     nonce: string = ""
   if S.nonce.len == 0:
     step = S.freshNonce()
   if not step.ok:
-    return AcmeReply(ok: false, err: step.err)
+    return HttpReply(ok: false, err: step.err)
   nonce = S.nonce
   S.nonce = ""                                  # a nonce is used once
   jws = jwsFlattened(S.protectedHeader(url, nonce, useJwk), payload, S.key.d)
   if not jws.ok:
-    return AcmeReply(ok: false, err: "signing: " & jws.err)
+    return HttpReply(ok: false, err: "signing: " & jws.err)
   if accept.len > 0:
-    h.add(("Accept", accept))
-  result = toAcmeReply(S.send("POST", url, h, jws.value))
+    h.add(HeaderField(name: "Accept", value: accept))
+  result = accepted(S.send("POST", url, h, jws.value))
   S.noteNonce(result.headers)
 
 proc signedPost*(S: var AcmeSession; url, payload: string; accept: string = "";
-    useJwk: bool = false): AcmeReply {.role: orchestrator.} =
+    useJwk: bool = false): HttpReply {.role: orchestrator.} =
   ## S/url/payload/accept/useJwk: sign `payload` (JSON text, or "" to just read)
   ## and POST it to `url`. `accept` is an Accept header, if the CA needs one.
   ## A badNonce answer is repeated with the nonce from that answer.
   var
     i: int = 0
-  result = AcmeReply()
+  result = HttpReply()
   while i < acmeTries:
     result = S.signedPostOnce(url, payload, accept, useJwk)
     if result.ok or problemType(result.body) != "urn:ietf:params:acme:error:badNonce":
@@ -157,7 +150,7 @@ proc registerAccount*(S: var AcmeSession): AcmeStep {.role: orchestrator.} =
   ## the CA answers with the same account (200 instead of 201).
   var
     payload: string = "{\"termsOfServiceAgreed\":" & (if S.cfg.agreeTerms: "true" else: "false")
-    r: AcmeReply = AcmeReply()
+    r: HttpReply = HttpReply()
     loc: string = ""
   if S.cfg.contacts.len > 0:
     payload.add(",\"contact\":[")

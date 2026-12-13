@@ -20,6 +20,7 @@ import std/strutils
 import ../../types
 import ../../byte_codec
 import ./chunked_ops
+import ../types
 import runePragmas
 import protocols/containers/answer
 
@@ -28,17 +29,7 @@ const
   maxResponseHeaders* = 100
   defaultMaxResponseBody* = 8_388_608
 
-type
-  HttpHeaderPair* = tuple[name: string, value: string]
-
-  ClientResponse* {.role: truthState.} = object
-    ok*: bool
-    status*: int
-    headers*: seq[HttpHeaderPair]
-    body*: string
-    err*: string
-
-proc headerValue*(R: ClientResponse; name: string): string {.role: parser.} =
+proc headerValue*(R: HttpReply; name: string): string {.role: parser.} =
   ## R/name: a response and a header name in lower case -> its first value,
   ## "" when there is none.
   result = ""
@@ -57,14 +48,14 @@ proc parseStatusLine(l: string): int {.role: parser.} =
     return
   result = parseInt(p[1])
 
-proc parseHeaderLine(l: string): tuple[ok: bool, h: HttpHeaderPair] {.
+proc parseHeaderLine(l: string): tuple[ok: bool, h: HeaderField] {.
     role: parser.} =
   ## l: one header line -> its pair; not ok when there is no colon, the name
   ## is empty or holds a byte that is not a token character, or the value has
   ## a control byte.
   var
     c: int = l.find(':')
-  result = (false, ("", ""))
+  result = (false, HeaderField())
   if c <= 0:
     return
   for ch in l[0 ..< c]:
@@ -73,14 +64,15 @@ proc parseHeaderLine(l: string): tuple[ok: bool, h: HttpHeaderPair] {.
   for ch in l[c + 1 .. ^1]:
     if ch < ' ' and ch != '\t':
       return
-  result = (true, (l[0 ..< c].toLowerAscii(), l[c + 1 .. ^1].strip()))
+  result = (true, HeaderField(name: l[0 ..< c].toLowerAscii(),
+    value: l[c + 1 .. ^1].strip()))
 
-proc parseHead(R: var ClientResponse; head: string) {.role: parser.} =
+proc parseHead(R: var HttpReply; head: string) {.role: parser.} =
   ## R/head: the response and the text before the empty line -> status and
   ## headers filled in, or R.err set.
   var
     lines: seq[string] = head.split("\r\n")
-    one: tuple[ok: bool, h: HttpHeaderPair] = (false, ("", ""))
+    one: tuple[ok: bool, h: HeaderField] = (false, HeaderField())
   R.status = parseStatusLine(lines[0])
   if R.status == 0:
     R.err = "the status line is not HTTP/1.x and three digits"
@@ -109,7 +101,7 @@ proc decodeChunkedBody(body: string; cap: int): Answer[string] {.
   result = answer(bytesToString(r.data))
 
 proc parseHttpClientResponse*(raw: string;
-    maxBodyBytes: int = defaultMaxResponseBody): ClientResponse {.
+    maxBodyBytes: int = defaultMaxResponseBody): HttpReply {.
     role: parser.} =
   ## raw: everything the server sent (the connection was told to close) ->
   ## status, headers and body, or why it cannot be read.
@@ -119,7 +111,7 @@ proc parseHttpClientResponse*(raw: string;
     n: int = 0
     rest: string = ""
     dec: Answer[string] = default(Answer[string])
-  result = ClientResponse(ok: false, status: 0, headers: @[], body: "", err: "")
+  result = HttpReply(ok: false, status: 0, headers: @[], body: "", err: "")
   if e < 0 or e > maxResponseHeadBytes:
     result.err = "no complete response head (" & $raw.len & " bytes read)"
     return

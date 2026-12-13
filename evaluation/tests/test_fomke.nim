@@ -26,6 +26,7 @@ import ../../src/protocols/fomke/level2/wire
 import ../../src/protocols/fomke/level2/state_codec
 import ../../src/protocols/fomke/level2/state_store
 import runePragmas
+import protocols/containers/answer
 
 const
   fomkeKems: AmeKemAlgorithms = [akaX25519, akaMlKem768, akaFireSaber]
@@ -785,8 +786,8 @@ suite "FOMKE":
       bobBase: string = getTempDir() / "bifrost-fomke-bob-state"
       aliceCounter: uint64 = 0'u64
       bobCounter: uint64 = 0'u64
-      durable: FomkeDurableMessage
-      opened: FomkeDurableOpen
+      durable: Answer[FomkeMessage]
+      opened: Answer[ByteSeq]
       loaded: FomkeCheckpoint
       fallback: FomkeCheckpoint
       rejected: FomkeCheckpoint
@@ -812,9 +813,9 @@ suite "FOMKE":
     check loaded.counter == 1'u64
     check loaded.state.lane1.nextIndex == 1'u64
     opened = openFomkeMessageDurable(bob, bobBase, storageKey, bobCounter,
-      durable.message, context)
+      durable.value, context)
     check opened.ok
-    check opened.payload == @[byte 10, 11]
+    check opened.value == @[byte 10, 11]
     check bobCounter == 1'u64
     durable = sealFomkeMessageDurable(alice, aliceBase, storageKey,
       aliceCounter, @[byte 12], context)

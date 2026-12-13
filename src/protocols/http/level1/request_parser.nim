@@ -194,7 +194,7 @@ proc parseHeaderLines(P: var HttpRequestParser;
       return hpeMalformedHeader
     if not isValidHeaderValue(v):
       return hpeMalformedHeader
-    P.request.headers.add(HttpHeader(name: n, value: v))
+    P.request.headers.add(HeaderField(name: n, value: v))
     i = i + 1
   result = hpeNone
 

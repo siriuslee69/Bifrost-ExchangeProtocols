@@ -17,6 +17,8 @@ import ../byte_codec
 import runePragmas
 import protocols/containers/answer
 
+export Tls13Output
+
 type
   Tls13ClientSessionState* = enum
     tcsStart,
@@ -66,13 +68,6 @@ type
     alpn*: seq[string]
     nowUnix*: int64
     x25519Seed*: ByteSeq
-
-  Tls13ClientOutput* {.role: truthState.} = object
-    outbound*: seq[ByteSeq]
-    applicationData*: seq[ByteSeq]
-    connected*: bool
-    closed*: bool
-    err*: string
 
   Tls13ClientSession* {.role: memory,
       tag: "tls|transport|cryptoBoundary".} = object
@@ -191,7 +186,7 @@ proc startTls13Client*(S: var Tls13ClientSession): ByteSeq {.
   S.state = tcsAwaitServerHello
   result = encodeTls13PlainHandshakeRecord(message)
 
-proc failClient(S: var Tls13ClientSession, O: var Tls13ClientOutput,
+proc failClient(S: var Tls13ClientSession, O: var Tls13Output,
     e: string) {.role: actor,
     tag: "tls|validation|cryptoBoundary".} =
   S.state = tcsFailed
@@ -200,7 +195,7 @@ proc failClient(S: var Tls13ClientSession, O: var Tls13ClientOutput,
     S.handshakeSecrets, S.applicationSecrets, e)
 
 proc acceptServerHello(S: var Tls13ClientSession, H: Tls13Handshake,
-    O: var Tls13ClientOutput) {.role: actor,
+    O: var Tls13Output) {.role: actor,
     tag: "tls|validation|cryptoBoundary".} =
   var
     R: Answer[Tls13ServerHello] = decodeTls13ServerHello(H.body)
@@ -229,7 +224,7 @@ proc acceptServerHello(S: var Tls13ClientSession, H: Tls13Handshake,
   S.state = tcsAwaitEncryptedExtensions
 
 proc acceptEncryptedExtensions(S: var Tls13ClientSession, H: Tls13Handshake,
-    O: var Tls13ClientOutput) {.role: actor,
+    O: var Tls13Output) {.role: actor,
     tag: "tls|validation".} =
   var R = decodeTls13EncryptedExtensions(H.body)
   if not R.ok:
@@ -274,7 +269,7 @@ proc serverChainError(S: Tls13ClientSession, E: seq[Tls13CertificateEntry],
     result = chain.err
 
 proc acceptCertificate(S: var Tls13ClientSession, H: Tls13Handshake,
-    O: var Tls13ClientOutput) {.role: actor,
+    O: var Tls13Output) {.role: actor,
     tag: "tls|validation|cryptoBoundary".} =
   ## The pinned profile takes exactly one certificate under exactly one root.
   ## The trust-store profile takes a leaf plus whatever intermediates lead to
@@ -324,7 +319,7 @@ proc ecdsaCertificateVerifyOk(S: Tls13ClientSession,
     true, h)
 
 proc acceptCertificateVerify(S: var Tls13ClientSession, H: Tls13Handshake,
-    O: var Tls13ClientOutput) {.role: actor,
+    O: var Tls13Output) {.role: actor,
     tag: "tls|validation|cryptoBoundary".} =
   var
     R = decodeTls13CertificateVerify(H.body)
@@ -357,7 +352,7 @@ proc acceptCertificateVerify(S: var Tls13ClientSession, H: Tls13Handshake,
   S.state = tcsAwaitServerFinished
 
 proc acceptServerFinished(S: var Tls13ClientSession, H: Tls13Handshake,
-    O: var Tls13ClientOutput) {.role: actor,
+    O: var Tls13Output) {.role: actor,
     tag: "tls|validation|cryptoBoundary".} =
   var
     transcriptHash: Sha256Digest = S.transcript.tls13TranscriptHash()
@@ -386,7 +381,7 @@ proc acceptServerFinished(S: var Tls13ClientSession, H: Tls13Handshake,
   clearTls13ApplicationSecrets(S.applicationSecrets)
 
 proc acceptClientHandshake(S: var Tls13ClientSession, H: Tls13Handshake,
-    O: var Tls13ClientOutput) {.role: orchestrator,
+    O: var Tls13Output) {.role: orchestrator,
     tag: "tls|validation".} =
   case S.state
   of tcsAwaitServerHello:
@@ -424,7 +419,7 @@ proc acceptClientHandshake(S: var Tls13ClientSession, H: Tls13Handshake,
     S.failClient(O, "TLS handshake message arrived in invalid client state")
 
 proc acceptClientEvent(S: var Tls13ClientSession, E: Tls13Event,
-    O: var Tls13ClientOutput): bool {.inline, role: orchestrator,
+    O: var Tls13Output): bool {.inline, role: orchestrator,
     tag: "tls|cryptoBoundary".} =
   ## S/E/O: one decoded event. True when the caller must stop reading --
   ## a failure, a close, or an alert. The feed loop then holds nothing but
@@ -453,7 +448,7 @@ proc acceptClientEvent(S: var Tls13ClientSession, E: Tls13Event,
     result = S.state == tcsFailed
 
 proc acceptClientEvents(S: var Tls13ClientSession, E: seq[Tls13Event],
-    O: var Tls13ClientOutput): bool {.role: actor,
+    O: var Tls13Output): bool {.role: actor,
     tag: "tls|transport|cryptoBoundary".} =
   ## S/E/O: act on each event of one feed step; true once one ends the feed.
   result = false
@@ -462,7 +457,7 @@ proc acceptClientEvents(S: var Tls13ClientSession, E: seq[Tls13Event],
       return true
 
 proc feedTls13Client*(S: var Tls13ClientSession,
-    A: openArray[byte]): Tls13ClientOutput {.role: orchestrator,
+    A: openArray[byte]): Tls13Output {.role: orchestrator,
     tag: "tls|transport|cryptoBoundary".} =
   ## S/A: client session and arbitrary next transport bytes.
   var

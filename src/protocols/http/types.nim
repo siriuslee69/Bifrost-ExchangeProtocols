@@ -16,6 +16,8 @@
 import ../types
 import runePragmas
 
+export HeaderField
+
 const
   httpMaxRequestLineLen* = 8_192
     ## Longest `GET /path HTTP/1.1` line accepted. Anything above this
@@ -60,13 +62,17 @@ type
     hbmChunked,
     hbmUntilClose
 
-  HttpHeader* {.role: truthState, tag: "protocol|types".} = object
-    name*: string
-      ## Field name exactly as it arrived on the wire.
-    value*: string
-      ## Field value, leading and trailing whitespace already trimmed.
+  HttpHeaders* = seq[HeaderField]
 
-  HttpHeaders* = seq[HttpHeader]
+  HttpReply* {.role: preparedData, tag: "protocol|types".} = object
+    ## What a server answered, read as a client.
+    ok*: bool
+      ## The exchange worked and the reply could be read. A 404 is still ok here;
+      ## a caller that needs a 2xx asks for it (ACME: `accepted`).
+    status*: int
+    headers*: HttpHeaders
+    body*: string
+    err*: string
 
   HttpQueryParam* {.role: truthState, tag: "protocol|types".} = object
     key*: string

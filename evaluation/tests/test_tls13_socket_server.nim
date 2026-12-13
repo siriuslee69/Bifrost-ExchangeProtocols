@@ -96,14 +96,14 @@ proc asString(A: openArray[byte]): string {.role: helper.} =
     result.add(char(b))
 
 proc feedUntil(sock: Socket, C: var Tls13ClientSession,
-    done: proc (o: Tls13ClientOutput): bool): Tls13ClientOutput {.
+    done: proc (o: Tls13Output): bool): Tls13Output {.
     role: dataFetcher.} =
   ## sock/C/done: read and feed until `done` says the output is enough.
   ## Everything the client produced on the way is kept in `result`.
   var
     chunk: string = ""
     r: SocketReadResult = SocketReadResult()
-    o: Tls13ClientOutput = Tls13ClientOutput()
+    o: Tls13Output = Tls13Output()
   while not done(result):
     r = readAvailableSocket(sock, 4096, 5000)
     if not r.ok:
@@ -126,7 +126,7 @@ suite "TLS 1.3 socket server":
       th: Thread[ServerArgs] = default(Thread[ServerArgs])
       sock: Socket = newSocket()
       C: Tls13ClientSession = clientSession()
-      o: Tls13ClientOutput = Tls13ClientOutput()
+      o: Tls13Output = Tls13Output()
       wire: ByteSeq = @[]
     serverLine.open()
     listener.setSockOpt(OptReuseAddr, true)
@@ -136,7 +136,7 @@ suite "TLS 1.3 socket server":
       cfg: serverConfig()))
     sock.connect("127.0.0.1", listener.getLocalAddr()[1])
     writeAllSocket(sock, asString(startTls13Client(C)))
-    o = feedUntil(sock, C, proc (x: Tls13ClientOutput): bool = x.connected)
+    o = feedUntil(sock, C, proc (x: Tls13Output): bool = x.connected)
     check o.err.len == 0
     check o.connected
     for r in o.outbound:
@@ -144,7 +144,7 @@ suite "TLS 1.3 socket server":
     wire.add(encodeTls13ClientApplication(C, @(toOpenArrayByte("hello\r\n",
       0, 6))))
     writeAllSocket(sock, asString(wire))
-    o = feedUntil(sock, C, proc (x: Tls13ClientOutput): bool = x.closed)
+    o = feedUntil(sock, C, proc (x: Tls13Output): bool = x.closed)
     joinThread(th)
     check serverLine.recv() == "hello"
     check o.applicationData.len == 1

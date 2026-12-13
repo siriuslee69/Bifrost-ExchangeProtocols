@@ -77,7 +77,7 @@ proc addHeader*(H: var HttpHeaders; n: string; v: string) {.role: dataWriter,
   ## H/n/v: header list to append to, field name, field value.
   ##
   ## Appends without touching any existing field of the same name.
-  H.add(HttpHeader(name: n, value: v))
+  H.add(HeaderField(name: n, value: v))
 
 proc delHeader*(H: var HttpHeaders; n: string) {.role: dataWriter,
     tag: "protocol|write".} =
@@ -105,10 +105,10 @@ proc setHeader*(H: var HttpHeaders; n: string; v: string) {.role: dataWriter,
       at = i
     i = i + 1
   if at < 0:
-    H.add(HttpHeader(name: n, value: v))
+    H.add(HeaderField(name: n, value: v))
     return
   delHeader(H, n)            # every copy goes ...
-  H.insert(HttpHeader(name: n, value: v), at)   # ... and one returns in place
+  H.insert(HeaderField(name: n, value: v), at)   # ... and one returns in place
 
 proc isTokenChar(c: char): bool {.inline, role: parser,
     tag: "protocol|validation".} =

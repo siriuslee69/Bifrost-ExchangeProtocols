@@ -254,7 +254,7 @@ suite "TLS 1.3 foundation":
         clientHelloMessage, clientHelloRecord: ByteSeq = @[]
         serverConfig: Tls13ServerConfig = default(Tls13ServerConfig)
         server: Tls13ServerSession = default(Tls13ServerSession)
-        output: Tls13ServerOutput = default(Tls13ServerOutput)
+        output: Tls13Output = default(Tls13Output)
         recordResult: StreamRead[Tls13Record] = default(StreamRead[Tls13Record])
         handshakeResult: StreamRead[Tls13Handshake] = default(StreamRead[Tls13Handshake])
         serverHelloResult: Answer[Tls13ServerHello] = default(Answer[Tls13ServerHello])
@@ -382,7 +382,7 @@ suite "TLS 1.3 foundation":
         clientHello: Tls13ClientHello = default(Tls13ClientHello)
         serverConfig: Tls13ServerConfig = default(Tls13ServerConfig)
         server: Tls13ServerSession = default(Tls13ServerSession)
-        output: Tls13ServerOutput = default(Tls13ServerOutput)
+        output: Tls13Output = default(Tls13Output)
         recordResult: StreamRead[Tls13Record] = default(StreamRead[Tls13Record])
         wire: ByteSeq = @[]
       check certPem.ok
@@ -417,8 +417,8 @@ suite "TLS 1.3 foundation":
       serverConfig: Tls13ServerConfig = default(Tls13ServerConfig)
       client: Tls13ClientSession = default(Tls13ClientSession)
       server: Tls13ServerSession = default(Tls13ServerSession)
-      clientOutput: Tls13ClientOutput = default(Tls13ClientOutput)
-      serverOutput: Tls13ServerOutput = default(Tls13ServerOutput)
+      clientOutput: Tls13Output = default(Tls13Output)
+      serverOutput: Tls13Output = default(Tls13Output)
       clientHello, serverFlight, wire: ByteSeq = @[]
       i: int = 0
     check certPem.ok

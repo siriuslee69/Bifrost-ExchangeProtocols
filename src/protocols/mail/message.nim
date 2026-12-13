@@ -22,16 +22,14 @@
 import std/[base64, strutils]
 
 import ./dkim_crypto
+import ../types
 import runePragmas
+
+export HeaderField
 import protocols/containers/answer
 
-type
-  MailHeader* {.role: preparedData, tag: "mail|types".} = object
-    ## One header. `value` keeps its folded lines, without the final CRLF.
-    name*: string
-    value*: string
 
-proc addHeaderLine(H: var seq[MailHeader], line: string): bool {.role: parser.} =
+proc addHeaderLine(H: var seq[HeaderField], line: string): bool {.role: parser.} =
   ## H/line: one line of the headers. False when it is not one, which ends them.
   var
     cut: int = line.find(':')
@@ -40,10 +38,10 @@ proc addHeaderLine(H: var seq[MailHeader], line: string): bool {.role: parser.} 
     return true
   if cut <= 0:
     return false
-  H.add(MailHeader(name: line[0 ..< cut], value: line[cut + 1 .. ^1]))
+  H.add(HeaderField(name: line[0 ..< cut], value: line[cut + 1 .. ^1]))
   result = true
 
-proc splitMail*(data: string): tuple[headers: seq[MailHeader], body: string] {.
+proc splitMail*(data: string): tuple[headers: seq[HeaderField], body: string] {.
     role: parser, tag: "mail|wire".} =
   ## data: a whole mail, CRLF line ends. A line starting with a blank continues
   ## the header before it. A line without a colon ends the headers.
@@ -77,7 +75,7 @@ proc squeezeBlanks(s: string): string {.role: sanitizer, inline.} =
     if not inRun: result.add(' ')
     inRun = true
 
-proc relaxedHeader*(H: MailHeader): string {.role: sanitizer, tag: "mail".} =
+proc relaxedHeader*(H: HeaderField): string {.role: sanitizer, tag: "mail".} =
   ## H: one header, relaxed, with CRLF.
   result = H.name.strip().toLowerAscii() & ":" &
     squeezeBlanks(H.value.replace("\r\n", "")).strip() & "\r\n"
@@ -95,7 +93,7 @@ proc relaxedBody*(body: string): string {.role: sanitizer, tag: "mail".} =
   if lines.len > 0:
     result = lines.join("\r\n") & "\r\n"
 
-proc pickHeader(H: seq[MailHeader], name: string): int {.role: parser.} =
+proc pickHeader(H: seq[HeaderField], name: string): int {.role: parser.} =
   ## H/name: the last header of this name, or -1 (DKIM signs from the bottom).
   var
     i: int = H.len - 1
@@ -105,7 +103,7 @@ proc pickHeader(H: seq[MailHeader], name: string): int {.role: parser.} =
       return i
     i = i - 1
 
-proc signingInput(H: seq[MailHeader], names: openArray[string], dkimValue: string): string {.
+proc signingInput(H: seq[HeaderField], names: openArray[string], dkimValue: string): string {.
     role: truthBuilder.} =
   ## H/names/dkimValue: what is signed, the DKIM header last and without CRLF.
   var
@@ -114,7 +112,7 @@ proc signingInput(H: seq[MailHeader], names: openArray[string], dkimValue: strin
     at = pickHeader(H, n)
     if at >= 0:
       result.add(relaxedHeader(H[at]))
-  result.add(relaxedHeader(MailHeader(name: "DKIM-Signature",
+  result.add(relaxedHeader(HeaderField(name: "DKIM-Signature",
     value: dkimValue)).strip(leading = false, chars = {'\r', '\n'}))
 
 proc buildDkimHeader*(data, domain, selector, privateKeyPem: string,
@@ -125,7 +123,7 @@ proc buildDkimHeader*(data, domain, selector, privateKeyPem: string,
   ## privateKeyPem/unixTime: the signing key and the clock. names: which headers
   ## to sign, those that exist. Returns the header line, ending in CRLF.
   var
-    parts: tuple[headers: seq[MailHeader], body: string] = splitMail(data)
+    parts: tuple[headers: seq[HeaderField], body: string] = splitMail(data)
     bh: string = encode(dkimSha256(relaxedBody(parts.body)))
     present: seq[string] = @[]
     v: string = ""

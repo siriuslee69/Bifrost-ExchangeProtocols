@@ -16,6 +16,7 @@ import ../level1/chain
 import ./state_codec
 import ../../byte_codec
 import runePragmas
+import protocols/containers/answer
 
 const
   fomkeCheckpointMagic = [uint8('F'), uint8('S'), uint8('T'), uint8('1')]
@@ -318,7 +319,7 @@ proc loadFomkeCheckpoint*(basePath: string, storageKey: openArray[uint8],
 proc sealFomkeMessageDurable*(S: var FomkeState, basePath: string,
     storageKey: openArray[uint8], checkpointCounter: var uint64,
     plaintext, context: openArray[uint8],
-    aad: openArray[uint8] = []): FomkeDurableMessage {.role: orchestrator,
+    aad: openArray[uint8] = []): Answer[FomkeMessage] {.role: orchestrator,
     tag: "appApi|cryptoBoundary|fomke|write".} =
   ## S/checkpointCounter: advance only after the new state reaches disk.
   var
@@ -330,7 +331,7 @@ proc sealFomkeMessageDurable*(S: var FomkeState, basePath: string,
     return
   try:
     pending = cloneFomkeState(S)
-    result.message = sealFomkeMessage(pending, plaintext, aad)
+    result.value = sealFomkeMessage(pending, plaintext, aad)
     nextCounter = checkpointCounter + 1'u64
     saved = saveFomkeCheckpoint(basePath, pending, storageKey, nextCounter,
       context)
@@ -341,7 +342,6 @@ proc sealFomkeMessageDurable*(S: var FomkeState, basePath: string,
     clearFomkeState(S)
     S = pending
     checkpointCounter = nextCounter
-    result.checkpointCounter = nextCounter
     result.ok = true
   except CatchableError as exc:
     clearFomkeState(pending)
@@ -350,7 +350,7 @@ proc sealFomkeMessageDurable*(S: var FomkeState, basePath: string,
 proc openFomkeMessageDurable*(S: var FomkeState, basePath: string,
     storageKey: openArray[uint8], checkpointCounter: var uint64,
     message: FomkeMessage, context: openArray[uint8],
-    aad: openArray[uint8] = []): FomkeDurableOpen {.role: orchestrator,
+    aad: openArray[uint8] = []): Answer[ByteSeq] {.role: orchestrator,
     tag: "appApi|cryptoBoundary|fomke|write".} =
   ## S/checkpointCounter: accept only after the authenticated state reaches disk.
   var
@@ -379,8 +379,7 @@ proc openFomkeMessageDurable*(S: var FomkeState, basePath: string,
     clearFomkeState(S)
     S = pending
     checkpointCounter = nextCounter
-    result.payload = opened.payload
-    result.checkpointCounter = nextCounter
+    result.value = opened.payload
     result.ok = true
   except CatchableError as exc:
     clearFomkeState(pending)

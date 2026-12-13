@@ -66,12 +66,17 @@ type
     ## flags: bit 0 (`chunkFlagFinal`) is set on the last chunk of the file.
     flags*: uint8
 
-  ChunkEncryptTask* = object
+  ChunkTask* {.role: truthState, tag: "chunkyAead|types".} = object
+    ## Everything one chunk needs, and how it went. Encrypting, decrypting and
+    ## hashing use the same one; hashing leaves keys, output and tag empty.
     inputPath*: string
     outputPath*: string
     chunkIndex*: uint64
     chunkOffset*: int64
+      ## Where the chunk starts in the input (0 for a chunk file of its own).
     chunkLen*: int64
+      ## Its plain bytes. chunkLen, algo, tagLen and isFinal say what the CALLER
+      ## expects; a chunk file's own header is a claim, never their source.
     baseNonce*: array[24, uint8]
     keyXs*: array[32, uint8]
     keyAs*: array[32, uint8]
@@ -79,35 +84,9 @@ type
     tagLen*: uint16
     bufferBytes*: int
     algo*: ChunkyAlgo
-    ## isFinal: this is the last chunk of the file (sets the header flag).
     isFinal*: bool
-    ok*: bool
-    err*: string
-
-  ChunkDecryptTask* = object
-    inputPath*: string
-    outputPath*: string
-    chunkIndex*: uint64
-    baseNonce*: array[24, uint8]
-    keyXs*: array[32, uint8]
-    keyAs*: array[32, uint8]
-    keyGs*: array[32, uint8]
-    bufferBytes*: int
-    ## algo, tagLen, plainLen, isFinal: what the CALLER expects of this chunk.
-    ## The chunk file's own header is a claim, never the source of these.
-    algo*: ChunkyAlgo
-    tagLen*: uint16
-    plainLen*: uint64
-    isFinal*: bool
-    ok*: bool
-    err*: string
-
-  ChunkHashTask* = object
-    inputPath*: string
-    chunkOffset*: int64
-    chunkLen*: int64
-    bufferBytes*: int
-    algo*: HashAlgo
+      ## The last chunk of the file (a flag in its header).
+    hash*: HashAlgo
     hashs*: seq[uint8]
     ok*: bool
     err*: string

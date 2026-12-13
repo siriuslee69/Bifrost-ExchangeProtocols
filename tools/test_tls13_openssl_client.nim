@@ -84,7 +84,7 @@ proc connectWithRetry(C: HarnessConfig): Socket {.role: dataFetcher,
     i = i + 1
   raise newException(IOError, "TLS harness connect failed: " & lastError)
 
-proc sendClientOutput(c: Socket, O: Tls13ClientOutput) {.role: dataWriter,
+proc sendClientOutput(c: Socket, O: Tls13Output) {.role: dataWriter,
     tag: "tls|interop".} =
   var i: int = 0
   while i < O.outbound.len:
@@ -99,7 +99,7 @@ proc runHarness(C: HarnessConfig) {.role: metaOrchestrator,
       "CERTIFICATE")
     config: Tls13ClientConfig
     S: Tls13ClientSession
-    O: Tls13ClientOutput
+    O: Tls13Output
     client: Socket
     wire: ByteSeq = @[]
     chunk, response: string = ""

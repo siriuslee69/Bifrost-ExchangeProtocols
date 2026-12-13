@@ -25,6 +25,7 @@ import ../../tls13/[server_config_pem, server_session]
 import ../level0/[jose_ops, reply_ops]
 import ../level1/session_ops
 import ../types
+import ../../http/types
 import runePragmas
 import protocols/containers/answer
 
@@ -59,7 +60,7 @@ proc pollStatus(S: var AcmeSession; url: string; done, failed: openArray[string]
   ## status is one of `done` (ok, with the reply), one of `failed` (not ok, with
   ## what the CA says), or `maxPolls` looks have passed.
   var
-    r: AcmeReply = AcmeReply()
+    r: HttpReply = HttpReply()
     st: string = ""
     i: int = 0
   result = Answer[string](ok: false, value: "", err: "")
@@ -109,7 +110,7 @@ proc answerChallenge(S: var AcmeSession; a: AcmeAuthorization; authUrl: string;
   var
     ch: AcmeChallenge = challengeOf(a)
     put: AcmeStep = (true, "")
-    r: AcmeReply = AcmeReply()
+    r: HttpReply = HttpReply()
     w: Answer[string] = Answer[string]()
   if ch.kind.len == 0:
     return (false, "the CA offers no http-01 challenge for " & cleanText(a.identifier, 80))
@@ -132,7 +133,7 @@ proc proveName(S: var AcmeSession; authUrl: string; names: seq[string];
   ## S/authUrl/names/H: one authorization of the order. Already valid: done. Pending:
   ## answer its challenge. Anything else, or a name we did not order: an error.
   var
-    r: AcmeReply = S.signedPost(authUrl, "")
+    r: HttpReply = S.signedPost(authUrl, "")
     a: AcmeAuthorization = AcmeAuthorization()
   if not r.ok:
     return (false, "authorization: " & r.err)
@@ -152,7 +153,7 @@ proc newOrder(S: var AcmeSession; names: seq[string]): tuple[ok: bool, url: stri
     order: AcmeOrder, err: string] {.role: orchestrator.} =
   ## S/names: ask for a certificate for `names` -> the order and its address.
   var
-    r: AcmeReply = S.signedPost(S.dir.newOrder, orderPayload(names))
+    r: HttpReply = S.signedPost(S.dir.newOrder, orderPayload(names))
   result = (false, "", AcmeOrder(), "")
   if not r.ok:
     result.err = "newOrder: " & r.err
@@ -175,7 +176,7 @@ proc finalize(S: var AcmeSession; order: AcmeOrder; orderUrl: string;
   ## wait for the CA to sign, -> the address of the certificate.
   var
     q: CsrResult = buildCsrP256(names, keyD)
-    r: AcmeReply = AcmeReply()
+    r: HttpReply = HttpReply()
     w: Answer[string] = Answer[string]()
     o: AcmeOrder = AcmeOrder()
   result = default(Answer[string])
@@ -200,7 +201,7 @@ proc downloadChain(S: var AcmeSession; certUrl: string): Answer[string] {.
     role: dataFetcher.} =
   ## S/certUrl: the certificate chain as text, at most 256 KiB.
   var
-    r: AcmeReply = S.signedPost(certUrl, "", "application/pem-certificate-chain")
+    r: HttpReply = S.signedPost(certUrl, "", "application/pem-certificate-chain")
   result = default(Answer[string])
   if not r.ok:
     result.err = "certificate: " & r.err

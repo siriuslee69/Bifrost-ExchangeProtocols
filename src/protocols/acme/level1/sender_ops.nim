@@ -13,17 +13,18 @@ import ../../http/level0/https_url_ops
 import ../../http/level1/client_response
 import ../../http/level2/https_client
 import ../types
+import ../../http/types
 import runePragmas
 
 proc httpsSender*(roots: seq[ByteSeq]; timeoutMs: int = 20_000;
     maxReplyBytes: int = 1_048_576 + 4096): AcmeSend {.role: configurator.} =
   ## roots/timeoutMs/maxReplyBytes: whom to trust, the time one request may take
   ## in all, and the largest reply taken -> the sender.
-  result = proc (meth, url: string; headers: seq[HttpHeaderPair];
-      body: string): HttpsReply =
+  result = proc (meth, url: string; headers: seq[HeaderField];
+      body: string): HttpReply =
     var
       u: HttpsUrl = parseHttpsUrl(url)
     if not u.ok:
-      return HttpsReply(ok: false, err: u.err)
+      return HttpReply(ok: false, err: u.err)
     result = httpsRequest(u.host, u.port, meth, u.path, headers, body, roots,
       getTime().toUnix(), timeoutMs, maxReplyBytes)

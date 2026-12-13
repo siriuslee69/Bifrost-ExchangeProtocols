@@ -19,18 +19,9 @@ import ../../types
 import ../../byte_codec
 import ../../tls13/client_socket
 import ../level1/client_response
+import ../types
 import runePragmas
 import protocols/containers/answer
-
-type
-  HttpsReply* {.role: truthState.} = object
-    ok*: bool
-      ## The exchange worked AND the reply could be read. A 404 is still ok;
-      ## the caller reads `status`.
-    status*: int
-    headers*: seq[HttpHeaderPair]
-    body*: string
-    err*: string
 
 proc cleanToken(s: string): bool {.role: sanitizer.} =
   ## s -> true when it holds no control byte, no space and no CR or LF: safe in
@@ -47,7 +38,7 @@ proc cleanValue(s: string): bool {.role: sanitizer.} =
     if (ch < ' ' and ch != '\t') or ch == '\x7F':
       return false
 
-proc requestProblem(host, meth, path: string; headers: seq[HttpHeaderPair]): string {.
+proc requestProblem(host, meth, path: string; headers: seq[HeaderField]): string {.
     role: sanitizer.} =
   ## What is wrong with the request the caller asked for, "" when nothing: a
   ## stranger's text must never become a second request line.
@@ -62,7 +53,7 @@ proc requestProblem(host, meth, path: string; headers: seq[HttpHeaderPair]): str
       return "a header name or value holds a control byte or a space in a name"
 
 proc encodeRequest(host: string; port: int; meth, path: string;
-    headers: seq[HttpHeaderPair]; body: string): string {.role: dataWriter.} =
+    headers: seq[HeaderField]; body: string): string {.role: dataWriter.} =
   ## The text of the request (the checks were made before).
   result = meth & " " & path & " HTTP/1.1\r\nHost: " & host &
     (if port != 443: ":" & $port else: "") &
@@ -75,17 +66,17 @@ proc encodeRequest(host: string; port: int; meth, path: string;
   result.add(body)
 
 proc httpsRequest*(host: string; port: int; meth, path: string;
-    headers: seq[HttpHeaderPair]; body: string; roots: seq[ByteSeq];
+    headers: seq[HeaderField]; body: string; roots: seq[ByteSeq];
     nowUnix: int64 = getTime().toUnix(); timeoutMs: int = 15_000;
-    maxReplyBytes: int = 8_388_608): HttpsReply {.role: orchestrator.} =
+    maxReplyBytes: int = 8_388_608): HttpReply {.role: orchestrator.} =
   ## host/port/meth/path/headers/body: the request; roots/nowUnix: whom to
   ## believe and the time; timeoutMs: the time for everything; maxReplyBytes:
   ## the largest reply -> the reply, or why there is none.
   var
     problem: string = requestProblem(host, meth, path, headers)
     ex: Answer[ByteSeq] = default(Answer[ByteSeq])
-    resp: ClientResponse = default(ClientResponse)
-  result = HttpsReply(ok: false, status: 0, headers: @[], body: "", err: problem)
+    resp: HttpReply = default(HttpReply)
+  result = HttpReply(ok: false, status: 0, headers: @[], body: "", err: problem)
   if problem.len > 0:
     return
   if port < 1 or port > 65535:
@@ -100,5 +91,5 @@ proc httpsRequest*(host: string; port: int; meth, path: string;
   if not resp.ok:
     result.err = resp.err
     return
-  result = HttpsReply(ok: true, status: resp.status, headers: resp.headers,
+  result = HttpReply(ok: true, status: resp.status, headers: resp.headers,
     body: resp.body, err: "")

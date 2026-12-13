@@ -162,7 +162,7 @@ proc feedTls(C: var SmtpTlsServer, bytes: string,
     role: actor, tag: "smtp|tls|cryptoBoundary".} =
   ## C/bytes/isMine/R: TLS records from the wire: the handshake, then SMTP.
   var
-    O: Tls13ServerOutput = default(Tls13ServerOutput)
+    O: Tls13Output = default(Tls13Output)
     plain: string = ""
   O = C.tls.feedTls13Server(stringToBytes(bytes))
   R.send.add(concatBytes(O.outbound))

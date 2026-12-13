@@ -303,14 +303,3 @@ type
     counter*: uint64
     err*: string
 
-  FomkeDurableMessage* {.role: truthState, tag: "cryptoBoundary|fomke|types".} = object
-    ok*: bool
-    message*: FomkeMessage
-    checkpointCounter*: uint64
-    err*: string
-
-  FomkeDurableOpen* {.role: truthState, tag: "cryptoBoundary|fomke|types".} = object
-    ok*: bool
-    payload*: ByteSeq
-    checkpointCounter*: uint64
-    err*: string

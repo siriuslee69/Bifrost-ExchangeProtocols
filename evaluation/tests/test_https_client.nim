@@ -30,6 +30,7 @@ import ../../src/protocols/tls13/socket_server
 import ../../src/protocols/tls13/trust_roots
 import ../../src/protocols/http/level1/client_response
 import ../../src/protocols/http/level2/https_client
+import ../../src/protocols/http/types
 import runePragmas
 
 const
@@ -168,7 +169,7 @@ proc serve(a: ServerPlan) {.thread, role: orchestrator.} =
 
 proc ask(mode: ServerMode; serverCert, serverKey: string; roots: seq[ByteSeq];
     host: string = "localhost"; meth: string = "GET"; path: string = "/dir";
-    body: string = ""; timeoutMs: int = 5000): tuple[r: HttpsReply, line: string,
+    body: string = ""; timeoutMs: int = 5000): tuple[r: HttpReply, line: string,
     clientSeconds: float] {.
     role: orchestrator.} =
   ## mode/serverCert/serverKey: the server's behaviour and certificate; roots:
@@ -203,11 +204,11 @@ suite "the HTTP response reader":
   # {.testKind: tkUnit, covers: "parseHttpClientResponse".}
   test "a reply with Content-Length, chunked, or ended by close is read":
     var
-      a: ClientResponse = parseHttpClientResponse(
+      a: HttpReply = parseHttpClientResponse(
         "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\n\r\nhelloEXTRA")
-      b: ClientResponse = parseHttpClientResponse(
+      b: HttpReply = parseHttpClientResponse(
         "HTTP/1.1 201 Created\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n")
-      c: ClientResponse = parseHttpClientResponse(
+      c: HttpReply = parseHttpClientResponse(
         "HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\nnothing here")
     check a.ok and a.status == 200 and a.body == "hello"
     check a.headerValue("content-type") == "text/plain"
@@ -270,7 +271,7 @@ suite "an HTTPS request, end to end":
   # {.testKind: tkIntegration, covers: "httpsRequest|tlsClientExchange".}
   test "a small reply over a checked TLS 1.3 connection":
     var
-      r: tuple[r: HttpsReply, line: string, clientSeconds: float] = ask(smJson, localCert, localKey, rootOf(localCert))
+      r: tuple[r: HttpReply, line: string, clientSeconds: float] = ask(smJson, localCert, localKey, rootOf(localCert))
     check r.r.ok
     check r.r.status == 200
     check r.r.body.strip() == "{\"status\":\"ok\"}"
@@ -279,7 +280,7 @@ suite "an HTTPS request, end to end":
   # {.testKind: tkIntegration, covers: "httpsRequest".}
   test "a 100 KB chunked reply arrives whole":
     var
-      r: tuple[r: HttpsReply, line: string, clientSeconds: float] = ask(smChunked, localCert, localKey, rootOf(localCert))
+      r: tuple[r: HttpReply, line: string, clientSeconds: float] = ask(smChunked, localCert, localKey, rootOf(localCert))
       expected: string = ""
     for i in 0 ..< 100:
       expected.add(bodyLine(i))
@@ -290,7 +291,7 @@ suite "an HTTPS request, end to end":
   # {.testKind: tkIntegration, covers: "httpsRequest".}
   test "a POST carries its body and Content-Length":
     var
-      r: tuple[r: HttpsReply, line: string, clientSeconds: float] = ask(smPost, localCert, localKey,
+      r: tuple[r: HttpReply, line: string, clientSeconds: float] = ask(smPost, localCert, localKey,
         rootOf(localCert), meth = "POST", path = "/new", body = "ping\r\n")
     check r.r.ok
     check r.r.status == 201
@@ -300,8 +301,8 @@ suite "an HTTPS request, end to end":
   # {.testKind: tkEdgeCase, covers: "tlsClientExchange".}
   test "a certificate for another name, and a root that is not trusted, are refused":
     var
-      other: tuple[r: HttpsReply, line: string, clientSeconds: float] = ask(smJson, otherCert, otherKey, rootOf(otherCert))
-      untrusted: tuple[r: HttpsReply, line: string, clientSeconds: float] = ask(smJson, localCert, localKey, rootOf(otherCert))
+      other: tuple[r: HttpReply, line: string, clientSeconds: float] = ask(smJson, otherCert, otherKey, rootOf(otherCert))
+      untrusted: tuple[r: HttpReply, line: string, clientSeconds: float] = ask(smJson, localCert, localKey, rootOf(otherCert))
     check not other.r.ok                       # the server shows other.example; we asked for localhost
     check other.r.err.len > 0
     check not untrusted.r.ok                   # localhost's certificate, but a different root is trusted
@@ -311,8 +312,8 @@ suite "an HTTPS request, end to end":
   test "a server that hangs up, and one that says nothing, fail within the time given":
     var
 
-      gone: tuple[r: HttpsReply, line: string, clientSeconds: float] = ask(smClose, localCert, localKey, rootOf(localCert))
-      quiet: tuple[r: HttpsReply, line: string, clientSeconds: float] = default(tuple[r: HttpsReply, line: string, clientSeconds: float])
+      gone: tuple[r: HttpReply, line: string, clientSeconds: float] = ask(smClose, localCert, localKey, rootOf(localCert))
+      quiet: tuple[r: HttpReply, line: string, clientSeconds: float] = default(tuple[r: HttpReply, line: string, clientSeconds: float])
     check not gone.r.ok
 
     quiet = ask(smSilent, localCert, localKey, rootOf(localCert), timeoutMs = 700)
@@ -330,8 +331,8 @@ suite "an HTTPS request, end to end":
     check not httpsRequest("local host", 1, "GET", "/", @[], "", roots).ok
     check not httpsRequest("localhost/evil", 1, "GET", "/", @[], "", roots).ok
     check not httpsRequest("localhost", 1, "PUT", "/", @[], "", roots).ok
-    check not httpsRequest("localhost", 1, "GET", "/", @[("X-A", "a\r\nB: c")], "", roots).ok
-    check not httpsRequest("localhost", 1, "GET", "/", @[("X A", "a")], "", roots).ok
+    check not httpsRequest("localhost", 1, "GET", "/", @[HeaderField(name: "X-A", value: "a\r\nB: c")], "", roots).ok
+    check not httpsRequest("localhost", 1, "GET", "/", @[HeaderField(name: "X A", value: "a")], "", roots).ok
     check not httpsRequest("localhost", 0, "GET", "/", @[], "", roots).ok
     check not httpsRequest("localhost", 70000, "GET", "/", @[], "", roots).ok
     check httpsRequest("localhost", 1, "GET", "/a\r\nX: y", @[], "", roots).err.len > 0

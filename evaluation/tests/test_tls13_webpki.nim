@@ -32,8 +32,8 @@ proc handshake(srvCfg: Tls13ServerConfig, cliCfg: Tls13ClientConfig):
     srv = initTls13ServerSession(srvCfg)
     cli = initTls13ClientSession(cliCfg)
     toServer: ByteSeq = startTls13Client(cli)
-    sOut: Tls13ServerOutput
-    cOut: Tls13ClientOutput
+    sOut: Tls13Output
+    cOut: Tls13Output
     srvUp, cliUp: bool = false
     rounds = 0
   while rounds < 12:

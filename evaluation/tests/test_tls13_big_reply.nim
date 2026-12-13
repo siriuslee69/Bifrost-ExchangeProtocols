@@ -72,8 +72,8 @@ proc connect(client: var Tls13ClientSession,
     pair: Ed25519Keypair = ed25519TyrKeypairFromSeed(key.seed)
     clientConfig: Tls13ClientConfig = default(Tls13ClientConfig)
     serverConfig: Tls13ServerConfig = default(Tls13ServerConfig)
-    clientOutput: Tls13ClientOutput = default(Tls13ClientOutput)
-    serverOutput: Tls13ServerOutput = default(Tls13ServerOutput)
+    clientOutput: Tls13Output = default(Tls13Output)
+    serverOutput: Tls13Output = default(Tls13Output)
     wire: ByteSeq = @[]
     i: int = 0
   clientConfig.pinnedRootCertificateDer = certPem.pemBlock.der
@@ -99,7 +99,7 @@ proc clientHears(client: var Tls13ClientSession, W: ByteSeq): Heard {.
   ## client/W: a session and the wire from the server -> what it reads,
   ## handing it `readSlice` bytes at a time.
   var
-    o: Tls13ClientOutput = default(Tls13ClientOutput)
+    o: Tls13Output = default(Tls13Output)
     i: int = 0
     j: int = 0
   while i < W.len and result.err.len == 0:
@@ -114,7 +114,7 @@ proc serverHears(server: var Tls13ServerSession, W: ByteSeq): Heard {.
   ## server/W: a session and the wire from the client -> what it reads,
   ## handing it `readSlice` bytes at a time.
   var
-    o: Tls13ServerOutput = default(Tls13ServerOutput)
+    o: Tls13Output = default(Tls13Output)
     i: int = 0
     j: int = 0
   while i < W.len and result.err.len == 0:

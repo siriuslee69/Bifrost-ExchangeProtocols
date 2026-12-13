@@ -17,11 +17,12 @@ import ../http/level1/client_response
 import ../http/level2/https_client
 import tyr/helpers/bigint
 import tyr/signatures/ecdsa_p256
+import ../http/types
 import runePragmas
 
 type
-  AcmeSend* = proc (meth, url: string; headers: seq[HttpHeaderPair];
-      body: string): HttpsReply {.closure.}
+  AcmeSend* = proc (meth, url: string; headers: seq[HeaderField];
+      body: string): HttpReply {.closure.}
     ## One request to the CA: method, full address, headers, body.
 
   AcmePlace* = proc (token, keyAuthorization: string): tuple[ok: bool,

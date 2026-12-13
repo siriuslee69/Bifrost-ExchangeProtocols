@@ -46,7 +46,7 @@ proc tlsClientExchange*(host: string; port: int; request: ByteSeq;
     deadline: MonoTime = getMonoTime() + initDuration(milliseconds = timeoutMs)
     cfg: Tls13ClientConfig = default(Tls13ClientConfig)
     session: Tls13ClientSession = default(Tls13ClientSession)
-    got: Tls13ClientOutput = default(Tls13ClientOutput)
+    got: Tls13Output = default(Tls13Output)
     buf: string = ""
     chunk: SocketReadResult = default(SocketReadResult)
     n: int = 0

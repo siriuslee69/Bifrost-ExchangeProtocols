@@ -70,7 +70,7 @@ proc handshake(S: var SmtpTlsServer, C: var Tls13ClientSession): bool {.
   ## True when both ends agree the handshake is done.
   var
     step: SmtpTlsStep = SmtpTlsStep()
-    o: Tls13ClientOutput = Tls13ClientOutput()
+    o: Tls13Output = Tls13Output()
     toServer: string = bytesToString(startTls13Client(C))
     rounds: int = 0
     connected: bool = false
@@ -94,7 +94,7 @@ proc say(S: var SmtpTlsServer, C: var Tls13ClientSession, text: string): tuple[
     step: SmtpTlsStep = feedSmtpTlsServer(S, bytesToString(
       encodeTls13ClientApplication(C, stringToBytes(text))), mine)
     sealed: string = S.sealSmtpTlsReply(step.reply)
-    o: Tls13ClientOutput = Tls13ClientOutput()
+    o: Tls13Output = Tls13Output()
   if sealed.len > 0:
     o = feedTls13Client(C, stringToBytes(sealed))
     result.reply = textOf(o.applicationData)
@@ -175,7 +175,7 @@ suite "SMTP server with STARTTLS":
       C: Tls13ClientSession = clientSession()
       step: SmtpTlsStep = feedSmtpTlsServer(S, "STARTTLS\r\n", mine)
       sealed: string = ""
-      o: Tls13ClientOutput = Tls13ClientOutput()
+      o: Tls13Output = Tls13Output()
     check handshake(S, C)
     step = feedSmtpTlsServer(S, bytesToString(encodeTls13ClientApplication(C,
       stringToBytes("QUIT\r\n"))), mine)
