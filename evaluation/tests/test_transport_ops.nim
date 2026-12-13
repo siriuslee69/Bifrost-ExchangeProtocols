@@ -33,9 +33,9 @@ when defined(ssl):
 
 proc runTransportServer(a: TransportServerArgs) {.thread.} =
   var
-    server: Socket
-    client: Socket
-    recvRes: Answer[ByteSeq]
+    server: Socket = default(Socket)
+    client: Socket = default(Socket)
+    recvRes: Answer[ByteSeq] = default(Answer[ByteSeq])
   server = listenTcp(a.a)
   defer:
     server.close()
@@ -48,7 +48,7 @@ proc runTransportServer(a: TransportServerArgs) {.thread.} =
 
 proc runUdpServer(a: UdpServerArgs) {.thread, role: orchestrator.} =
   var
-    server: Socket
+    server: Socket = default(Socket)
     recvRes: Answer[Datagram] = default(Answer[Datagram])
   server = bindUdp(a.a)
   defer:
@@ -60,9 +60,9 @@ proc runUdpServer(a: UdpServerArgs) {.thread, role: orchestrator.} =
 when defined(ssl):
   proc runTlsTransportServer(a: TlsTransportServerArgs) {.thread.} =
     var
-      server: Socket
-      client: Socket
-      recvRes: Answer[ByteSeq]
+      server: Socket = default(Socket)
+      client: Socket = default(Socket)
+      recvRes: Answer[ByteSeq] = default(Answer[ByteSeq])
     server = listenTcp(a.e)
     defer:
       server.close()
@@ -71,12 +71,12 @@ when defined(ssl):
       client.close()
     recvRes = recvTcpFrame(client, 4000)
     if recvRes.ok:
-      sendTcpFrame(client, recvRes.payload)
+      sendTcpFrame(client, recvRes.value)
 
 proc ipv6LoopbackAvailable(): bool =
   ## ipv6LoopbackAvailable: detect whether the host can bind the IPv6 loopback.
   var
-    sock: Socket
+    sock: Socket = default(Socket)
   try:
     sock = bindUdp(initTransportAddress("::1", 0'u16))
     close(sock)
@@ -87,8 +87,8 @@ proc ipv6LoopbackAvailable(): bool =
 proc nextUnusedTcpAddress(host: string): TransportAddress {.role: dataFetcher.} =
   ## nextUnusedTcpAddress: best-effort unused TCP endpoint on the requested host.
   var
-    sock: Socket
-    bound: tuple[host: string, port: Port]
+    sock: Socket = default(Socket)
+    bound: tuple[host: string, port: Port] = default(tuple[host: string, port: Port])
   sock = listenTcp(initTransportAddress(host, 0'u16))
   bound = sock.getLocalAddr()
   close(sock)
@@ -97,8 +97,8 @@ proc nextUnusedTcpAddress(host: string): TransportAddress {.role: dataFetcher.} 
 proc nextUnusedUdpAddress(host: string): TransportAddress =
   ## nextUnusedUdpAddress: best-effort unused UDP endpoint on the requested host.
   var
-    sock: Socket
-    bound: tuple[host: string, port: Port]
+    sock: Socket = default(Socket)
+    bound: tuple[host: string, port: Port] = default(tuple[host: string, port: Port])
   sock = bindUdp(initTransportAddress(host, 0'u16))
   bound = sock.getLocalAddr()
   close(sock)
@@ -123,7 +123,7 @@ suite "transport ops":
   # {.testKind: tkIntegration.}
   test "parse and format tcp address":
     var
-      p: tuple[ok: bool, a: TransportAddress]
+      p: tuple[ok: bool, a: TransportAddress] = default(tuple[ok: bool, a: TransportAddress])
     p = parseTcpAddress("tcp://127.0.0.1:49001")
     check p.ok
     check p.a.host == "127.0.0.1"
@@ -133,7 +133,7 @@ suite "transport ops":
   # {.testKind: tkIntegration.}
   test "parse and format tcp ipv6 address":
     var
-      p: tuple[ok: bool, a: TransportAddress]
+      p: tuple[ok: bool, a: TransportAddress] = default(tuple[ok: bool, a: TransportAddress])
     p = parseTcpAddress("tcp://[::1]:49005")
     check p.ok
     check p.a.host == "::1"
@@ -143,7 +143,7 @@ suite "transport ops":
   # {.testKind: tkIntegration.}
   test "parse and format udp address":
     var
-      p: tuple[ok: bool, a: TransportAddress]
+      p: tuple[ok: bool, a: TransportAddress] = default(tuple[ok: bool, a: TransportAddress])
     p = parseUdpAddress("udp://127.0.0.1:49003")
     check p.ok
     check p.a.host == "127.0.0.1"
@@ -153,7 +153,7 @@ suite "transport ops":
   # {.testKind: tkIntegration.}
   test "parse and format udp ipv6 address":
     var
-      p: tuple[ok: bool, a: TransportAddress]
+      p: tuple[ok: bool, a: TransportAddress] = default(tuple[ok: bool, a: TransportAddress])
     p = parseUdpAddress("udp://[::1]:49006")
     check p.ok
     check p.a.host == "::1"
@@ -163,7 +163,7 @@ suite "transport ops":
   # {.testKind: tkEdgeCase.}
   test "tcp parser rejects mismatched scheme and ambiguous unbracketed ipv6 forms":
     var
-      p: tuple[ok: bool, a: TransportAddress]
+      p: tuple[ok: bool, a: TransportAddress] = default(tuple[ok: bool, a: TransportAddress])
     p = parseTcpAddress("udp://127.0.0.1:49001")
     check not p.ok
     p = parseTcpAddress("tcp://udp://127.0.0.1:49001")
@@ -176,7 +176,7 @@ suite "transport ops":
   # {.testKind: tkEdgeCase.}
   test "udp parser rejects mismatched scheme and ambiguous unbracketed ipv6 forms":
     var
-      p: tuple[ok: bool, a: TransportAddress]
+      p: tuple[ok: bool, a: TransportAddress] = default(tuple[ok: bool, a: TransportAddress])
     p = parseUdpAddress("tcp://127.0.0.1:49003")
     check not p.ok
     p = parseUdpAddress("udp://tcp://127.0.0.1:49003")
@@ -189,7 +189,7 @@ suite "transport ops":
   # {.testKind: tkEdgeCase.}
   test "dac parser rejects mismatched carrier scheme and unbracketed ipv6 authorities":
     var
-      p: tuple[ok: bool, a: TransportAddress]
+      p: tuple[ok: bool, a: TransportAddress] = default(tuple[ok: bool, a: TransportAddress])
     p = parseDacAddress("udp://127.0.0.1:49007")
     check not p.ok
     p = parseDacAddress("dac://udp://127.0.0.1:49007")
@@ -221,9 +221,9 @@ suite "transport ops":
   # {.testKind: tkEdgeCase.}
   test "string parsers reject userinfo and path-like host junk":
     var
-      tcp: tuple[ok: bool, a: TransportAddress]
-      udp: tuple[ok: bool, a: TransportAddress]
-      dac: tuple[ok: bool, a: TransportAddress]
+      tcp: tuple[ok: bool, a: TransportAddress] = default(tuple[ok: bool, a: TransportAddress])
+      udp: tuple[ok: bool, a: TransportAddress] = default(tuple[ok: bool, a: TransportAddress])
+      dac: tuple[ok: bool, a: TransportAddress] = default(tuple[ok: bool, a: TransportAddress])
     tcp = parseTcpAddress("tcp://user@127.0.0.1:49001")
     check not tcp.ok
     tcp = parseTcpAddress("tcp://127.0.0.1/path:49001")
@@ -240,11 +240,11 @@ suite "transport ops":
   # {.testKind: tkIntegration.}
   test "send and receive framed payload":
     var
-      th: Thread[TransportServerArgs]
-      args: TransportServerArgs
-      sock: Socket
-      recvRes: Answer[ByteSeq]
-      payload: ByteSeq
+      th: Thread[TransportServerArgs] = default(Thread[TransportServerArgs])
+      args: TransportServerArgs = default(TransportServerArgs)
+      sock: Socket = default(Socket)
+      recvRes: Answer[ByteSeq] = default(Answer[ByteSeq])
+      payload: ByteSeq = default(ByteSeq)
     args.a = initTransportAddress("127.0.0.1", 49002'u16)
     createThread(th, runTransportServer, args)
     sleep(250)
@@ -261,11 +261,11 @@ suite "transport ops":
   # {.testKind: tkIntegration.}
   test "recv tcp frame timeout returns an error instead of throwing":
     var
-      listener: Socket
-      serverSock: Socket
-      clientSock: Socket
-      bound: tuple[host: string, port: Port]
-      recvRes: Answer[ByteSeq]
+      listener: Socket = default(Socket)
+      serverSock: Socket = default(Socket)
+      clientSock: Socket = default(Socket)
+      bound: tuple[host: string, port: Port] = default(tuple[host: string, port: Port])
+      recvRes: Answer[ByteSeq] = default(Answer[ByteSeq])
       payload: ByteSeq = @[byte 8, 5, 3]
     listener = listenTcp(initTransportAddress("127.0.0.1", 0'u16))
     defer:
@@ -313,11 +313,11 @@ suite "transport ops":
       skip()
     else:
       var
-        th: Thread[TransportServerArgs]
-        args: TransportServerArgs
-        sock: Socket
-        recvRes: Answer[ByteSeq]
-        payload: ByteSeq
+        th: Thread[TransportServerArgs] = default(Thread[TransportServerArgs])
+        args: TransportServerArgs = default(TransportServerArgs)
+        sock: Socket = default(Socket)
+        recvRes: Answer[ByteSeq] = default(Answer[ByteSeq])
+        payload: ByteSeq = default(ByteSeq)
       args.a = nextUnusedTcpAddress("::1")
       createThread(th, runTransportServer, args)
       sleep(250)
@@ -337,12 +337,12 @@ suite "transport ops":
       skip()
     else:
       var
-        listener: Socket
-        serverSock: Socket
-        clientSock: Socket
-        bound: tuple[host: string, port: Port]
-        recvRes: Answer[ByteSeq]
-        payload: ByteSeq
+        listener: Socket = default(Socket)
+        serverSock: Socket = default(Socket)
+        clientSock: Socket = default(Socket)
+        bound: tuple[host: string, port: Port] = default(tuple[host: string, port: Port])
+        recvRes: Answer[ByteSeq] = default(Answer[ByteSeq])
+        payload: ByteSeq = default(ByteSeq)
       listener = listenTcp(initTransportAddress("::", 0'u16))
       defer:
         listener.close()
@@ -364,12 +364,12 @@ suite "transport ops":
     # {.testKind: tkIntegration.}
     test "tls tcp frame roundtrip succeeds with verified localhost certificate":
       var
-        th: Thread[TlsTransportServerArgs]
-        args: TlsTransportServerArgs
-        certs: tuple[certFile: string, keyFile: string]
-        sock: Socket
-        recvRes: Answer[ByteSeq]
-        payload: ByteSeq
+        th: Thread[TlsTransportServerArgs] = default(Thread[TlsTransportServerArgs])
+        args: TlsTransportServerArgs = default(TlsTransportServerArgs)
+        certs: tuple[certFile: string, keyFile: string] = default(tuple[certFile: string, keyFile: string])
+        sock: Socket = default(Socket)
+        recvRes: Answer[ByteSeq] = default(Answer[ByteSeq])
+        payload: ByteSeq = default(ByteSeq)
       certs = ensureTlsTestCertificate()
       args.e = initTcpEndpoint("127.0.0.1", nextUnusedTcpAddress("127.0.0.1").port,
         initTlsTestServerConfig(certs.certFile, certs.keyFile))
@@ -385,14 +385,14 @@ suite "transport ops":
       recvRes = recvTcpFrame(sock, 4000)
       joinThread(th)
       check recvRes.ok
-      check recvRes.payload == payload
+      check recvRes.value == payload
 
     # {.testKind: tkEdgeCase.}
     test "tls tcp peer verification rejects a mismatched server name":
       var
-        th: Thread[TlsTransportServerArgs]
-        args: TlsTransportServerArgs
-        certs: tuple[certFile: string, keyFile: string]
+        th: Thread[TlsTransportServerArgs] = default(Thread[TlsTransportServerArgs])
+        args: TlsTransportServerArgs = default(TlsTransportServerArgs)
+        certs: tuple[certFile: string, keyFile: string] = default(tuple[certFile: string, keyFile: string])
       certs = ensureTlsTestCertificate()
       args.e = initTcpEndpoint("127.0.0.1", nextUnusedTcpAddress("127.0.0.1").port,
         initTlsTestServerConfig(certs.certFile, certs.keyFile))
@@ -407,12 +407,12 @@ suite "transport ops":
     # {.testKind: tkEdgeCase.}
     test "tls tcp verification-disabled mode ignores hostname mismatch":
       var
-        th: Thread[TlsTransportServerArgs]
-        args: TlsTransportServerArgs
-        certs: tuple[certFile: string, keyFile: string]
-        sock: Socket
-        recvRes: Answer[ByteSeq]
-        payload: ByteSeq
+        th: Thread[TlsTransportServerArgs] = default(Thread[TlsTransportServerArgs])
+        args: TlsTransportServerArgs = default(TlsTransportServerArgs)
+        certs: tuple[certFile: string, keyFile: string] = default(tuple[certFile: string, keyFile: string])
+        sock: Socket = default(Socket)
+        recvRes: Answer[ByteSeq] = default(Answer[ByteSeq])
+        payload: ByteSeq = default(ByteSeq)
       certs = ensureTlsTestCertificate()
       args.e = initTcpEndpoint("127.0.0.1", nextUnusedTcpAddress("127.0.0.1").port,
         initTlsTestServerConfig(certs.certFile, certs.keyFile))
@@ -428,13 +428,13 @@ suite "transport ops":
       recvRes = recvTcpFrame(sock, 4000)
       joinThread(th)
       check recvRes.ok
-      check recvRes.payload == payload
+      check recvRes.value == payload
 
   # {.testKind: tkEdgeCase.}
   test "send tcp frame rejects payload above caller maximum before write":
     var
-      sock: Socket
-      payload: ByteSeq
+      sock: Socket = default(Socket)
+      payload: ByteSeq = default(ByteSeq)
     payload = @[1'u8, 2'u8, 3'u8, 4'u8]
     expect ValueError:
       sendTcpFrame(sock, payload, maxFrameBytes = 3'u32)
@@ -442,8 +442,8 @@ suite "transport ops":
   # {.testKind: tkEdgeCase.}
   test "send tcp frame rejects payload above default maximum before write":
     var
-      sock: Socket
-      payload: ByteSeq
+      sock: Socket = default(Socket)
+      payload: ByteSeq = default(ByteSeq)
     payload = newSeq[uint8](int(maxTcpFrameBytes) + 1)
     expect ValueError:
       sendTcpFrame(sock, payload)
@@ -451,10 +451,10 @@ suite "transport ops":
   # {.testKind: tkIntegration.}
   test "protocol stream frame roundtrips and reports consumed bytes":
     var
-      payload: ByteSeq
-      frame: ByteSeq
-      tail: ByteSeq
-      decoded: StreamRead[ByteSeq]
+      payload: ByteSeq = default(ByteSeq)
+      frame: ByteSeq = default(ByteSeq)
+      tail: ByteSeq = default(ByteSeq)
+      decoded: StreamRead[ByteSeq] = default(StreamRead[ByteSeq])
     payload = @[1'u8, 2'u8, 3'u8, 4'u8]
     tail = @[99'u8, 100'u8]
     frame = encodeProtocolStreamFrame(payload)
@@ -469,8 +469,8 @@ suite "transport ops":
   # {.testKind: tkEdgeCase.}
   test "protocol stream frame rejects oversized declared lengths":
     var
-      frame: ByteSeq
-      decoded: StreamRead[ByteSeq]
+      frame: ByteSeq = default(ByteSeq)
+      decoded: StreamRead[ByteSeq] = default(StreamRead[ByteSeq])
     frame = @[5'u8, 0'u8, 0'u8, 0'u8, 1'u8, 2'u8, 3'u8, 4'u8, 5'u8]
     decoded = decodeProtocolStreamFrame(frame, maxFrameBytes = 4'u32)
     check not decoded.ok
@@ -480,10 +480,10 @@ suite "transport ops":
   # {.testKind: tkIntegration.}
   test "protocol stream batch handles many frames and trailing partial data":
     var
-      first: ByteSeq
-      second: ByteSeq
-      buffer: ByteSeq
-      decoded: StreamRead[seq[ByteSeq]]
+      first: ByteSeq = default(ByteSeq)
+      second: ByteSeq = default(ByteSeq)
+      buffer: ByteSeq = default(ByteSeq)
+      decoded: StreamRead[seq[ByteSeq]] = default(StreamRead[seq[ByteSeq]])
     first = encodeProtocolStreamFrame(@[9'u8, 8'u8])
     second = encodeProtocolStreamFrame(@[7'u8])
     buffer = @[]
@@ -504,11 +504,11 @@ suite "transport ops":
   # {.testKind: tkIntegration.}
   test "send and receive udp datagram":
     var
-      th: Thread[UdpServerArgs]
-      args: UdpServerArgs
-      sock: Socket
+      th: Thread[UdpServerArgs] = default(Thread[UdpServerArgs])
+      args: UdpServerArgs = default(UdpServerArgs)
+      sock: Socket = default(Socket)
       recvRes: Answer[Datagram] = default(Answer[Datagram])
-      payload: ByteSeq
+      payload: ByteSeq = default(ByteSeq)
     args.a = initTransportAddress("127.0.0.1", 49004'u16)
     createThread(th, runUdpServer, args)
     sleep(250)
@@ -528,11 +528,11 @@ suite "transport ops":
       skip()
     else:
       var
-        th: Thread[UdpServerArgs]
-        args: UdpServerArgs
-        sock: Socket
+        th: Thread[UdpServerArgs] = default(Thread[UdpServerArgs])
+        args: UdpServerArgs = default(UdpServerArgs)
+        sock: Socket = default(Socket)
         recvRes: Answer[Datagram] = default(Answer[Datagram])
-        payload: ByteSeq
+        payload: ByteSeq = default(ByteSeq)
       args.a = nextUnusedUdpAddress("::1")
       createThread(th, runUdpServer, args)
       sleep(250)
@@ -552,11 +552,11 @@ suite "transport ops":
       skip()
     else:
       var
-        th: Thread[UdpServerArgs]
-        args: UdpServerArgs
-        sock: Socket
+        th: Thread[UdpServerArgs] = default(Thread[UdpServerArgs])
+        args: UdpServerArgs = default(UdpServerArgs)
+        sock: Socket = default(Socket)
         recvRes: Answer[Datagram] = default(Answer[Datagram])
-        payload: ByteSeq
+        payload: ByteSeq = default(ByteSeq)
       args.a = nextUnusedUdpAddress("::1")
       createThread(th, runUdpServer, args)
       sleep(250)
@@ -576,11 +576,11 @@ suite "transport ops":
       skip()
     else:
       var
-        server: Socket
-        client: Socket
-        bound: tuple[host: string, port: Port]
+        server: Socket = default(Socket)
+        client: Socket = default(Socket)
+        bound: tuple[host: string, port: Port] = default(tuple[host: string, port: Port])
         recvRes: Answer[Datagram] = default(Answer[Datagram])
-        payload: ByteSeq
+        payload: ByteSeq = default(ByteSeq)
       server = bindUdp(initTransportAddress("::", 0'u16))
       defer:
         server.close()
@@ -597,12 +597,12 @@ suite "transport ops":
   # {.testKind: tkIntegration.}
   test "raw close on localhost DAC peer does not poison a later reused fd":
     var
-      staleListener: DacSocket
-      targetListener: DacSocket
-      staleBound: tuple[host: string, port: Port]
-      targetBound: tuple[host: string, port: Port]
-      staleSock: DacSocket
-      candidate: DacSocket
+      staleListener: DacSocket = default(DacSocket)
+      targetListener: DacSocket = default(DacSocket)
+      staleBound: tuple[host: string, port: Port] = default(tuple[host: string, port: Port])
+      targetBound: tuple[host: string, port: Port] = default(tuple[host: string, port: Port])
+      staleSock: DacSocket = default(DacSocket)
+      candidate: DacSocket = default(DacSocket)
       staleFd: int = -1
       payload: ByteSeq = @[byte 0xD0, byte 0xAC, byte 0x7F]
       staleRecv: Answer[Datagram] = default(Answer[Datagram])

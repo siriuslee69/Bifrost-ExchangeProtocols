@@ -3,13 +3,6 @@
 What is still to do in this repo. Rules: Agent-Conventions/WORKFLOW.md, section 8.
 An item that is done is removed here and named in PROGRESS.md.
 
-- [ ] The `iot` and `iot-min` presets build with `danger = true` (configs/iot.toml:28, configs/iot-min.toml:28): no bounds check, no overflow check, while the same code reads bytes from strangers.
-  why: with the checks off, a length a stranger sends that reaches past a buffer is not stopped by the compiler; it reads or writes the neighbouring memory. Nim 2.4's `-d:release` keeps the checks, only `-d:danger` removes them (catalog row N25, run on a 12-line program).
-  start: grep -n danger configs/*.toml
-  done when: either the two presets build without `danger` and their size and speed are measured and written down, or every decoder they compile is shown to refuse a length past its end (test_fuzz run with `-d:danger`).
-  needs: nobody
-  plan: first measure what `danger` buys on the iot target (size, speed). If it buys little, drop it. If it buys much, keep it only for the routines that hold no outside bytes (math), through a per-routine pragma, not the whole build.
-
 - [ ] TCP calls that wait with a timeout still go through Nim's own `select`: tcp_ops.nim `sock.recv(n, timeoutMs)` (line ~220), `sock.connect(host, port, timeoutMs)` (line ~280), and udp_ops.nim `connectUdp` (`sock.connect(..., timeoutMs)`, line ~304).
   why: Nim's wait keeps a table of 1024 sockets (64 on Windows). A TCP server or client whose process holds a socket numbered above 1023 overruns it: a build with glibc's fortify checks is stopped, another overwrites memory next to it. The UDP receive path and `readAvailableSocket` already wait through transport/wait_readable.nim. Nebel's UDP programs do not reach these calls with high numbers; a TCP server with over 1000 connections (a mail or web server built on Bifrost) does.
   start: grep -rn "recv(.*timeout\|connect(.*timeoutMs" src/protocols/transport/*.nim
@@ -25,61 +18,12 @@ An item that is done is removed here and named in PROGRESS.md.
   needs: user (B2 waits for D2); B3 is needs: nobody now — D3 answered 2026-11-12
   plan: ../Vegvisir-TeachingPlan/README.md, "How to use this repo": claim one item, do it here, close it there. B3 (Fjord imports Bifrost's smtp and mail) is ready to claim; its crypto uses Tyr's native Nim protocols, not libsodium/OpenSSL (D3 answer).
 
-- [ ] Integrate enrollment into relay rmGroup claims.
-  why: archive records can check the roster, but relay GroupBook still uses identity strings.
-  start: restriction_group.nim and the claim path in relay_node.nim
-  done when: authenticated key material and enrollment are checked on group claims, including rejection of wrong keys and expired claims.
-  needs: nobody
-  plan: bind each member key to the authenticated claim before calling groupMemberAllowed. Keep the existing server trust check.
-
 - [ ] The little-endian helpers of protocols/byte_codec.nim are also written in Fylgia-Utils (io/byte_utils.nim: appenders only), in Eir (private copies in ten files of its src), and in Nebel and Geist (Nebel's TODO.md, item 2).
   why: Bifrost now has ONE copy; the workspace still has five. A fix in one never reaches the others.
   start: ../Otter-RepoEvaluation/tools/agent_hooks/dup-check.sh --workspace .
   done when: dup-check --workspace prints no ELSEWHERE for these helpers, and byte_codec.nim holds only what is specific to Bifrost (constantTimeEqual, isAllZero, readText).
   needs: nobody
   plan: after Nebel's item 2 puts the byte module into Fylgia-Utils (add readU16Le/readU32Le/readU64Le there; its own `ByteSeq` is the same type as ours, but a second symbol of that name makes every file that imports both ambiguous, so import with `from ... import`), Bifrost imports it and byte_codec loses its copies. Bifrost kept its own copy now because its src imports no Fylgia module yet and Fylgia has no readers.
-
-- [ ] Otter still flags the BFX2 reader, TLS client socket and four tools for long routines.
-  why: parsing, deadline handling and error paths are hard to follow in one block.
-  start: ../Otter-RepoEvaluation/tools/agent_hooks/otter-gate.sh --force . | grep -A8 "OVERSIZED FILES"
-  done when: Otter no longer lists them.
-  needs: nobody
-  plan: separate client_socket exchange steps, then the BFX2 reader. The remaining tools are the two OpenSSL drivers, generate_bfx2_vectors and https_get.
-
-- [ ] Otter lists 48 LAYOUT places (routines far from the one that calls them, mostly in ame/level1 and ame/level2) and 17 FAMILIES (groups of routines that differ in one type or one case).
-  why: a reader has to jump through hundreds of lines to follow one routine.
-  start: ../Otter-RepoEvaluation/tools/agent_hooks/otter-gate.sh --force . | grep -A30 "LAYOUT"
-  done when: those two headings are gone, or each remaining line is answered in docs (a misreading of Otter, with the reason).
-  needs: nobody
-  plan: one file per pass, the longest spread first (ame/level2/epochs.nim: five routines spread over 494 lines). FAMILIES that are `case`-style dispatchers over build flags (ame/level1/symmetric) may stay: say so in the file's header.
-
-- [ ] Otter lists 20 routines without a role, 35 dead and 30 never-set configurator fields, 13 entries written and never read (AmeSession.lastExchangeDenial, the chunk tasks' ok and err fields) and 7 unused public routines (sendAmeHandshakeDac and recvAmeHandshakeDac -- used by Nebel transport.nim, keep --, dumpDelivered, dumpWaiting, openDacListenerShared, applyRelayLoad, clearArchiveSpace).
-  why: dead fields and routines are claims nobody checks.
-  start: ../Otter-RepoEvaluation/tools/agent_hooks/otter-gate.sh --force . | grep -A12 "ROLES\|CONFIG\|STATE\|DEAD CODE"
-  done when: each is used, deleted or written down as meant for callers outside this repo (the README's public surface).
-  needs: nobody
-  plan: ask Nebel and Eris (grep their src) before deleting an exported routine; delete the unread chunk-task fields and AmeSession.lastExchangeDenial if nothing reads them.
-
-- [ ] Otter reports SECRETS candidates and 5 EMBEDDED CODE strings, mostly test fixtures and documentation tables.
-  why: a real key would hide among the false alarms.
-  start: ../Otter-RepoEvaluation/tools/agent_hooks/otter-gate.sh --force . | grep -A10 "SECRETS\|EMBEDDED"
-  done when: every line was looked at; real keys are removed, the rest are built at run time or marked as samples (see Otter's TODO.md, SECRETS item).
-  needs: nobody
-  plan: DONE 2026-11-12: every src/ candidate was looked at and marked `# otter:allow` — they are key-DERIVATION LABELS or a mode name, not keys (archive/level1/keys.nim, ame/level3/handshake_transcript.nim, fomke/level1/chain.nim, fomke/level1/jump.nim); test_attack_surface.nim's canary and test_xhkdf.nim's published vectors are marked too. REMAINING: the test fixtures (test_chunkyaead, test_mitm_and_loss, test_tls13_webpki, test_config_exact, tls_test_support, test_smtp, test_transport_ops, lowmem_probe, test_ame_tcp_handshake, test_task_contract, tools/*) and docs/chat-archive.md:188 (derivation labels in a diagram). NOTE: a fixture file that uses `let` must have its `let` turned into `var` blocks first, or nim-check flags the file the moment it is touched (test_chunkyaead was backed out for this reason). The two python-looking EMBEDDED blocks in dac/types.nim and dac/level3/link.nim are ASCII tables in doc comments — say so, do not hide them.
-
-- [ ] evaluation/tests/test_transport_ops.nim has 16 `var` lines with no start value (lines 34-36, 50, 61-63, 77, 89, 124, 144, 190, 222-224, 241).
-  why: CONVENTIONS.md "give var definitions a default value"; the hook reports them on every edit of the file.
-  start: tools via Otter: ../Otter-RepoEvaluation/tools/agent_hooks/nim-check.sh evaluation/tests/test_transport_ops.nim
-  done when: nim-check prints nothing for the file.
-  needs: nobody
-  plan: `= nil` for Socket, `= default(T)` for objects; run the file after.
-
-- [ ] ANSWER SHAPES still lists the (ok, X, err) shapes `fix answers` cannot rewrite: tuples with two or more values beside ok and err (bfx2/reader.nim, geojson.nim, relay_node.nim, handshake_dac.nim ...) and 43 declared result objects (Tls13RecordResult, DacPackageResult, ...).
-  why: WORKFLOW.md 4: one shape for "did it work, and what came out".
-  start: ../Otter-RepoEvaluation/bin/otter-repo-graph kinds . | sed -n '/^ANSWER/,$p'
-  done when: ANSWER SHAPES is gone, or lists only shapes kept on purpose.
-  needs: nobody
-  plan: two values: name an object for them (its role is preparedData), then `otter fix answers . --write`. Declared objects: wait for Otter's TODO item "fix answers for declared result objects", then run it.
 
 - [ ] Check the same runtime revisions in sibling and isolated builds.
   why: config.nims can select sibling Tyr while Nebel selects its pin.

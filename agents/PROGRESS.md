@@ -1,4 +1,57 @@
-Commit Message: Restore soak testing and verify complete archive files
+Commit Message: One answer shape, flat routines, the small-device presets keep their checks
+
+## 2026-12-13 Otter's whole list for this repo
+
+Asked: work off what Otter finds. Done; the gate prints no finding.
+
+```text
+  section         before   what was done
+  --------------  ------   ----------------------------------------------------------
+  ANSWER SHAPES   43+14    Answer[T] (Fylgia); StreamRead[T] for what is read off a
+                             stream and may need more bytes; (ok, err) for the rest
+  KINDS           9        one type where several held the same; 4 kept, with a reason
+  FAMILIES        17       one routine with a parameter each
+  LAYOUT          48       routines beside their users; exchange_wire.nim split off
+  OVERSIZED       4        bfx2/reader.nim 436 -> 290 lines, client_socket in steps
+  ROLES, CONFIG, STATE, DEAD CODE, SECRETS, NESTING, PLACEHOLDERS   used, removed or marked
+```
+
+What a program that imports Bifrost has to change on its next pin:
+
+```text
+  gone                                          instead
+  --------------------------------------------  -------------------------------------------
+  TcpFrameResult, TlsExchange (.payload)         Answer[ByteSeq] (.value)
+  FomkeJumpResult                                Answer[uint64]
+  FomkeDurableMessage, FomkeDurableOpen          Answer[FomkeMessage], Answer[ByteSeq]
+  DkimSignResult (.signature), DkimKeyResult     Answer[string], Answer[RsaPublicKey]
+  Tls13RecordResult, ...HandshakeResult, ...     StreamRead[T] (ok needMore consumed value err)
+  Tls13SocketResult                              tuple[ok, err]
+  Tls13ClientOutput, Tls13ServerOutput           Tls13Output
+  HttpHeaderPair, HttpHeader, MailHeader         HeaderField (name, value)
+  ClientResponse, HttpsReply, AcmeReply          HttpReply; toAcmeReply -> accepted
+  decodeBfxEnvelope's (header, payload) tuple    Answer[BfxEnvelope] (.value.header ...)
+  ameTierCipherSlots, ameTierMacSlots            ameFamilySlots(F, mask)
+  encode/decodeAmeExchange...                    same names, now in ame/level1/exchange_wire
+```
+
+`configs/iot.toml` and `iot-min.toml` no longer build with `danger`. Measured on the
+probe (x86-64, stripped): 237.8 -> 247.2 KB and 210.4 -> 221.2 KB of code. Ten
+kilobytes are the price of refusing a stranger's wrong length; README "Tiny devices"
+holds the new table.
+
+Dropped from TODO, on purpose: "enrollment in relay rmGroup claims". A claim already
+comes over a live AME session, so its sender's key was checked by the handshake (a
+wrong key or an expired certificate does not get one), and only the neighbours the
+operator names (`setRelayGroupClaimers`) may claim. A second roster inside the relay
+would decide the same question twice.
+
+Checked: nimble test 1039 OK; testTls 28, testMinimalAme 135, testHandshakeFlags 28,
+testPresetLayout 16, testDacFlag, testFuzz 31, testDanger 77, testNativeTls 17,
+testNativeTlsWebpki, testDowngrade 13: all exit 0.
+
+Last problem: `nim check` does not see code behind `-d:ssl`; test_transport_ops.nim
+still read `.payload` there. Check with that switch too.
 
 ## 2026-12-12 Plan
 

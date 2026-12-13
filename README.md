@@ -609,7 +609,10 @@ global, so Tyr sees them without Bifrost doing anything:
 |                              | `neon`, `native` switch on vector code;   |
 |                              | the C flags come with them. Same flag     |
 |                              | inside Tyr (Tyr-Crypto/tyr_simd.nims).    |
-| -d:danger --opt:size         | no run-time checks, optimise for size     |
+| -d:release --opt:size        | optimise for size. The bounds checks stay: |
+|                              | dropping them (-d:danger) saves 10 KB of  |
+|                              | 250 KB and lets a stranger's wrong length |
+|                              | read or write the memory beside a buffer. |
 | -d:useMalloc                 | use the C library's allocator. Nim's own  |
 |                              | takes memory in large blocks.             |
 | -d:noSignalHandler           | no crash handler                          |
@@ -666,16 +669,16 @@ stack are an upper bound: a device holds one end.
 +----------------------------------------+-----------+-----------+-----------+-----------+-----------+
 | profile                                | program   | RAM total | heap peak | stack     | globals   |
 +----------------------------------------+-----------+-----------+-----------+-----------+-----------+
-| AM1P, whole library, -d:release        | 1021.2 KB |  261.3 KB |   26.6 KB |   43.4 KB |  191.3 KB |
-| AM1P, whole library, iot compiler      |  384.1 KB |   76.3 KB |   26.6 KB |   41.9 KB |    7.7 KB |
-| AM1P, X25519            [iot-min]      |  166.8 KB |   34.2 KB |    9.0 KB |   21.9 KB |    3.3 KB |
-| AM1P, ML-KEM-768 + X25519                |  186.3 KB |   87.6 KB |   38.8 KB |   45.1 KB |    3.8 KB |
-| AM1P, LightSaber + X25519              |  179.9 KB |   57.8 KB |   26.7 KB |   27.3 KB |    3.8 KB |
-| AM1P or AM1P+S, LightSaber   [iot]     |  205.7 KB |   66.0 KB |   34.3 KB |   27.7 KB |    4.0 KB |
-| AM1P+S, LightSaber + X25519, Ed25519   |  206.2 KB |   66.0 KB |   34.3 KB |   27.7 KB |    4.0 KB |
-| AM1S, LightSaber + X25519, Ed25519     |  195.4 KB |   61.7 KB |   30.1 KB |   27.8 KB |    3.8 KB |
-| AM1P+S, LightSaber, whole Saber family |  206.2 KB |   79.9 KB |   34.3 KB |   41.6 KB |    4.0 KB |
-| AM1P+S, LightSaber, AVX2               |  209.8 KB |   66.0 KB |   34.2 KB |   27.7 KB |    4.0 KB |
+| AM1P, whole library, -d:release        | 1190.9 KB |  274.6 KB |   26.7 KB |   55.3 KB |  192.6 KB |
+| AM1P, whole library, iot compiler      |  460.0 KB |   89.4 KB |   26.7 KB |   53.0 KB |    9.6 KB |
+| AM1P, X25519            [iot-min]      |  220.9 KB |   46.9 KB |    9.1 KB |   32.6 KB |    5.2 KB |
+| AM1P, ML-KEM-768 + X25519              |  247.7 KB |   99.6 KB |   38.8 KB |   55.1 KB |    5.7 KB |
+| AM1P, LightSaber + X25519              |  239.3 KB |   70.4 KB |   26.8 KB |   37.9 KB |    5.7 KB |
+| AM1P or AM1P+S, LightSaber   [iot]     |  252.7 KB |   78.1 KB |   34.3 KB |   37.9 KB |    5.8 KB |
+| AM1P+S, LightSaber + X25519, Ed25519   |  252.7 KB |   78.1 KB |   34.3 KB |   37.9 KB |    5.8 KB |
+| AM1S, LightSaber + X25519, Ed25519     |  239.0 KB |   74.5 KB |   30.2 KB |   38.8 KB |    5.5 KB |
+| AM1P+S, LightSaber, whole Saber family |  252.7 KB |   91.9 KB |   34.3 KB |   51.8 KB |    5.8 KB |
+| AM1P+S, LightSaber, AVX2               |  256.4 KB |   78.1 KB |   34.3 KB |   38.0 KB |    5.8 KB |
 +----------------------------------------+-----------+-----------+-----------+-----------+-----------+
 ```
 
@@ -685,24 +688,25 @@ Code per module, profile "AM1P+S, LightSaber + X25519, Ed25519":
 +------------------------------------------+-----------+
 | module                                   | code      |
 +------------------------------------------+-----------+
-| Bifrost AME handshake     (ame/level3)   |   41.8 KB |
-| Bifrost AME session/frame (ame/level2)   |   31.0 KB |
-| Bifrost AME suites/keys   (ame/level1)   |   23.8 KB |
-| the probe itself                         |   19.0 KB |
-| Bifrost FOMKE ratchet     (fomke)        |   12.3 KB |
-| Tyr Ed25519                              |   10.8 KB |
-| Tyr hashes (BLAKE3, SHA-3)               |    7.9 KB |
-| Tyr X25519                               |    6.7 KB |
-| Tyr Saber                                |    4.4 KB |
-| C library / start-up                     |    4.4 KB |
-| Tyr other (MACs, random, helpers)        |    4.0 KB |
-| Nim runtime (system)                     |    2.7 KB |
-| Tyr ciphers (ChaCha20)                   |    2.3 KB |
-| Nim runtime (std)                        |    0.8 KB |
-| Bifrost AME bytes         (ame/level0)   |    0.8 KB |
-| Bifrost other                            |    0.4 KB |
+| Bifrost AME handshake     (ame/level3)   |   58.1 KB |
+| Bifrost AME session/frame (ame/level2)   |   35.5 KB |
+| Bifrost AME suites/keys   (ame/level1)   |   32.9 KB |
+| the probe itself                         |   20.0 KB |
+| Bifrost FOMKE ratchet     (fomke)        |   14.9 KB |
+| Tyr Ed25519                              |   12.2 KB |
+| Tyr hashes (BLAKE3, SHA-3)               |    9.2 KB |
+| C library / start-up                     |    6.8 KB |
+| Tyr X25519                               |    6.3 KB |
+| Tyr other (MACs, random, helpers)        |    6.1 KB |
+| Tyr Saber                                |    4.9 KB |
+| Nim runtime (system)                     |    4.2 KB |
+| Bifrost other                            |    2.5 KB |
+| Tyr ciphers (ChaCha20)                   |    2.4 KB |
+| Bifrost AME bytes         (ame/level0)   |    1.0 KB |
+| Nim runtime (std)                        |    0.7 KB |
+| Bifrost DAC wire          (dac)          |    0.4 KB |
 +------------------------------------------+-----------+
-| total named code                         |  173.2 KB |
+| total named code                         |  218.1 KB |
 +------------------------------------------+-----------+
 ```
 <!-- lowmem:end -->
@@ -3952,19 +3956,10 @@ Five questions from the 2026 WireGuard, Noise and age advisories, answered for t
 
 ### Findings the evaluation tools report on purpose ⌜guide⌟
 
-`otter-gate.sh` reports these every time. They were checked; they are the tool
-being careful, not the code being wrong.
-
-| report | reason |
-|---|---|
-| PLACEHOLDERS: `raiseExcludedKem` / `raiseExcludedSig` / `raiseExcludedSym` | Refusing is the whole job: a build without a family refuses a layout that names it. |
-| PLACEHOLDERS: `buildTlsContext` | Only the `when not defined(ssl)` half is flagged. A build without TLS must raise there. |
-| PLACEHOLDERS: `defaultAmeCompressionPolicy`, `initChunkedDecoder`, `initTls13SocketSession` | A default provider and a constructor without arguments return the same answer every time. |
-| STATE: `AmeSession.lastErr`, `Tls13ClientOutput.connected` | Read by tests below `evaluation/`, which the tool does not scan for reads. |
-| STATE: the group repair's `Answer.err` | Public API; a caller reads it. |
-| DEAD CODE: unused public | Bifrost is a library; its callers live outside this tree. |
-| SECRETS in `evaluation/` and `.android-sdk/` | Test vectors and a vendored NDK (Android native development kit). Not keys of ours. |
-| EMBEDDED CODE | Almost all of it is Python inside the vendored NDK. |
+`otter-gate.sh` prints no finding for this repo (2026-12-13), only HINT lines and
+submodule pins that were not pushed. Where the code is right and the tool cannot
+know it, the source carries a mark with its reason (`otter: kind keep`,
+`otter:latest`, `otter: field keep`, `stage: stDone`; Agent-Conventions/OTTER.md).
 
 - **Check `evaluation/` before deleting a "never read" field.** The tool does
   not scan it, so its list is a list of candidates.

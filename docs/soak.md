@@ -245,7 +245,7 @@ shut out. The slots were held by links whose peer had gone.
 
 The receiver could always give up: when its repair rounds are spent and chunks
 are still missing it says so and closes the receive. The SENDER had no such
-rule. Once `dacSenderRepairDue` stopped returning true -- which is all that
+rule. Once no repair was due any more -- which is all that
 happens when the rounds run out -- it simply stopped speaking, and
 `outgoing.active` stayed true with nothing left that could ever clear it:
 
@@ -263,7 +263,7 @@ The rule that pinned it is itself right: a slot whose link has either
 direction active must never be taken, whatever pressure the table is under.
 The hole was that one direction could be active forever.
 
-`dacSenderGaveUp` is the sender's half of the sentence the receiver already
+`dstGiveUp` (the answer of `dacSenderTurn`) is the sender's half of the sentence the receiver already
 spoke: every round spent, twice the repair wait passed since the last one,
 nothing acknowledged -- the package is lost, `abandonDacPackage` releases it,
 and the link goes idle so its slot can be reused. Twice the wait rather than

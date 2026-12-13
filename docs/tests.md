@@ -326,7 +326,7 @@ Wire fuzz
 Transport
   -> IPv4/IPv6 address parse/format
   -> TCP length-prefixed loopback echo
-  -> TCP framed receive timeouts surface as `TcpFrameResult.err` instead of throwing
+  -> TCP framed receive timeouts surface as the `err` of the `Answer` instead of throwing
   -> `-d:ssl` TCP/TLS framed roundtrip with CA-backed hostname verification
   -> `-d:ssl` hostname mismatch rejection when peer verification stays enabled
   -> `-d:ssl` verification-disabled client mode skips hostname validation but still completes the TLS handshake

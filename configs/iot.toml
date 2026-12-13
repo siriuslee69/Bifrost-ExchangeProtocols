@@ -25,7 +25,7 @@ bifrostCarriers = "dac"
 bifrostHandshakes = "am1p,am1ps"
 bifrostDac = "off"
 tyrSimd = "scalar"
-danger = true
+release = true           # the checks stay: they cost 10 KB, and strangers write to us
 useMalloc = true
 noSignalHandler = true
 
