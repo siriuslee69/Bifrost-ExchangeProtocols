@@ -9,10 +9,11 @@
 ##                ▲                      │
 ##                └────── give back ─────┘   (the disk refused)
 
+import runePragmas
 import ../src/protocols/dump
 import ../src/protocols/types
 
-proc bytes(s: string): ByteSeq =
+proc bytes(s: string): ByteSeq {.role: helper.} =
   ## s: its bytes.
   result = cast[ByteSeq](s)
 

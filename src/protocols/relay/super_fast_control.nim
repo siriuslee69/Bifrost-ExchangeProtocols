@@ -151,7 +151,7 @@ proc tickSuperFastControl*(C: var SuperFastControl, F: RelaySuperFastUdp,
 
 proc fromServerControl*(C: var SuperFastControl, payload: openArray[uint8],
     nowMs: uint64): tuple[ok: bool, err: string] {.role: actor,
-    tag: "appApi|relay|udp"} =
+    tag: "appApi|relay|udp".} =
   ## C/payload/nowMs: a datagram that came back from the server. ok when it was
   ## understood, else err says why not. Any frame that authenticates counts as
   ## a sign of life (`controlSilent`). The one word read is dmkBrakeStance:
@@ -170,7 +170,7 @@ proc fromServerControl*(C: var SuperFastControl, payload: openArray[uint8],
     "the forwarder reads only the brake stance" else: opened.err)
 
 proc openFromServer*(C: var SuperFastControl, payload: openArray[uint8],
-    nowMs: uint64): AmeDacControlOpen {.role: actor, tag: "appApi|relay|udp"} =
+    nowMs: uint64): AmeDacControlOpen {.role: actor, tag: "appApi|relay|udp".} =
   ## C/payload/nowMs: a datagram that came back from the server, opened. Any
   ## frame that authenticates counts as a sign of life (`controlSilent`), and a
   ## stance is read here (`deaf`). Every other kind is handed back for the caller
@@ -192,13 +192,13 @@ proc openFromServer*(C: var SuperFastControl, payload: openArray[uint8],
 
 proc sealToServer*(C: var SuperFastControl, kind: DacMessageKind,
     body: openArray[uint8]): ByteSeq {.role: encryptor,
-    tag: "appApi|relay|udp|cryptoBoundary"} =
+    tag: "appApi|relay|udp|cryptoBoundary".} =
   ## C/kind/body: one control message sealed for the server on this link (for
   ## example the `dmkAdminReply` to a `dmkAdmin`). May raise like any seal.
   result = sealAmeDacControl(C.session, kind, body)
 
 proc controlSilent*(C: SuperFastControl, nowMs: uint64): bool {.role: parser,
-    tag: "appApi|relay|udp"} =
+    tag: "appApi|relay|udp".} =
   ## C/nowMs: true when the link has been used for `controlSilentMs` and the
   ## server has not answered once in that time (it answers every order with
   ## its stance). The server has then forgotten this link, or is gone: make a

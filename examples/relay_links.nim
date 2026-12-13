@@ -6,12 +6,13 @@
 ## neighbours. The examples skip the sockets and make the pair directly
 ## from one KEM exchange: `left` is held by one end, `right` by the other.
 
+import runePragmas
 import bifrost_exchange_protocols
 
 const
   kems*: AmeKemAlgorithms = [akaX25519, akaX25519]
 
-proc linkPair*(): tuple[left, right: AmeSession] =
+proc linkPair*(): tuple[left, right: AmeSession] {.role: truthBuilder.} =
   ## Both ends of one fresh link, as a finished handshake leaves them.
   var
     layout: AmeSuiteLayout = defaultAmeLayout(kems)

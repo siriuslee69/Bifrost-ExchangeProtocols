@@ -14,6 +14,7 @@
 ## That is exactly what lets it judge the content -- and why the nas must
 ## trust the relay.
 
+import runePragmas
 import std/strutils
 
 import bifrost_exchange_protocols
@@ -24,19 +25,19 @@ const
   idNas: uint64 = 0x20'u64
   idPhone: uint64 = 0x30'u64
 
-proc bytesOf(s: string): ByteSeq =
+proc bytesOf(s: string): ByteSeq {.role: helper.} =
   ## s: text sent as bytes.
   result = newSeq[uint8](s.len)
   for i, c in s:
     result[i] = uint8(c)
 
-proc textOf(A: openArray[uint8]): string =
+proc textOf(A: openArray[uint8]): string {.role: helper.} =
   ## A: bytes shown as text.
   result = newString(A.len)
   for i, b in A:
     result[i] = char(b)
 
-proc noWrites(identity: string, f: var AmeRouteFrame): bool =
+proc noWrites(identity: string, f: var AmeRouteFrame): bool {.role: sanitizer.} =
   ## The relay's rule: a phone may read, but not write ("W:" in front).
   result = identity != "phone" or not textOf(f.payload).startsWith("W:")
 

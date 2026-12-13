@@ -67,7 +67,7 @@ proc splitPemBlocks(s, label: string, maxBlocks: int): PemSplit {.
   result.ok = true
 
 proc ecScalarOfPkcs8(A: openArray[byte]): Answer[seq[byte]] {.
-    role: parser, tag: "tls|config"} =
+    role: parser, tag: "tls|config".} =
   ## A: DER of a PKCS#8 PrivateKeyInfo that wraps an SEC1 EC key:
   ## SEQUENCE { 0, SEQUENCE { algorithm }, OCTET STRING { SEC1 } }.
   var

@@ -10,12 +10,13 @@
 ## argument; the host name against the certificate. Prints the status, the
 ## headers and the first 600 bytes of the body.
 
+import runePragmas
 import std/[os, strutils]
 import ../src/protocols/tls13/trust_roots
 import ../src/protocols/http/level2/https_client
 import ../src/protocols/http/level1/client_response
 
-proc main(): int =
+proc main(): int {.role: orchestrator.} =
   var
     url: string = (if paramCount() >= 1: paramStr(1) else: "")
     bundle: string = (if paramCount() >= 2: paramStr(2) else: "")

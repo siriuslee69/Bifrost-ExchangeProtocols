@@ -31,6 +31,7 @@
 ## Run: nim c -d:release -r evaluation/benchmarks/bench_relay_forward.nim
 ##      flags: --n=20000 --payload=1200
 
+import runePragmas
 import std/[algorithm, monotimes, os, strutils, times]
 
 import ../../src/protocols/types
@@ -50,15 +51,15 @@ type
     samples: seq[int64]
     sink: uint64
 
-proc nsOf(a, b: MonoTime): int64 =
+proc nsOf(a, b: MonoTime): int64 {.role: math.} =
   ## a/b: two clock readings; the gap in nanoseconds.
   result = (b - a).inNanoseconds
 
-proc percentile(S: seq[int64], p: float): int64 =
+proc percentile(S: seq[int64], p: float): int64 {.role: math.} =
   ## S: sorted samples; p in 0..1.
   result = S[min(S.len - 1, int(float(S.len) * p))]
 
-proc timerCostNs(n: int): int64 =
+proc timerCostNs(n: int): int64 {.role: math.} =
   ## n: samples. What reading the clock twice costs, found on an empty body.
   var
     A: seq[int64] = newSeq[int64](n)
@@ -73,7 +74,7 @@ proc timerCostNs(n: int): int64 =
   A.sort()
   result = percentile(A, 0.5)
 
-proc report(t: Timing, n: int, timer: int64) =
+proc report(t: Timing, n: int, timer: int64) {.role: dataWriter.} =
   ## t/n/timer: print one line; per-call numbers have the timer taken off.
   var
     S: seq[int64] = t.samples
@@ -82,7 +83,7 @@ proc report(t: Timing, n: int, timer: int64) =
     " ns   median ", align($max(0'i64, percentile(S, 0.5) - timer), 6),
     " ns   p99 ", align($max(0'i64, percentile(S, 0.99) - timer), 6), " ns"
 
-proc benchCopy(payload: int, n: int): Timing =
+proc benchCopy(payload: int, n: int): Timing {.role: actor.} =
   ## The floor: copy the datagram once, nothing else.
   var
     src: ByteSeq = newSeq[uint8](payload)
@@ -104,7 +105,7 @@ proc benchCopy(payload: int, n: int): Timing =
   result.totalNs = nsOf(t0, getMonoTime())
 
 proc benchSuperFast(payload: int, n: int, vips: int = 0,
-    congested: bool = false): Timing =
+    congested: bool = false): Timing {.role: actor.} =
   ## relaySuperFastUDP: client datagram in, datagram for the NAS out.
   ## vips: how many VIP addresses are on the list (none of them is a sender,
   ## the worst case for the list). congested: a brake is on, with a cap so high
@@ -145,7 +146,7 @@ proc benchSuperFast(payload: int, n: int, vips: int = 0,
     i = i + 1
   result.totalNs = nsOf(t0, getMonoTime())
 
-proc benchFastExtraFrame(payload: int, n: int): Timing =
+proc benchFastExtraFrame(payload: int, n: int): Timing {.role: actor.} =
   ## relayFastExtraFrame: a sealed ART frame in, the re-sealed frame out.
   ## Every frame is built first, in sequence, so the clock sees only the relay.
   var
@@ -182,7 +183,7 @@ proc benchFastExtraFrame(payload: int, n: int): Timing =
     i = i + 1
   result.totalNs = nsOf(t0, getMonoTime())
 
-proc main() =
+proc main() {.role: orchestrator.} =
   var
     n: int = 20000
     payload: int = 1200

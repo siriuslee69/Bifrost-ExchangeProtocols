@@ -19,6 +19,7 @@
 ## In a program they come out of the ordinary AME handshake with the
 ## router, and every hand-over below is a datagram on a socket.
 
+import runePragmas
 import std/strutils
 
 import bifrost_exchange_protocols
@@ -30,7 +31,7 @@ const
   idPhone: uint64 = 0x30'u64
   e2eSession: uint64 = 0x5151'u64
 
-proc text(A: openArray[uint8]): string =
+proc text(A: openArray[uint8]): string {.role: helper.} =
   ## A: bytes shown as text.
   result = newString(A.len)
   for i, b in A:
@@ -59,7 +60,7 @@ when isMainModule:
     e2ePhone: AmeSession = default(AmeSession)
     e2eNas: AmeSession = default(AmeSession)
 
-  proc phoneToNas(payload: openArray[uint8]): ByteSeq =
+  proc phoneToNas(payload: openArray[uint8]): ByteSeq {.role: orchestrator.} =
     ## phone -> router -> nas. Returns what the nas node received.
     step = router.feedRelayFastExtraFrame(phoneAt,
       a.left.sealAmeRouteForward(idNas, payload), 0'u32)
@@ -68,7 +69,7 @@ when isMainModule:
     doAssert step.event == reDelivered and step.frame.origin == idPhone
     result = step.frame.payload
 
-  proc nasToPhone(payload: openArray[uint8]): ByteSeq =
+  proc nasToPhone(payload: openArray[uint8]): ByteSeq {.role: orchestrator.} =
     ## nas -> router -> phone. Returns what the phone node received.
     step = router.feedRelayFastExtraFrame(nasAt,
       b.left.sealAmeRouteForward(idPhone, payload), 0'u32)
