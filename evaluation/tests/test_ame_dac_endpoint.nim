@@ -67,10 +67,10 @@ suite "AME DAC endpoint over loopback":
         peerTrustRequired = false)
       b: AmeSession = initAmeSession(exactAuth(aerResponder),
         peerTrustRequired = false)
-      sender: AmeDacEndpoint
-      receiver: AmeDacEndpoint
+      sender: AmeDacEndpoint = default(AmeDacEndpoint)
+      receiver: AmeDacEndpoint = default(AmeDacEndpoint)
       payload: ByteSeq = rampBytes(6_000)
-      step: AmeDacRelayStep
+      step: AmeDacRelayStep = default(AmeDacRelayStep)
       nowMs: uint32 = 0'u32
       done: bool = false
       round: int = 0
@@ -124,7 +124,7 @@ suite "AME DAC endpoint over loopback":
         dacLocalPort(listenSock).port)
       E: AmeDacEndpoint = initAmeDacEndpoint(listenSock,
         initAmeDacRelay(dacDefaultsFor(dscCleanLan), 4'u64, capacity = 4))
-      step: AmeDacRelayStep
+      step: AmeDacRelayStep = default(AmeDacRelayStep)
     sendDacFrameBytes(strangerSock, listenAddr, rampBytes(200))
     step = pumpAmeDacEndpoint(E, 0'u32, timeoutMs = 500)
     check step.kind == adrDropped

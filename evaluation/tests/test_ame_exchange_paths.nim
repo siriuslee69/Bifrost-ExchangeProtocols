@@ -175,7 +175,7 @@ suite "AME immutable layouts and mask tiers":
       t3: AmeMaskTier = exactTier(L, 30'u32, 0b11100000'u8,
         0b11000000'u8)
       path: AmeTierPath = initAmeTierPath(L, [t1, t2, t3])
-      step: AmeTierStep
+      step: AmeTierStep = default(AmeTierStep)
     setCurrentAmeTier(path, t1)
     path.setTrigger(1, 200'u64)
     step = path.feedTransferredBytes(199'u64 * ameBytesPerMiB)
@@ -207,8 +207,8 @@ suite "AME immutable layouts and mask tiers":
       state: AmeExchangeState = initAmeExchangeState(L.kems)
       request: AmeExchangeRequest = initAmeExchangeRequest(L.kems, t1,
         t1.masks[afKem])
-      sealed: tuple[message: AmeProtectedMessage, nonce: ByteSeq]
-      opened: tuple[ok: bool, payload: ByteSeq]
+      sealed: tuple[message: AmeProtectedMessage, nonce: ByteSeq] = default(tuple[message: AmeProtectedMessage, nonce: ByteSeq])
+      opened: tuple[ok: bool, payload: ByteSeq] = default(tuple[ok: bool, payload: ByteSeq])
       message: ByteSeq = @[byte 4, 8, 15, 16, 23, 42]
     applyAmeExchange(state, L, request, [@[byte 1, 3, 3, 7]])
     sealed = protectAmeMessage(L, t1, state, message, @[byte 9])
@@ -241,8 +241,8 @@ suite "AME immutable layouts and mask tiers":
   # {.testKind: tkUnit.}
   test "agreement decisions and trust handoff remain canonical":
     var
-      decision: AmeAgreementDecision
-      trust: AmePeerTrustResult
+      decision: AmeAgreementDecision = default(AmeAgreementDecision)
+      trust: AmePeerTrustResult = default(AmePeerTrustResult)
     decision.proposalId = 1'u32
     decision.accepted = true
     decision.selectionHash = newSeq[byte](32)
@@ -271,7 +271,7 @@ suite "AME immutable layouts and mask tiers":
       t1: AmeMaskTier = exactTier(L, 1'u32, 0b11000000'u8, 0b10000000'u8)
       t2: AmeMaskTier = exactTier(L, 2'u32, 0b11100000'u8, 0b10000000'u8)
       path: AmeTierPath = initAmeTierPath(L, [t1, t2])
-      step: AmeTierStep
+      step: AmeTierStep = default(AmeTierStep)
     setCurrentAmeTier(path, t1)
     ## Staying on the same tier: nothing is being ADDED, so everything the mask
     ## says is a rekey. Both slots run again.
@@ -298,7 +298,7 @@ suite "AME immutable layouts and mask tiers":
       t1: AmeMaskTier = exactTier(L, 1'u32, 0b11000000'u8, 0b10000000'u8)
       path: AmeTierPath = initAmeTierPath(L, [t1])
       state: AmeExchangeState = initAmeExchangeState(L.kems)
-      step: AmeTierStep
+      step: AmeTierStep = default(AmeTierStep)
       i: int = 0
     setCurrentAmeTier(path, t1)
     while i < 3:

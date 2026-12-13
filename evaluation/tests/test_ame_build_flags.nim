@@ -201,14 +201,14 @@ suite "AME build flags":
     test "an excluded carrier is refused before the session is consulted":
       ## The gate closes on the carrier tag itself, so an empty session is
       ## enough: nothing reaches the epoch checks behind it.
-      var S: AmeSession
+      var S: AmeSession = default(AmeSession)
       expect ValueError:
         discard sealAmeFrame(S, acrDac, @[byte 1, 2, 3])
 
   when acrTcp notin ameCarriersBuilt:
     # {.testKind: tkEdgeCase.}
     test "an excluded carrier is refused before the session is consulted":
-      var S: AmeSession
+      var S: AmeSession = default(AmeSession)
       expect ValueError:
         discard sealAmeFrame(S, acrTcp, @[byte 1, 2, 3])
 
@@ -234,7 +234,7 @@ suite "AME runtime parameters":
     ## Same payload, same layout, three tag lengths: the frame shrinks by the
     ## bytes the tag gives up and by nothing else.
     var
-      lens: array[3, int]
+      lens: array[3, int] = default(array[3, int])
       i: int = 0
     for n in [aatl16, aatl24, aatl32]:
       var

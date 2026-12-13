@@ -127,8 +127,8 @@ type
     err: array[serverErrMax, char]
 
 var
-  serverReport: AmeTcpServerReport
-  serverReady: Atomic[bool]
+  serverReport: AmeTcpServerReport = default(AmeTcpServerReport)
+  serverReady: Atomic[bool] = default(Atomic[bool])
 
 proc waitForServer() =
   ## Block until the server thread has bound its socket and finished the
@@ -170,10 +170,10 @@ proc runAmeTcpServer(a: AmeTcpServerArgs) {.thread.} =
     clientKey: AmeIdentityKey = identityFor("tcp-client", 2)
     descriptor: AmeIdentityCertificate = default(AmeIdentityCertificate)
     responderAuth: AmeAuthentication = default(AmeAuthentication)
-    config: AmeResponderPolicy
-    peer: Socket
-    outcome: AmeHandshakeOutcome
-    got: Answer[AmePacket]
+    config: AmeResponderPolicy = default(AmeResponderPolicy)
+    peer: Socket = default(Socket)
+    outcome: AmeHandshakeOutcome = default(AmeHandshakeOutcome)
+    got: Answer[AmePacket] = default(Answer[AmePacket])
   case a.mode
   of atmPinnedPeerKey:
     descriptor = pinnedIdentityDescriptor(serverKey, validFrom, validUntil)
@@ -260,13 +260,13 @@ suite "AME handshake over a real TCP socket":
   # {.testKind: tkIntegration.}
   test "a certified handshake survives the cookie retry and carries data":
     var
-      th: Thread[AmeTcpServerArgs]
+      th: Thread[AmeTcpServerArgs] = default(Thread[AmeTcpServerArgs])
       args: AmeTcpServerArgs = AmeTcpServerArgs(port: echoPort,
         requireCookie: true, mode: atmAuthorityCertificate, authorityTag: 1)
-      sock: Socket
-      outcome: AmeHandshakeOutcome
+      sock: Socket = default(Socket)
+      outcome: AmeHandshakeOutcome = default(AmeHandshakeOutcome)
       payload: ByteSeq = rampBytes(700)
-      echoed: Answer[AmePacket]
+      echoed: Answer[AmePacket] = default(Answer[AmePacket])
     serverReport = default(AmeTcpServerReport)
     serverReady.store(false)
     createThread(th, runAmeTcpServer, args)
@@ -298,13 +298,13 @@ suite "AME handshake over a real TCP socket":
   # {.testKind: tkIntegration.}
   test "a shared secret authenticates the same driver with no certificates":
     var
-      th: Thread[AmeTcpServerArgs]
+      th: Thread[AmeTcpServerArgs] = default(Thread[AmeTcpServerArgs])
       args: AmeTcpServerArgs = AmeTcpServerArgs(port: pskPort,
         requireCookie: true, mode: atmPreSharedKey, authorityTag: 1)
-      sock: Socket
-      outcome: AmeHandshakeOutcome
+      sock: Socket = default(Socket)
+      outcome: AmeHandshakeOutcome = default(AmeHandshakeOutcome)
       payload: ByteSeq = rampBytes(200)
-      echoed: Answer[AmePacket]
+      echoed: Answer[AmePacket] = default(Answer[AmePacket])
     serverReport = default(AmeTcpServerReport)
     serverReady.store(false)
     createThread(th, runAmeTcpServer, args)
@@ -338,7 +338,7 @@ suite "AME handshake over a real TCP socket":
   # {.testKind: tkIntegration, covers: "initAmePskPinnedAuthentication".}
   test "a shared secret plus reciprocal pins authenticates the same driver":
     var
-      th: Thread[AmeTcpServerArgs]
+      th: Thread[AmeTcpServerArgs] = default(Thread[AmeTcpServerArgs])
       args: AmeTcpServerArgs = AmeTcpServerArgs(port: pskPinnedPort,
         requireCookie: true, mode: atmPreSharedPinned, authorityTag: 1)
       sock: Socket = nil
@@ -372,13 +372,13 @@ suite "AME handshake over a real TCP socket":
   # {.testKind: tkIntegration.}
   test "reciprocal pins authenticate the same driver":
     var
-      th: Thread[AmeTcpServerArgs]
+      th: Thread[AmeTcpServerArgs] = default(Thread[AmeTcpServerArgs])
       args: AmeTcpServerArgs = AmeTcpServerArgs(port: pinnedPort,
         requireCookie: false, mode: atmPinnedPeerKey, authorityTag: 1)
-      sock: Socket
-      outcome: AmeHandshakeOutcome
+      sock: Socket = default(Socket)
+      outcome: AmeHandshakeOutcome = default(AmeHandshakeOutcome)
       payload: ByteSeq = rampBytes(64)
-      echoed: Answer[AmePacket]
+      echoed: Answer[AmePacket] = default(Answer[AmePacket])
     serverReport = default(AmeTcpServerReport)
     serverReady.store(false)
     createThread(th, runAmeTcpServer, args)
@@ -406,11 +406,11 @@ suite "AME handshake over a real TCP socket":
   # {.testKind: tkEdgeCase.}
   test "a client trusting the wrong authority is refused on the wire":
     var
-      th: Thread[AmeTcpServerArgs]
+      th: Thread[AmeTcpServerArgs] = default(Thread[AmeTcpServerArgs])
       args: AmeTcpServerArgs = AmeTcpServerArgs(port: rejectPort,
         requireCookie: false, mode: atmAuthorityCertificate, authorityTag: 1)
-      sock: Socket
-      outcome: AmeHandshakeOutcome
+      sock: Socket = default(Socket)
+      outcome: AmeHandshakeOutcome = default(AmeHandshakeOutcome)
     serverReport = default(AmeTcpServerReport)
     serverReady.store(false)
     createThread(th, runAmeTcpServer, args)
@@ -459,9 +459,9 @@ proc runCarrierServer(a: AmeTcpServerArgs) {.thread.} =
   var
     session: AmeSession = initAmeSession(carrierAuth(aerResponder), 5'u64,
       peerTrustRequired = false)
-    listener: Socket
-    peer: Socket
-    got: Answer[AmePacket]
+    listener: Socket = default(Socket)
+    peer: Socket = default(Socket)
+    got: Answer[AmePacket] = default(Answer[AmePacket])
   listener = listenTcp(initTransportAddress("127.0.0.1", a.port))
   defer:
     listener.close()
@@ -492,11 +492,11 @@ suite "AME TCP carrier over a real socket":
   # {.testKind: tkIntegration.}
   test "connectAmeClient(acrTcp) carries a pre-negotiated session both ways":
     var
-      th: Thread[AmeTcpServerArgs]
+      th: Thread[AmeTcpServerArgs] = default(Thread[AmeTcpServerArgs])
       args: AmeTcpServerArgs = AmeTcpServerArgs(port: carrierPort)
       client: AmeClient = default(AmeClient)
       payload: ByteSeq = rampBytes(300)
-      echoed: Answer[AmePacket]
+      echoed: Answer[AmePacket] = default(Answer[AmePacket])
     serverReport = default(AmeTcpServerReport)
     serverReady.store(false)
     createThread(th, runCarrierServer, args)
