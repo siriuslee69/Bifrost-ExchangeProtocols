@@ -26,3 +26,11 @@ proc crc32*(bs: ByteSeq): uint32 {.gcsafe, role: truthBuilder.} =
   result = not c
 
 
+proc hashFieldId*(k: string): uint16 {.gcsafe, role: math.} =
+  ## k: an object field's name -> its id on the wire: FNV-1a over the bytes, the
+  ## low 16 bits kept. Two names may share one; the name beside it decides.
+  var
+    h: uint32 = 2166136261'u32
+  for c in k:
+    h = (h xor uint32(uint8(c))) * 16777619'u32
+  result = uint16(h and 0xFFFF'u32)

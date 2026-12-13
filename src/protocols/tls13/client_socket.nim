@@ -15,7 +15,7 @@
 ## capped; a server that sends more is cut off. The caller gets the bytes
 ## the server sent AFTER the handshake, nothing else.
 
-import std/[monotimes, net, sequtils, strutils, times]
+import std/[monotimes, net, times]
 import ../types
 import ../byte_codec
 import ../transport/socket_read
@@ -28,9 +28,73 @@ const
   tlsClientDefaultCap* = 8_388_608
     ## Largest reply taken: 8 MiB.
 
+type
+  TlsRun {.role: truthState, tag: "tls|transport", expectedCount: 1, lifeCycle: lcJob.} = object
+    ## One exchange under way.
+    session: Tls13ClientSession
+    connected: bool
+    sent: bool
+      ## The request is out; it goes once, when the handshake is done.
+    over: bool
+      ## Nothing more will come: the server closed, or the run was given up.
+    reply: ByteSeq
+
+template trace(s: string) {.role: helper.} =
+  ## s: one line on stderr, only in a build with -d:tlsTrace.
+  when defined(tlsTrace):
+    stderr.writeLine("tls: " & s)
+
 proc msLeft(deadline: MonoTime): int {.role: parser.} =
   ## deadline -> milliseconds until it; 0 or less when it has passed.
   result = int((deadline - getMonoTime()).inMilliseconds)
+
+proc takePiece(R: var TlsRun; sock: Socket; piece, request: ByteSeq;
+    cap: int): tuple[ok: bool, err: string] {.role: orchestrator, tag: "tls|transport".} =
+  ## R/sock/piece/request/cap: bytes that arrived -> the engine's answer is
+  ## sent, the request follows the handshake, what the server said is kept.
+  var
+    got: Tls13Output = R.session.feedTls13Client(piece)
+  trace("read " & $piece.len & " bytes, out=" & $got.outbound.len & " connected=" &
+    $got.connected & " closed=" & $got.closed & " err=" & got.err)
+  if got.err.len > 0:
+    return (false, got.err)
+  for o in got.outbound:
+    sock.send(bytesToString(o))
+  R.connected = R.connected or got.connected
+  if R.connected and not R.sent:
+    sock.send(bytesToString(R.session.encodeTls13ClientApplication(request)))
+    R.sent = true
+  for a in got.applicationData:
+    R.reply.add(a)
+  if R.reply.len > cap:
+    return (false, "the reply is longer than " & $cap & " bytes")
+  R.over = got.closed
+  result = (true, "")
+
+proc pump(R: var TlsRun; sock: Socket; request: ByteSeq; cap: int;
+    deadline: MonoTime): tuple[ok: bool, err: string] {.role: orchestrator, tag: "tls|transport".} =
+  ## R/sock/request/cap/deadline: read until the server closes or the time is
+  ## up, or something went wrong.
+  ##
+  ## Not `sock.recv(size, timeout)`: that waits until `size` bytes have come,
+  ## and a server flight is shorter, so the answer would sit unread until the
+  ## deadline. readAvailableSocket takes what is there.
+  var
+    chunk: SocketReadResult = default(SocketReadResult)
+  while not R.over and msLeft(deadline) > 0:
+    chunk = readAvailableSocket(sock, tlsClientReadChunk, max(1, msLeft(deadline)))
+    if chunk.timedOut:
+      raise newException(TimeoutError, "no bytes from the server")
+    if not chunk.ok:
+      break
+    result = R.takePiece(sock, stringToBytes(chunk.data), request, cap)
+    if not result.ok:
+      return
+  if not R.connected:
+    return (false, "the TLS handshake did not finish")
+  if not R.sent:
+    return (false, "timed out before the request could be sent")
+  result = (true, "")
 
 proc tlsClientExchange*(host: string; port: int; request: ByteSeq;
     roots: seq[ByteSeq]; nowUnix: int64; timeoutMs: int;
@@ -45,74 +109,25 @@ proc tlsClientExchange*(host: string; port: int; request: ByteSeq;
     sock: Socket = newSocket()
     deadline: MonoTime = getMonoTime() + initDuration(milliseconds = timeoutMs)
     cfg: Tls13ClientConfig = default(Tls13ClientConfig)
-    session: Tls13ClientSession = default(Tls13ClientSession)
-    got: Tls13Output = default(Tls13Output)
-    buf: string = ""
-    chunk: SocketReadResult = default(SocketReadResult)
-    n: int = 0
-    sent: bool = false
-    connected: bool = false
-    piece: ByteSeq = @[]
-    hello: ByteSeq = @[]
-  result = Answer[ByteSeq](ok: false, value: @[], err: "")
+    R: TlsRun = default(TlsRun)
+    went: tuple[ok: bool, err: string] = (false, "")
   cfg.trustedRootsDer = roots
   cfg.serverName = host
   cfg.alpn = @["http/1.1"]
   cfg.nowUnix = nowUnix
   try:
-    session = initTls13ClientSession(cfg)
+    R.session = initTls13ClientSession(cfg)
     sock.connect(host, Port(port), max(1, msLeft(deadline)))
-    when defined(tlsTrace):
-      stderr.writeLine("tls: connected, " & $msLeft(deadline) & " ms left")
-    hello = session.startTls13Client()
-    when defined(tlsTrace):
-      stderr.writeLine("tls: ClientHello " & $hello.len & " bytes: " & hello.mapIt(toHex(int(it), 2)).join(""))
-    sock.send(bytesToString(hello))
-    while msLeft(deadline) > 0:
-      # Not `sock.recv(size, timeout)`: that waits until `size` bytes have come,
-      # and a server flight is shorter, so the answer would sit unread until the
-      # deadline. readAvailableSocket takes what is there.
-      chunk = readAvailableSocket(sock, tlsClientReadChunk, max(1, msLeft(deadline)))
-      if chunk.timedOut:
-        raise newException(TimeoutError, "no bytes from the server")
-      if not chunk.ok:
-        break
-      n = chunk.data.len
-      buf = chunk.data
-      when defined(tlsTrace):
-        stderr.writeLine("tls: read " & $n & " bytes")
-      piece = stringToBytes(buf)
-      got = session.feedTls13Client(piece)
-      when defined(tlsTrace):
-        stderr.writeLine("tls: out=" & $got.outbound.len & " connected=" & $got.connected & " closed=" & $got.closed & " err=" & got.err)
-      if got.err.len > 0:
-        result.err = got.err
-        sock.close()
-        return
-      for o in got.outbound:
-        sock.send(bytesToString(o))
-      connected = connected or got.connected
-      if connected and not sent:
-        sock.send(bytesToString(session.encodeTls13ClientApplication(request)))
-        sent = true
-      for a in got.applicationData:
-        result.value.add(a)
-      if result.value.len > maxReplyBytes:
-        result.err = "the reply is longer than " & $maxReplyBytes & " bytes"
-        sock.close()
-        return
-      if got.closed:
-        break
-    if not connected:
-      result.err = "the TLS handshake did not finish"
-    elif msLeft(deadline) <= 0 and not sent:
-      result.err = "timed out before the request could be sent"
-    else:
-      result.ok = true
+    trace("connected, " & $msLeft(deadline) & " ms left")
+    sock.send(bytesToString(R.session.startTls13Client()))
+    went = R.pump(sock, request, maxReplyBytes, deadline)
   except TimeoutError:
-    result.err = "no answer in time (" & $timeoutMs & " ms in all)"
+    went = (false, "no answer in time (" & $timeoutMs & " ms in all)")
   except OSError as ex:
-    result.err = "cannot talk to " & host & ":" & $port & ": " & ex.msg
+    went = (false, "cannot talk to " & host & ":" & $port & ": " & ex.msg)
   except ValueError as ex:
-    result.err = "TLS client setup: " & ex.msg
+    went = (false, "TLS client setup: " & ex.msg)
   sock.close()
+  if not went.ok:
+    return refuse[ByteSeq](went.err)
+  result = answer(R.reply)

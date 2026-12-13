@@ -29,6 +29,7 @@ type
     laneId*: uint32
     sequence*: uint32
 
+  # otter: kind keep two protocols, two headers; only the word payload is shared
   AmeDecodedFrame* {.role: preparedData.} = object
     header*: AmeFrameHeader
     payload*: ByteSeq

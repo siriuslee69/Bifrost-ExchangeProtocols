@@ -140,7 +140,7 @@ proc expectName*(e: AmeHandshakeExpect): string {.role: parser.} =
   else: result = "handshake record"
 
 proc noteAmeHandshakeRecord*[L](link: var L, kind: AmePacketKind,
-    bytes: int) {.inline, role: helper.} =
+    bytes: int) {.inline, role: helper, stage: stDone.} =
   ## link/kind/bytes: the default watcher -- it watches nothing. A link that
   ## wants to report progress declares its own, for its own type.
   discard

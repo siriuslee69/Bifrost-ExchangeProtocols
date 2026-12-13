@@ -37,12 +37,19 @@ proc familiesOf*[E: enum, F: enum](S: set[E],
   for a in S:
     result = result + info[a].families
 
-proc slotsOfFamily*[E: enum, F: enum](f: F,
-    info: array[E, AmeAlgoInfo[F]]): set[E] {.role: parser.} =
-  ## f: one family. Every slot that needs it.
+proc slotsNamed[E: enum, F: enum](t: string, info: array[E, AmeAlgoInfo[F]]): set[E] {.
+    role: parser.} =
+  ## t: one word of a build flag. The slots whose token it is.
   for a in E:
-    if f in info[a].families:
+    if info[a].token == t:
       result.incl(a)
+
+proc familiesNamed[F: enum](t: string, names: array[F, string]): set[F] {.
+    role: parser.} =
+  ## t: one word of a build flag. The families it names.
+  for f in F:
+    if names[f] == t:
+      result.incl(f)
 
 proc wordsHelp[E: enum, F: enum](info: array[E, AmeAlgoInfo[F]],
     familyNames: array[F, string]): string {.role: helper.} =
@@ -64,22 +71,18 @@ proc parseAmeSlots*[E: enum, F: enum](s: string,
   ## flag: its name, for a refusal. An empty value means every slot.
   var
     t: string = ""
-    hit: bool = false
+    slots: set[E] = {}
+    named: set[F] = {}
     families: set[F] = {}
   if s.strip().len == 0:
     return {low(E) .. high(E)}
   for raw in s.split(','):
     t = raw.strip().toLowerAscii()
-    hit = false
-    for f in F:
-      if familyNames[f] == t:
-        families.incl(f)
-        hit = true
-    for a in E:
-      if info[a].token == t:
-        result.incl(a)
-        hit = true
-    if not hit:
+    slots = slotsNamed(t, info)
+    named = familiesNamed(t, familyNames)
+    result = result + slots
+    families = families + named
+    if slots == {} and named == {}:
       raise newException(ValueError, "unknown -d:" & flag & " entry '" & t &
         "' (" & wordsHelp(info, familyNames) & ")")
   for a in E:

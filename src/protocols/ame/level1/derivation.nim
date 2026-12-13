@@ -28,6 +28,20 @@ proc deriveKdfLayer(a: AmeKdfAlgorithm, seed: openArray[byte],
   result = ameKdfBytes(a, layerSeed, outLen)
   secureClearAmeBytes(layerSeed)
 
+proc runKdfs(L: AmeSuiteLayout, t: AmeMaskTier, seed: ByteSeq,
+    outLen: int): ByteSeq {.role: truthBuilder, tag: "cryptoBoundary".} =
+  ## L/t/seed/outLen: every switched-on KDF slot run over the same seed, the
+  ## results XORed together: breaking one KDF is not enough.
+  var
+    layer: ByteSeq = @[]
+  result = newSeq[uint8](outLen)
+  for i in 0 ..< int(L.kdfs.length):
+    if not algorithmSlotSelected(t.masks[afKdf], i):
+      continue
+    layer = deriveKdfLayer(L.kdfs.algorithms[i], seed, outLen)
+    xorAmeInto(result, layer)
+    secureClearAmeBytes(layer)
+
 proc deriveAmeKey*(S: AmeExchangeState, L: AmeSuiteLayout, t: AmeMaskTier,
     outLen: int, context: openArray[byte] = []): ByteSeq {.role: truthBuilder.} =
   ## S/L/t: established KEM state, immutable layout, and active mask tier.
@@ -35,8 +49,6 @@ proc deriveAmeKey*(S: AmeExchangeState, L: AmeSuiteLayout, t: AmeMaskTier,
   var
     seed: ByteSeq = @[]
     layoutBytes: ByteSeq = @[]
-    layer: ByteSeq = @[]
-    i: int = 0
   if outLen <= 0:
     raise newException(ValueError, "AME key length must be positive")
   validateAmeTier(L, t)
@@ -52,13 +64,7 @@ proc deriveAmeKey*(S: AmeExchangeState, L: AmeSuiteLayout, t: AmeMaskTier,
   appendU32Le(seed, uint32(context.len))
   appendBytes(seed, context)
   appendBytes(seed, buildAmeExchangeSeed(S, t.masks[afKem]))
-  result = newSeq[uint8](outLen)
-  while i < int(L.kdfs.length):
-    if algorithmSlotSelected(t.masks[afKdf], i):
-      layer = deriveKdfLayer(L.kdfs.algorithms[i], seed, outLen)
-      xorAmeInto(result, layer)
-      secureClearAmeBytes(layer)
-    i = i + 1
+  result = runKdfs(L, t, seed, outLen)
   secureClearAmeBytes(seed)
 
 proc deriveAmeStorageKey*(L: AmeSuiteLayout, t: AmeMaskTier,
@@ -76,8 +82,6 @@ proc deriveAmeStorageKey*(L: AmeSuiteLayout, t: AmeMaskTier,
   var
     seed: ByteSeq = @[]
     layoutBytes: ByteSeq = @[]
-    layer: ByteSeq = @[]
-    i: int = 0
   if outLen <= 0:
     raise newException(ValueError, "AME key length must be positive")
   if rootKey.len < ameProtectionKeyLen:
@@ -93,13 +97,7 @@ proc deriveAmeStorageKey*(L: AmeSuiteLayout, t: AmeMaskTier,
   appendBytes(seed, rootKey)
   appendU32Le(seed, uint32(context.len))
   appendBytes(seed, context)
-  result = newSeq[uint8](outLen)
-  while i < int(L.kdfs.length):
-    if algorithmSlotSelected(t.masks[afKdf], i):
-      layer = deriveKdfLayer(L.kdfs.algorithms[i], seed, outLen)
-      xorAmeInto(result, layer)
-      secureClearAmeBytes(layer)
-    i = i + 1
+  result = runKdfs(L, t, seed, outLen)
   secureClearAmeBytes(seed)
 
 proc deriveAmeLayerKey*(S: AmeExchangeState, L: AmeSuiteLayout,

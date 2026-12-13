@@ -23,6 +23,7 @@ import ../../types
 import ../../ame/types
 import ../../ame/level0/bytes
 import ../../ame/level1/exchange_paths
+import ../../ame/level1/exchange_wire
 import ../../ame/level1/suites
 import ../../ame/level1/tier_aead
 import ../types

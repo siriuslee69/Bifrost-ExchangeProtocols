@@ -32,6 +32,7 @@ them, and the folder it sits in tells you which:
 | `level1/symmetric/`, `kems/`, `sigs/` | one file per primitive. A build flag can drop any of them |
 | `level1/suites.nim` | which slots exist, and which are switched on this epoch |
 | `level1/exchange_paths.nim` | the four-step transaction that rotates an epoch |
+| `level1/exchange_wire.nim` | exchange requests, offers and replies as bytes |
 | `level1/header_protection.nim` | masking the frame counter so a watcher cannot count frames |
 | `level1/padding.nim` | making every frame an uninteresting size |
 | `level1/path_triggers.nim` | when to move to a stronger tier, by bytes or by clock |

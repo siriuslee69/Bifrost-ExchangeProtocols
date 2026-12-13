@@ -205,6 +205,11 @@ proc challengeOf(N: JsonNode): AcmeChallenge {.role: parser.} =
   result = AcmeChallenge(kind: textOf(N, "type"), url: textOf(N, "url"),
     token: textOf(N, "token"), status: textOf(N, "status"))
 
+proc challengesOf(N: JsonNode): seq[JsonNode] {.role: parser.} =
+  ## N: an authorization -> its challenges, none when there is no such list.
+  if N.hasKey("challenges") and N["challenges"].kind == JArray:
+    result = N["challenges"].getElems()
+
 proc parseAuthorization*(body: string; origin: HttpsUrl): AcmeAuthorization {.
     role: parser.} =
   ## body/origin: the reply about one authorization. The http-01 challenge, when
@@ -223,13 +228,12 @@ proc parseAuthorization*(body: string; origin: HttpsUrl): AcmeAuthorization {.
   if result.status.len == 0 or result.identifier.len == 0 or textOf(id, "type") != "dns":
     result.err = "authorization: no status, or the identifier is not a dns name"
     return
-  if j.value.hasKey("challenges") and j.value["challenges"].kind == JArray:
-    for e in j.value["challenges"]:
-      c = challengeOf(e)
-      result.challenges.add(c)
-      if c.kind == "http-01" and not (acceptUrl(c.url, origin) and isChallengeToken(c.token)):
-        result.err = "authorization: the http-01 challenge has a foreign address or a token with odd bytes"
-        return
+  for e in challengesOf(j.value):
+    c = challengeOf(e)
+    result.challenges.add(c)
+    if c.kind == "http-01" and not (acceptUrl(c.url, origin) and isChallengeToken(c.token)):
+      result.err = "authorization: the http-01 challenge has a foreign address or a token with odd bytes"
+      return
   result.ok = true
 
 proc problemType*(body: string): string {.role: parser.} =
@@ -286,11 +290,9 @@ proc failureDetail*(body: string): string {.role: parser.} =
     e: JsonNode = nil
   if not j.ok:
     return
-  if j.value.hasKey("challenges") and j.value["challenges"].kind == JArray:
-    for c in j.value["challenges"]:
-      if c.kind == JObject and c.hasKey("error"):
-        e = c["error"]
-        break
+  for c in challengesOf(j.value):
+    if e.isNil and c.kind == JObject and c.hasKey("error"):
+      e = c["error"]
   if e.isNil and j.value.hasKey("error"):
     e = j.value["error"]
   if not e.isNil:

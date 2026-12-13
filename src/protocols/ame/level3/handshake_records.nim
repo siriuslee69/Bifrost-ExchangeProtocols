@@ -129,6 +129,7 @@ type
       ## hello's next-secret flag. The finish is opened with exactly this,
       ## never with a fresh copy the caller might hand in differently.
 
+  # otter: kind keep this holds the last message still to be sent, the outcome holds the live session
   AmeHandshakeResult* {.role: preparedData.} = object
     ok*: bool
     auth*: AmeAuthPackage

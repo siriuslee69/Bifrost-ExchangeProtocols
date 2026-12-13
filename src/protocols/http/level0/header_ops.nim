@@ -36,41 +36,34 @@ proc httpNamesEqual*(a: string; b: string): bool {.role: parser,
     i = i + 1
   result = true
 
-proc getHeader*(H: HttpHeaders; n: string; d: string = ""): string {.
-    role: parser, tag: "protocol|read".} =
-  ## H/n/d: header list, field name to find, value returned when absent.
-  ##
-  ## Returns the first match. Use `getHeaderAll` when a field may
-  ## legitimately repeat.
-  var
-    i: int = 0
-  while i < H.len:
-    if httpNamesEqual(H[i].name, n):
-      return H[i].value
-    i = i + 1
-  result = d
-
-proc hasHeader*(H: HttpHeaders; n: string): bool {.role: parser,
+proc getHeaderAll*(H: HttpHeaders; n: string): seq[string] {.role: parser,
     tag: "protocol|read".} =
-  ## H/n: header list and field name to test for presence.
-  var
-    i: int = 0
-  while i < H.len:
-    if httpNamesEqual(H[i].name, n):
-      return true
-    i = i + 1
-  result = false
+  ## H/n: header list and field name -> every value it carries, in order.
+  result = @[]
+  for h in H:
+    if httpNamesEqual(h.name, n):
+      result.add(h.value)
 
 proc countHeader*(H: HttpHeaders; n: string): int {.role: parser,
     tag: "protocol|read".} =
-  ## H/n: header list and field name to count occurrences of.
+  ## H/n: header list and field name -> how often it appears.
+  result = getHeaderAll(H, n).len
+
+proc hasHeader*(H: HttpHeaders; n: string): bool {.role: parser,
+    tag: "protocol|read".} =
+  ## H/n: header list and field name -> whether it appears at all.
+  result = countHeader(H, n) > 0
+
+proc getHeader*(H: HttpHeaders; n: string; d: string = ""): string {.
+    role: parser, tag: "protocol|read".} =
+  ## H/n/d: header list, field name, what to answer when it is absent.
+  ##
+  ## The first value. Use `getHeaderAll` when a field may repeat.
   var
-    i: int = 0
-  result = 0
-  while i < H.len:
-    if httpNamesEqual(H[i].name, n):
-      result = result + 1
-    i = i + 1
+    V: seq[string] = getHeaderAll(H, n)
+  result = d
+  if V.len > 0:
+    result = V[0]
 
 proc addHeader*(H: var HttpHeaders; n: string; v: string) {.role: dataWriter,
     tag: "protocol|write".} =
@@ -155,17 +148,6 @@ proc isValidHeaderValue*(v: string): bool {.role: sanitizer,
       return false
     i = i + 1
   result = true
-
-proc getHeaderAll*(H: HttpHeaders; n: string): seq[string] {.role: parser,
-    tag: "protocol|read".} =
-  ## H/n: header list and field name to collect every value for.
-  var
-    i: int = 0
-  result = @[]
-  while i < H.len:
-    if httpNamesEqual(H[i].name, n):
-      result.add(H[i].value)
-    i = i + 1
 
 proc trimFieldValue*(v: string): string {.role: sanitizer,
     tag: "protocol|formatting".} =

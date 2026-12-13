@@ -212,6 +212,19 @@ suite "archive account":
     check encodeAmeSuiteLayout(back.space.layout) == encodeAmeSuiteLayout(space.layout)
     check not openArchiveSpaceEntry(V, newArchiveSpaceId(), A).ok
 
+  # {.testKind: tkUnit, covers: "clearArchiveSpace".}
+  test "a cleared space holds no secret and opens nothing":
+    var
+      V: ArchiveSpace = initArchiveSpace(newArchiveSpaceId(),
+        newSeq[byte](32), 1'u16)
+      P: ArchivePosition = ArchivePosition(gen: 1'u16, lane: newArchiveLane(),
+        epoch: 0'u32, index: 0'u16)
+      A: ByteSeq = sealArchiveLog(V, P, pw("hello"))
+    check openArchiveLog(V, A).ok
+    clearArchiveSpace(V)
+    check V.secret.len == 0 and V.spaceId.len == 0
+    check not openArchiveLog(V, A).ok
+
 suite "archive log":
   # {.testKind: tkIntegration, covers: "deriveArchiveSpaceSecret|sealArchiveLog|openArchiveLog".}
   test "two members derive the same space secret and open each other's records":

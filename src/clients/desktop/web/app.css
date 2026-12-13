@@ -37,10 +37,11 @@ body {
 .top-panel {
   position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
   width: min(620px, calc(100vw - 170px)); height: 58px;
-  display: flex; align-items: center; padding: 0 14px; z-index: 5;
+  display: flex; align-items: center; z-index: 5;
   border-bottom-color: var(--glue-line-a);
 }
 .brand-mark {
+  margin-left: 14px;
   width: 34px; height: 34px; display: grid; place-items: center;
   color: var(--on-fill); background: var(--recommendation); transform: rotate(45deg);
   font: 700 16px monospace; box-shadow: 0 0 18px var(--glow-brand);
@@ -50,7 +51,7 @@ body {
 .brand-copy strong { font: 700 18px "Arial Narrow", sans-serif; letter-spacing: 0.18em; }
 .eyebrow { color: var(--muted); font: 10px monospace; letter-spacing: 0.2em; }
 .status-pill {
-  margin-left: auto; min-width: 92px; padding: 6px 10px; text-align: center;
+  margin-left: auto; margin-right: 14px; min-width: 92px; padding: 6px 10px; text-align: center;
   color: var(--tiny); border-left: 2px solid var(--active); background: var(--glue-status);
   font: 11px monospace; letter-spacing: 0.14em;
 }

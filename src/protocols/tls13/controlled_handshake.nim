@@ -34,7 +34,7 @@ type
   Tls13ControlledResult* {.role: decision.} = object
     ok*: bool
     clientState*: Tls13HandshakeState
-    serverState*: Tls13HandshakeState
+    serverState*: Tls13HandshakeState ## otter:latest  the last step this end reached
     clientWriteKeys*: Tls13TrafficKeys
     clientReadKeys*: Tls13TrafficKeys
     serverWriteKeys*: Tls13TrafficKeys

@@ -69,6 +69,7 @@ type
     nowUnix*: int64
     x25519Seed*: ByteSeq
 
+  # otter: kind keep the two ends of a handshake: a server holds identities, a client holds roots; one type would let either be passed for the other
   Tls13ClientSession* {.role: memory,
       tag: "tls|transport|cryptoBoundary".} = object
     state*: Tls13ClientSessionState

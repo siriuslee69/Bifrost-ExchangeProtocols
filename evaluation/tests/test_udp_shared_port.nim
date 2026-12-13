@@ -8,6 +8,7 @@ import ../../src/protocols/types
 import ../../src/protocols/transport/types as transport_types
 import ../../src/protocols/transport/udp_ops
 import ../../src/protocols/transport/socket_write
+import ../../src/protocols/dac/level0/transport as dac_transport
 
 proc portOf(s: Socket): uint16 =
   result = uint16(s.getLocalAddr()[1])
@@ -63,13 +64,13 @@ suite "UDP shared port":
     check not udpPortInUse(initTransportAddress("127.0.0.1", 0'u16))
 
   when defined(linux):
-    # {.testKind: tkIntegration, covers: "bindUdpShared".}
+    # {.testKind: tkIntegration, covers: "bindUdpShared openDacListenerShared".}
     test "the second holder is allowed and warned about":
       var
         a = bindUdpShared(initTransportAddress("127.0.0.1", 0'u16))
         p: uint16 = portOf(a.sock)
         b = bindUdpShared(initTransportAddress("127.0.0.1", p))
-        c = bindUdpShared(initTransportAddress("127.0.0.1", p))
+        c = openDacListenerShared(initTransportAddress("127.0.0.1", p))
       check a.warning == ""
       check b.warning != ""
       check c.warning != ""

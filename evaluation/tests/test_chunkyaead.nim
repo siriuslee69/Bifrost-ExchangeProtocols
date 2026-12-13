@@ -1,4 +1,5 @@
 import std/unittest
+## otter:vectors  counting bytes as test keys
 import std/os
 
 import ../../src/protocols/chunkyaead

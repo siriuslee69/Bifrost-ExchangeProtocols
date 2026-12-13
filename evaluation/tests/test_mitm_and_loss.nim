@@ -49,7 +49,7 @@ const
   ## A payload an observer could not miss if any of it leaked. Long enough
   ## that a four-byte window of it appearing in random bytes by chance is
   ## about one in four billion per position.
-  secretText = "ATTACK-AT-DAWN-the-passphrase-is-hunter2-and-the-account-is-9931"
+  canaryText = "ATTACK-AT-DAWN-the-passphrase-is-hunter2-and-the-account-is-9931"
 
 proc mitmLayout(): AmeSuiteLayout =
   result = defaultAmeLayout(mitmKems)
@@ -61,7 +61,7 @@ proc mitmTier(L: AmeSuiteLayout): AmeMaskTier =
     occupiedAmeMask(L.kdfs.length)))
 
 proc secretBytes(): ByteSeq =
-  for c in secretText:
+  for c in canaryText:
     result.add(uint8(ord(c)))
 
 proc mitmAuth(role: AmeEndpointRole,

@@ -175,16 +175,6 @@ type
     queueMs*: uint16
     creditHint*: uint16
 
-  ## DacReceiveBudget: receiver-advertised sender limits.
-  DacReceiveBudget* {.role: configurator.} = object
-    maxBytes*: uint32
-    maxPackages*: uint16
-    maxGroups*: uint16
-    maxBurst*: uint16
-    ackBudget*: uint16
-    repairBytes*: uint32
-    holdMs*: uint16
-
   ## DacCommitStatus: package receiver status.
   DacCommitStatus* = enum
     dcsRejected = 0x00'u8,

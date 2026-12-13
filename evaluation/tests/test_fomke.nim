@@ -169,8 +169,8 @@ suite "AEAD presets":
     check L.macs.length == 2'u8
     check L.macs.algorithms[0] == amaGimli
     check L.macs.algorithms[1] == amaPoly1305
-    check ameTierCipherSlots(L, t) == 3
-    check ameTierMacSlots(L, t) == 2
+    check ameFamilySlots(L.ciphers, t.masks[afCipher]) == 3
+    check ameFamilySlots(L.macs, t.masks[afMac]) == 2
     ## 24 bytes of XChaCha nonce, 16 of AES counter, 24 of Gimli, then one
     ## 32-byte key for each of the five slots. The old code carried exactly
     ## those five keys in a 160-byte block.

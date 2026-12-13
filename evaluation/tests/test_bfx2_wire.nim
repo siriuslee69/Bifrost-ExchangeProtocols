@@ -5,6 +5,7 @@
 import std/[json, os, strutils, unittest]
 
 import bifrost_exchange_protocols
+import ../../src/protocols/byte_codec
 
 proc hexNibble(c: char): int =
   if c >= '0' and c <= '9':
@@ -60,24 +61,20 @@ proc swapFirstTwoObjectFields(packet: var ByteSeq): bool =
     suffix: ByteSeq
   if packet.len < 7 or packet[0] != uint8(bfxWtObject):
     return false
-  if not readU32(packet, 1, rawLen):
-    return false
+  rawLen = readU32Le(packet, 1)
   if packet.len != rawStart + int(rawLen):
     return false
-  if not readU16(packet, rawStart, fieldCount):
-    return false
+  fieldCount = readU16Le(packet, rawStart)
   if fieldCount < 2:
     return false
   firstStart = rawStart + 2
   if firstStart + 8 > packet.len:
     return false
-  if not readU32(packet, firstStart + 4, firstLen):
-    return false
+  firstLen = readU32Le(packet, firstStart + 4)
   firstEnd = firstStart + 8 + int(firstLen)
   if firstEnd + 8 > packet.len:
     return false
-  if not readU32(packet, firstEnd + 4, secondLen):
-    return false
+  secondLen = readU32Le(packet, firstEnd + 4)
   secondEnd = firstEnd + 8 + int(secondLen)
   if secondEnd > packet.len:
     return false
@@ -139,7 +136,7 @@ suite "BFX2 Wire":
       packet: ByteSeq
       d: Answer[JsonNode]
     child = encodeJsonNodePacket(newJString("value"))
-    writeU32(raw, uint32(child.len))
+    appendU32Le(raw, uint32(child.len))
     raw.add(child)
     packet = encodeValuePacket(bfxWtOption, raw)
     d = decodeJsonNodePacket(packet)
@@ -152,7 +149,7 @@ suite "BFX2 Wire":
       raw: ByteSeq = @[]
       packet: ByteSeq
       d: Answer[JsonNode]
-    writeU64(raw, high(uint64))
+    appendU64Le(raw, high(uint64))
     packet = encodeValuePacket(bfxWtU64, raw)
     d = decodeJsonNodePacket(packet)
     check not d.ok
@@ -164,7 +161,7 @@ suite "BFX2 Wire":
       raw: ByteSeq = @[]
       packet: ByteSeq
       d: Answer[JsonNode]
-    writeU16(raw, 7'u16)
+    appendU16Le(raw, 7'u16)
     raw.add(0'u8)
     packet = encodeValuePacket(bfxWtU16, raw)
     d = decodeJsonNodePacket(packet)
@@ -177,7 +174,7 @@ suite "BFX2 Wire":
       raw: ByteSeq = @[]
       packet: ByteSeq
       d: Answer[JsonNode]
-    writeU64(raw, 0x3ff0000000000000'u64)
+    appendU64Le(raw, 0x3ff0000000000000'u64)
     raw.add(0'u8)
     packet = encodeValuePacket(bfxWtF64, raw)
     d = decodeJsonNodePacket(packet)
@@ -277,22 +274,22 @@ suite "BFX2 Wire":
   test "envelope roundtrip":
     var
       payload: ByteSeq = @[1'u8, 2'u8, 3'u8, 4'u8]
-      d: tuple[ok: bool, header: BfxHeader, payload: ByteSeq, err: string]
+      d: Answer[BfxEnvelope]
       bs: ByteSeq
     bs = encodeBfxEnvelope(410'u16, 1'u16, payload, bfxFlagChecksum)
     d = decodeBfxEnvelope(bs)
     check d.ok
-    check d.header.schemaId == 410'u16
-    check d.payload == payload
+    check d.value.header.schemaId == 410'u16
+    check d.value.payload == payload
 
   # {.testKind: tkEdgeCase.}
   test "checksum envelope accepts an empty payload":
     var
-      d: tuple[ok: bool, header: BfxHeader, payload: ByteSeq, err: string]
+      d: Answer[BfxEnvelope]
     d = decodeBfxEnvelope(encodeBfxEnvelope(414'u16, 1'u16, @[],
       bfxFlagChecksum))
     check d.ok
-    check d.payload.len == 0
+    check d.value.payload.len == 0
 
   # {.testKind: tkUnit.}
   test "generic vector is stable":
@@ -310,15 +307,15 @@ suite "BFX2 Wire":
     check bytesToHex(packet) == packetHex
     let dec = decodeBfxEnvelope(parseHexBytes(packetHex))
     check dec.ok
-    check dec.header.schemaId == uint16(meta["schemaId"].getInt())
-    check dec.payload == payload
+    check dec.value.header.schemaId == uint16(meta["schemaId"].getInt())
+    check dec.value.payload == payload
 
   # {.testKind: tkEdgeCase.}
   test "envelope checksum rejects checksum and payload changes":
     var
       payload: ByteSeq = @[7'u8, 8'u8, 9'u8]
       bs: ByteSeq
-      d: tuple[ok: bool, header: BfxHeader, payload: ByteSeq, err: string]
+      d: Answer[BfxEnvelope]
     bs = encodeBfxEnvelope(411'u16, 1'u16, payload, bfxFlagChecksum)
     bs[16] = bs[16] xor 0x01'u8
     d = decodeBfxEnvelope(bs)
@@ -335,7 +332,7 @@ suite "BFX2 Wire":
     var
       payload: ByteSeq = @[7'u8, 8'u8, 9'u8]
       bs: ByteSeq
-      d: tuple[ok: bool, header: BfxHeader, payload: ByteSeq, err: string]
+      d: Answer[BfxEnvelope]
     bs = encodeBfxEnvelope(412'u16, 1'u16, payload)
     check bs[16] == 0'u8
     check bs[17] == 0'u8
@@ -358,7 +355,7 @@ suite "BFX2 Wire":
       parent: JsonNode
       d: Answer[JsonNode]
       i: int = 0
-    writeU32(raw, uint32(bfxMaxCollectionEntries) + 1'u32)
+    appendU32Le(raw, uint32(bfxMaxCollectionEntries) + 1'u32)
     packet = encodeValuePacket(bfxWtSeq, raw)
     d = decodeJsonNodePacket(packet)
     check not d.ok
@@ -377,7 +374,7 @@ suite "BFX2 Wire":
     var
       payload: ByteSeq = @[11'u8, 12'u8, 13'u8]
       bs: ByteSeq
-      d: tuple[ok: bool, header: BfxHeader, payload: ByteSeq, err: string]
+      d: Answer[BfxEnvelope]
     bs = encodeBfxEnvelope(412'u16, 1'u16, payload)
     bs.setLen(bs.len - 1)
     d = decodeBfxEnvelope(bs)

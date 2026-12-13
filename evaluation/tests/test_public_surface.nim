@@ -46,6 +46,13 @@ suite "protocol descriptors name themselves":
     ## layer, so a peer cannot answer one with the other.
     check session.protocolId != ame.protocolId
     check dac.protocolId != ame.protocolId
+    ## What a reader of the list learns from each: which layer encrypts, and
+    ## that the oldest version it still speaks is not newer than its own.
+    check ame.capabilities.supportsEncryption
+    check session.capabilities.supportsEncryption
+    check not dac.capabilities.supportsEncryption
+    for d in [ame, session, dac]:
+      check d.minVersion <= d.version
 
 suite "DAC body length and class naming":
   # {.testKind: tkUnit.}

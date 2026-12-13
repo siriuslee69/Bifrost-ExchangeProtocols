@@ -26,11 +26,11 @@ suite "server":
   test "a mail arrives whole, with its dots taken back out":
     var
       S = initSmtpServer("mx.example.org")
-      r = S.talk("EHLO a\r\nMAIL FROM:<x@a.net>\r\nRCPT TO:<y@example.org>\r\nDATA\r\n")
+      r = S.talk("EHLO a\r\nMAIL FROM:<x@example.com>\r\nRCPT TO:<y@example.org>\r\nDATA\r\n")
     check r.reply.endsWith("354 end with a line holding only a dot\r\n")
     r = S.talk("Subject: hi\r\n\r\n..dot\r\nline\r\n.\r\n")
     check r.mails.len == 1
-    check r.mails[0].mailFrom == "x@a.net"
+    check r.mails[0].mailFrom == "x@example.com"
     check r.mails[0].recipients == @["y@example.org"]
     check r.mails[0].data == "Subject: hi\r\n\r\n.dot\r\nline\r\n"
     check r.reply == "250 kept\r\n"

@@ -303,24 +303,6 @@ proc dropOldestBuffered(F: var RelaySuperFastUdp): int {.role: actor,
   F.droppedTotal = F.droppedTotal + 1'u64
   result = 1
 
-proc bufferForNas(F: var RelaySuperFastUdp, item: UdpForwardOut): int {.role: actor,
-    tag: "relay|udp".} =
-  ## F/item: one datagram held for a NAS that is not answering, and how many
-  ## older ones had to be given up to hold it.
-  ##
-  ## A datagram larger than the whole buffer is refused outright rather than
-  ## emptying the buffer to fail anyway.
-  if F.cfg.bufferDatagrams == 0 or item.payload.len > F.cfg.bufferBytes:
-    F.droppedTotal = F.droppedTotal + 1'u64
-    return 1
-  while F.buffer.len >= F.cfg.bufferDatagrams and F.buffer.len > 0:
-    result = result + dropOldestBuffered(F)
-  while F.bufferBytes + item.payload.len > F.cfg.bufferBytes and
-      F.buffer.len > 0:
-    result = result + dropOldestBuffered(F)
-  discard F.buffer.addLast(item)
-  F.bufferBytes = F.bufferBytes + item.payload.len
-
 proc releaseSlot(F: var RelaySuperFastUdp, i: int) {.role: actor,
     tag: "relay|udp".} =
   ## F/i: one client's slot returned to the pool.
@@ -455,39 +437,6 @@ proc hostIsFull(F: RelaySuperFastUdp, host: string): bool {.role: parser,
     i = i + 1
   result = n >= F.cfg.maxClientsPerHost
 
-proc slotForClient(F: var RelaySuperFastUdp, client: transport_types.TransportAddress,
-    nowMs: uint64, vip: bool = false): int {.role: actor, tag: "relay|udp".} =
-  ## F/client/nowMs: the client's slot, opening one if this is the first time
-  ## it has been seen. -1 means the table is full and the datagram is dropped.
-  ## vip: this client is VIP and the relay is congested; when the table is full
-  ## it takes the place of the quietest ordinary client instead of being refused.
-  ##
-  ## Dropping when full is the honest answer. The alternative -- evicting
-  ## somebody to make room -- lets a stranger sending from many addresses push
-  ## real clients out, which is a worse failure than refusing the stranger.
-  result = F.index.getOrDefault(client, -1)
-  if result >= 0:
-    F.slots[result].lastSeenMs = nowMs
-    return
-  reapForNewcomer(F, nowMs)
-  if not vip and F.usedSlots >= F.cfg.maxClients:
-    return -1
-  if not vip and hostIsFull(F, client.host):
-    return -1
-  result = freeSlotIndex(F)
-  if result < 0 and vip:
-    result = stalestPlainSlot(F)
-    if result >= 0:
-      releaseSlot(F, result)
-  if result < 0:
-    return
-  F.usedSlots = F.usedSlots + 1
-  F.slots[result].client = client
-  F.slots[result].hostKey = hostGroupKey(client.host)
-  F.slots[result].lastSeenMs = nowMs
-  F.slots[result].inUse = true
-  F.index[client] = result
-
 proc drainBuffer(F: var RelaySuperFastUdp, S: var UdpForwardStep) {.role: actor,
     tag: "relay|udp".} =
   ## F/S: everything held for the NAS: the VIP box first, then the rest, each
@@ -568,35 +517,6 @@ proc congested(F: RelaySuperFastUdp, nowMs: uint64): bool {.role: parser,
   result = F.brake != 0'u8 or F.usedSlots >= F.cfg.maxClients or
     nasIsAway(F, nowMs)
 
-proc vipsMatter(F: RelaySuperFastUdp, client: transport_types.TransportAddress,
-    nowMs: uint64): bool {.role: parser, tag: "relay|udp", inline.} =
-  ## F/client/nowMs: true when the relay is congested AND this client is VIP.
-  ## The list is not looked at when nothing is congested, or when it is empty.
-  result = F.cfg.vipSlots > 0 and congested(F, nowMs) and isVip(F, client)
-
-proc bufferVipForNas(F: var RelaySuperFastUdp, item: UdpForwardOut): int {.
-    role: actor, tag: "relay|udp".} =
-  ## F/item: a VIP datagram held for a NAS that is not answering, in the VIP
-  ## box. Returns 1 when it (or an older VIP datagram) was given up.
-  if F.cfg.vipBufferDatagrams == 0 or item.payload.len > F.cfg.bufferBytes:
-    F.droppedTotal = F.droppedTotal + 1'u64
-    return 1
-  if F.vipBuffer.isFull:
-    F.droppedTotal = F.droppedTotal + 1'u64
-    result = 1
-  discard F.vipBuffer.addLast(item)
-
-proc clientMayReach(F: RelaySuperFastUdp, client: transport_types.TransportAddress): bool {.
-    role: parser.} =
-  ## F/client: the operator's list decides for this client's address. Text
-  ## is turned into the compact form per datagram, which is only paid while a
-  ## restriction is set: the default rmOpen never gets here.
-  var
-    src: Answer[SourceAddr] = sourceOfAddress(client)
-  if not src.ok:
-    return false
-  result = filterAllows(F.restriction, F.filter, src.value)
-
 proc setSuperFastBrake*(F: var RelaySuperFastUdp, level: uint8): tuple[
     ok: bool, err: string] {.role: actor, tag: "appApi|relay|udp".} =
   ## F/level: the operator's slow-down for ALL clients at once, 0 (go ham)
@@ -618,6 +538,86 @@ proc setSuperFastBrake*(F: var RelaySuperFastUdp, level: uint8): tuple[
   F.brakeWindowMs = 0'u64
   F.brakeCount = 0
   result = (ok: true, err: "")
+
+proc vipsMatter(F: RelaySuperFastUdp, client: transport_types.TransportAddress,
+    nowMs: uint64): bool {.role: parser, tag: "relay|udp", inline.} =
+  ## F/client/nowMs: true when the relay is congested AND this client is VIP.
+  ## The list is not looked at when nothing is congested, or when it is empty.
+  result = F.cfg.vipSlots > 0 and congested(F, nowMs) and isVip(F, client)
+
+proc bufferVipForNas(F: var RelaySuperFastUdp, item: UdpForwardOut): int {.
+    role: actor, tag: "relay|udp".} =
+  ## F/item: a VIP datagram held for a NAS that is not answering, in the VIP
+  ## box. Returns 1 when it (or an older VIP datagram) was given up.
+  if F.cfg.vipBufferDatagrams == 0 or item.payload.len > F.cfg.bufferBytes:
+    F.droppedTotal = F.droppedTotal + 1'u64
+    return 1
+  if F.vipBuffer.isFull:
+    F.droppedTotal = F.droppedTotal + 1'u64
+    result = 1
+  discard F.vipBuffer.addLast(item)
+
+proc bufferForNas(F: var RelaySuperFastUdp, item: UdpForwardOut): int {.role: actor,
+    tag: "relay|udp".} =
+  ## F/item: one datagram held for a NAS that is not answering, and how many
+  ## older ones had to be given up to hold it.
+  ##
+  ## A datagram larger than the whole buffer is refused outright rather than
+  ## emptying the buffer to fail anyway.
+  if F.cfg.bufferDatagrams == 0 or item.payload.len > F.cfg.bufferBytes:
+    F.droppedTotal = F.droppedTotal + 1'u64
+    return 1
+  while F.buffer.len >= F.cfg.bufferDatagrams and F.buffer.len > 0:
+    result = result + dropOldestBuffered(F)
+  while F.bufferBytes + item.payload.len > F.cfg.bufferBytes and
+      F.buffer.len > 0:
+    result = result + dropOldestBuffered(F)
+  discard F.buffer.addLast(item)
+  F.bufferBytes = F.bufferBytes + item.payload.len
+
+proc slotForClient(F: var RelaySuperFastUdp, client: transport_types.TransportAddress,
+    nowMs: uint64, vip: bool = false): int {.role: actor, tag: "relay|udp".} =
+  ## F/client/nowMs: the client's slot, opening one if this is the first time
+  ## it has been seen. -1 means the table is full and the datagram is dropped.
+  ## vip: this client is VIP and the relay is congested; when the table is full
+  ## it takes the place of the quietest ordinary client instead of being refused.
+  ##
+  ## Dropping when full is the honest answer. The alternative -- evicting
+  ## somebody to make room -- lets a stranger sending from many addresses push
+  ## real clients out, which is a worse failure than refusing the stranger.
+  result = F.index.getOrDefault(client, -1)
+  if result >= 0:
+    F.slots[result].lastSeenMs = nowMs
+    return
+  reapForNewcomer(F, nowMs)
+  if not vip and F.usedSlots >= F.cfg.maxClients:
+    return -1
+  if not vip and hostIsFull(F, client.host):
+    return -1
+  result = freeSlotIndex(F)
+  if result < 0 and vip:
+    result = stalestPlainSlot(F)
+    if result >= 0:
+      releaseSlot(F, result)
+  if result < 0:
+    return
+  F.usedSlots = F.usedSlots + 1
+  F.slots[result].client = client
+  F.slots[result].hostKey = hostGroupKey(client.host)
+  F.slots[result].lastSeenMs = nowMs
+  F.slots[result].inUse = true
+  F.index[client] = result
+
+proc clientMayReach(F: RelaySuperFastUdp, client: transport_types.TransportAddress): bool {.
+    role: parser.} =
+  ## F/client: the operator's list decides for this client's address. Text
+  ## is turned into the compact form per datagram, which is only paid while a
+  ## restriction is set: the default rmOpen never gets here.
+  var
+    src: Answer[SourceAddr] = sourceOfAddress(client)
+  if not src.ok:
+    return false
+  result = filterAllows(F.restriction, F.filter, src.value)
 
 proc brakeAllows(F: var RelaySuperFastUdp, nowMs: uint64): bool {.role: parser,
     tag: "relay|udp".} =

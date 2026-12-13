@@ -1,436 +1,261 @@
-## -----------------------------------------------------
-## BFX2 Reader <- little-endian readers and value decode
-## -----------------------------------------------------
+## ======================================================================
+## | BFX2 Reader <- bytes a stranger wrote, back into JSON values         |
+## |--------------------------------------------------------------------|
+## | envelope   magic 4 | format 2 | schema 2 | schema version 2 |        |
+## |            flags 2 | payload length 4 | checksum 4 | payload         |
+## | packet     wire type 1 | length 4 | that many bytes                  |
+## | object     count 2, then per field:                                  |
+## |            id 2 | wire type 1 | zero 1 | length 4 |                  |
+## |            name length 2 | name | value                              |
+## | sequence   count 4, then per item: length 4 | packet                 |
+## | option     0x00, or 0x01 | length 4 | packet                         |
+## |                                                                      |
+## | Every number is little-endian. Every length is compared with the     |
+## | bytes that are there before it is used, and nothing may be left over.|
+## ======================================================================
 
 import std/json
 
 import ../types
+import ../byte_codec
 import ./types
 import ./errors
 import ./checksum
 import runePragmas
 import protocols/containers/answer
 
-proc hashFieldId(k: string): uint16 {.gcsafe, role: helper.} =
-  ## hashFieldId: rebuild one canonical object-field id from its key bytes.
-  var
-    h: uint32 = 2166136261'u32
-    i: int = 0
-  while i < k.len:
-    h = h xor uint32(uint8(k[i]))
-    h = h * 16777619'u32
-    i.inc
-  result = uint16(h and 0xFFFF'u32)
+const
+  packetHeadLen = 5
+    ## wire type (1) | length (4)
+  fieldHeadLen = 8
+    ## id (2) | wire type (1) | zero (1) | length (4)
 
-proc readU16*(bs: ByteSeq, o: int, v: var uint16): bool {.gcsafe, role: actor.} =
-  ## readU16: read 16.
-  var
-    b0: uint16
-    b1: uint16
-  if o < 0 or o + 2 > bs.len:
-    return false
-  b0 = uint16(bs[o])
-  b1 = uint16(bs[o + 1])
-  v = b0 or (b1 shl 8)
-  result = true
+type
+  BfxPacket {.role: preparedData.} = tuple
+    ## One value as it stands on the wire: its type and its own bytes.
+    wt: BfxWireType
+    raw: ByteSeq
 
-proc readU32*(bs: ByteSeq, o: int, v: var uint32): bool {.gcsafe, role: actor.} =
-  ## readU32: read 32.
-  var
-    b0: uint32
-    b1: uint32
-    b2: uint32
-    b3: uint32
-  if o < 0 or o + 4 > bs.len:
-    return false
-  b0 = uint32(bs[o])
-  b1 = uint32(bs[o + 1])
-  b2 = uint32(bs[o + 2])
-  b3 = uint32(bs[o + 3])
-  v = b0 or (b1 shl 8) or (b2 shl 16) or (b3 shl 24)
-  result = true
+  BfxObjectField {.role: preparedData.} = tuple
+    ## One field of an object, read up to its value. `next`: where the
+    ## following field starts.
+    id: uint16
+    name: string
+    packet: BfxPacket
+    next: int
 
-proc readU64*(bs: ByteSeq, o: int, v: var uint64): bool {.gcsafe, role: actor.} =
-  ## readU64: read 64.
-  var
-    x0: uint64
-    x1: uint64
-    x2: uint64
-    x3: uint64
-    x4: uint64
-    x5: uint64
-    x6: uint64
-    x7: uint64
-  if o < 0 or o + 8 > bs.len:
-    return false
-  x0 = uint64(bs[o])
-  x1 = uint64(bs[o + 1])
-  x2 = uint64(bs[o + 2])
-  x3 = uint64(bs[o + 3])
-  x4 = uint64(bs[o + 4])
-  x5 = uint64(bs[o + 5])
-  x6 = uint64(bs[o + 6])
-  x7 = uint64(bs[o + 7])
-  v = x0 or (x1 shl 8) or (x2 shl 16) or (x3 shl 24) or
-    (x4 shl 32) or (x5 shl 40) or (x6 shl 48) or (x7 shl 56)
-  result = true
+  BfxEnvelope* {.role: preparedData.} = tuple
+    ## A checked envelope: its header and its payload, still encoded.
+    header: BfxHeader
+    payload: ByteSeq
 
-proc bytesToStr(bs: ByteSeq): string {.gcsafe, role: helper.} =
-  ## bytesToStr: build bytes to str.
-  var
-    s: string
-    i: int = 0
-  s = newString(bs.len)
-  while i < bs.len:
-    s[i] = char(bs[i])
-    i.inc
-  result = s
+proc bad(err: string): Answer[JsonNode] {.gcsafe, role: helper.} =
+  ## err: why a value was refused. The value beside it is a JSON null, never nil.
+  result = Answer[JsonNode](ok: false, value: newJNull(), err: err)
 
-proc jsonIntNodeFromUint64(v: uint64): Answer[JsonNode] {.gcsafe, role: helper.} =
-  ## jsonIntNodeFromUint64: reject one unsigned integer that does not fit host JSON ints.
-  if v > uint64(high(int)):
-    return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrIntegerOutOfRange)
-  result = answer(newJInt(int(v)))
+proc widthOf(wt: BfxWireType): int {.gcsafe, role: parser.} =
+  ## wt: how many bytes a value of that type has, -1 when it varies.
+  case wt
+  of bfxWtU8, bfxWtI8, bfxWtBool: result = 1
+  of bfxWtU16, bfxWtI16: result = 2
+  of bfxWtU32, bfxWtI32, bfxWtF32: result = 4
+  of bfxWtU64, bfxWtI64, bfxWtF64, bfxWtEnum: result = 8
+  else: result = -1
 
-proc jsonIntNodeFromInt64(v: int64): Answer[JsonNode] {.gcsafe, role: helper.} =
-  ## jsonIntNodeFromInt64: reject one signed integer that does not fit host JSON ints.
-  when sizeof(int) < sizeof(int64):
-    if v < int64(low(int)) or v > int64(high(int)):
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrIntegerOutOfRange)
-  result = answer(newJInt(int(v)))
-
-proc parseJsonNodeFromRaw(wt: BfxWireType, raw: ByteSeq, depth: int = 0): Answer[JsonNode] {.gcsafe, role: parser.}
-  ## parseJsonNodeFromRaw: parse JSON node from raw.
-
-proc parsePacket(bs: ByteSeq): tuple[ok: bool, wt: BfxWireType, raw: ByteSeq, err: string] {.gcsafe, role: parser.} =
-  ## parsePacket: parse packet.
+proc lengthAt(A: ByteSeq, o: int): int {.gcsafe, role: sanitizer.} =
+  ## A/o: the length written at `o` -> how long the part after it is, or -1 when
+  ## that part does not lie inside `A`.
   var
     l: uint32 = 0'u32
-    wtRaw: uint8 = 0'u8
-  if bs.len < 5:
-    return (false, bfxWtUnknown, @[], bfxErrTruncated)
-  wtRaw = bs[0]
-  if wtRaw > uint8(ord(high(BfxWireType))):
-    return (false, bfxWtUnknown, @[], bfxErrInvalidWireType)
-  if not readU32(bs, 1, l):
-    return (false, bfxWtUnknown, @[], bfxErrTruncated)
-  if l > uint32(bfxMaxValuePacketBytes):
-    return (false, bfxWtUnknown, @[], bfxErrResourceLimit)
-  if int(l) != bs.len - 5:
-    return (false, bfxWtUnknown, @[], bfxErrTruncated)
-  result.ok = true
-  result.wt = BfxWireType(wtRaw)
-  result.raw = bs[5 .. ^1]
+  if o < 0 or o + 4 > A.len:
+    return -1
+  l = readU32Le(A, o)
+  if uint64(l) > uint64(A.len - o - 4):
+    return -1
+  result = int(l)
 
-proc fieldInOrder(hasPrev: bool, prevId: uint16, prevName: string,
-    id: uint16, name: string): bool {.gcsafe, role: parser.} =
-  ## hasPrev/prevId/prevName/id/name: object fields are sorted by id, then
-  ## by name among equal ids, each exactly once; the first is always fine.
-  result = not hasPrev or id > prevId or
-    (id == prevId and cmp(name, prevName) > 0)
+proc intNode(v: int64): Answer[JsonNode] {.gcsafe, role: parser.} =
+  ## v: a number -> its JSON value, refused when this machine's `int` is smaller.
+  if v < int64(low(int)) or v > int64(high(int)):
+    return bad(bfxErrIntegerOutOfRange)
+  result = answer(newJInt(int(v)))
+
+proc uintNode(v: uint64): Answer[JsonNode] {.gcsafe, role: parser.} =
+  ## v: a number without a sign; JSON integers here have one.
+  if v > uint64(high(int64)):
+    return bad(bfxErrIntegerOutOfRange)
+  result = intNode(int64(v))
+
+proc parsePacket(bs: ByteSeq): Answer[BfxPacket] {.gcsafe, role: parser.} =
+  ## bs: exactly one packet, no byte more.
+  if bs.len < packetHeadLen:
+    return refuse[BfxPacket](bfxErrTruncated)
+  if bs[0] > uint8(ord(high(BfxWireType))):
+    return refuse[BfxPacket](bfxErrInvalidWireType)
+  if readU32Le(bs, 1) > uint32(bfxMaxValuePacketBytes):
+    return refuse[BfxPacket](bfxErrResourceLimit)
+  if lengthAt(bs, 1) != bs.len - packetHeadLen:
+    return refuse[BfxPacket](bfxErrTruncated)
+  result = answer((wt: BfxWireType(bs[0]), raw: bs[packetHeadLen .. ^1]))
+
+proc valueOf(wt: BfxWireType, raw: ByteSeq, depth: int = 0): Answer[JsonNode] {.
+    gcsafe, role: parser.}
+  ## wt/raw/depth: one value's type and bytes, and how many values it lies in.
+
+proc packetValue(bs: ByteSeq, depth: int): Answer[JsonNode] {.gcsafe, role: parser.} =
+  ## bs/depth: one packet -> its value.
+  var
+    p: Answer[BfxPacket] = parsePacket(bs)
+  if not p.ok:
+    return bad(p.err)
+  result = valueOf(p.value.wt, p.value.raw, depth)
+
+proc fieldAt(raw: ByteSeq, o: int): Answer[BfxObjectField] {.gcsafe,
+    role: parser.} =
+  ## raw/o: an object's bytes and where a field starts. The name must hash to
+  ## the id in front of it.
+  var
+    f: BfxObjectField = default(BfxObjectField)
+    l: int = 0
+    at: int = o + fieldHeadLen
+    nameLen: int = 0
+  if at > raw.len or raw[o + 3] != 0'u8:
+    return refuse[BfxObjectField](bfxErrInvalidObjectField)
+  if raw[o + 2] > uint8(ord(high(BfxWireType))):
+    return refuse[BfxObjectField](bfxErrInvalidWireType)
+  l = lengthAt(raw, o + 4)
+  if l < 2:
+    return refuse[BfxObjectField](bfxErrInvalidObjectField)
+  f.id = readU16Le(raw, o)
+  nameLen = int(readU16Le(raw, at))
+  if 2 + nameLen > l:
+    return refuse[BfxObjectField](bfxErrInvalidObjectField)
+  f.next = at + l
+  f.name = readText(raw, at + 2, nameLen)
+  f.packet = (wt: BfxWireType(raw[o + 2]), raw: raw[at + 2 + nameLen ..< f.next])
+  if hashFieldId(f.name) != f.id:
+    return refuse[BfxObjectField](bfxErrInvalidObjectField)
+  result = answer(f)
 
 proc parseObject(raw: ByteSeq, depth: int): Answer[JsonNode] {.gcsafe, role: parser.} =
-  ## parseObject: parse object.
+  ## raw/depth: an object. Its fields are sorted by id, and by name among equal
+  ## ids, each exactly once, so one object has one spelling.
   var
-    c: uint16 = 0'u16
-    i: int = 0
-    o: int = 0
-    fieldId: uint16
-    wtRaw: uint8
-    reserved: uint8
-    l: uint32
-    keyLen: uint16
-    keyBs: ByteSeq = @[]
-    keyName: string = ""
-    prevKeyName: string = ""
-    prevFieldId: uint16 = 0'u16
-    hasPrevField: bool = false
-    valueRaw: ByteSeq = @[]
-    child: Answer[JsonNode]
-    childWt: BfxWireType
-  result.value = newJObject()
+    f: Answer[BfxObjectField] = default(Answer[BfxObjectField])
+    last: tuple[id: uint16, name: string] = (0'u16, "")
+    child: Answer[JsonNode] = default(Answer[JsonNode])
+    node: JsonNode = newJObject()
+    o: int = 2
   if raw.len < 2:
-    return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidObjectField)
-  if not readU16(raw, 0, c):
-    return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidObjectField)
-  if int(c) > bfxMaxCollectionEntries:
-    return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrResourceLimit)
-  o = 2
-  i = 0
-  while i < int(c):
-    if o + 8 > raw.len:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidObjectField)
-    if not readU16(raw, o, fieldId):
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidObjectField)
-    wtRaw = raw[o + 2]
-    reserved = raw[o + 3]
-    if reserved != 0'u8:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidObjectField)
-    if wtRaw > uint8(ord(high(BfxWireType))):
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidWireType)
-    if not readU32(raw, o + 4, l):
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidObjectField)
-    o = o + 8
-    if o + int(l) > raw.len:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidObjectField)
-    valueRaw = raw[o ..< o + int(l)]
-    if valueRaw.len < 2:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidObjectField)
-    if not readU16(valueRaw, 0, keyLen):
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidObjectField)
-    if 2 + int(keyLen) > valueRaw.len:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidObjectField)
-    keyBs = valueRaw[2 ..< 2 + int(keyLen)]
-    keyName = bytesToStr(keyBs)
-    if hashFieldId(keyName) != fieldId:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidObjectField)
-    if not fieldInOrder(hasPrevField, prevFieldId, prevKeyName, fieldId,
-        keyName):
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidObjectField)
-    prevFieldId = fieldId
-    prevKeyName = keyName
-    hasPrevField = true
-    childWt = BfxWireType(wtRaw)
-    child = parseJsonNodeFromRaw(childWt, valueRaw[2 + int(keyLen) .. ^1],
-      depth + 1)
+    return bad(bfxErrInvalidObjectField)
+  if int(readU16Le(raw, 0)) > bfxMaxCollectionEntries:
+    return bad(bfxErrResourceLimit)
+  for i in 0 ..< int(readU16Le(raw, 0)):
+    f = fieldAt(raw, o)
+    if not f.ok:
+      return bad(f.err)
+    if i > 0 and (f.value.id, f.value.name) <= last:
+      return bad(bfxErrInvalidObjectField)
+    last = (f.value.id, f.value.name)
+    child = valueOf(f.value.packet.wt, f.value.packet.raw, depth + 1)
     if not child.ok:
       return child
-    result.value[keyName] = child.value
-    o = o + int(l)
-    i.inc
+    node[f.value.name] = child.value
+    o = f.value.next
   if o != raw.len:
-    return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidObjectField)
-  result.ok = true
+    return bad(bfxErrInvalidObjectField)
+  result = answer(node)
 
 proc parseSeq(raw: ByteSeq, depth: int): Answer[JsonNode] {.gcsafe, role: parser.} =
-  ## parseSeq: parse seq.
+  ## raw/depth: a sequence. Each item has a length and a packet.
   var
-    count: uint32 = 0'u32
-    i: int = 0
-    o: int = 0
-    l: uint32 = 0'u32
-    packet: tuple[ok: bool, wt: BfxWireType, raw: ByteSeq, err: string]
-    child: Answer[JsonNode]
+    child: Answer[JsonNode] = default(Answer[JsonNode])
+    node: JsonNode = newJArray()
+    l: int = 0
+    o: int = 4
   if raw.len < 4:
-    return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidSequenceField)
-  if not readU32(raw, 0, count):
-    return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidSequenceField)
-  if count > uint32(bfxMaxCollectionEntries):
-    return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrResourceLimit)
-  result.value = newJArray()
-  o = 4
-  i = 0
-  while i < int(count):
-    if o + 4 > raw.len:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidSequenceField)
-    if not readU32(raw, o, l):
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidSequenceField)
-    o = o + 4
-    if o + int(l) > raw.len:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidSequenceField)
-    packet = parsePacket(raw[o ..< o + int(l)])
-    if not packet.ok:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: packet.err)
-    child = parseJsonNodeFromRaw(packet.wt, packet.raw, depth + 1)
+    return bad(bfxErrInvalidSequenceField)
+  if readU32Le(raw, 0) > uint32(bfxMaxCollectionEntries):
+    return bad(bfxErrResourceLimit)
+  for i in 0 ..< int(readU32Le(raw, 0)):
+    l = lengthAt(raw, o)
+    if l < 0:
+      return bad(bfxErrInvalidSequenceField)
+    child = packetValue(raw[o + 4 ..< o + 4 + l], depth + 1)
     if not child.ok:
       return child
-    result.value.add(child.value)
-    o = o + int(l)
-    i.inc
+    node.add(child.value)
+    o = o + 4 + l
   if o != raw.len:
-    return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidSequenceField)
-  result.ok = true
+    return bad(bfxErrInvalidSequenceField)
+  result = answer(node)
 
 proc parseOption(raw: ByteSeq, depth: int): Answer[JsonNode] {.gcsafe, role: parser.} =
-  ## parseOption: parse option.
-  var
-    hasValue: uint8 = 0'u8
-    l: uint32 = 0'u32
-    packet: tuple[ok: bool, wt: BfxWireType, raw: ByteSeq, err: string]
-    child: Answer[JsonNode]
-  if raw.len < 1:
-    return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidOptionField)
-  hasValue = raw[0]
-  if hasValue > 1'u8:
-    return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidOptionField)
-  if hasValue == 0'u8:
-    if raw.len != 1:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidOptionField)
+  ## raw/depth: nothing (one zero byte), or a one and a value.
+  if raw == @[0'u8]:
     return answer(newJNull())
-  if raw.len < 5:
-    return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidOptionField)
-  if not readU32(raw, 1, l):
-    return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidOptionField)
-  if int(l) != raw.len - 5:
-    return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidOptionField)
-  packet = parsePacket(raw[5 .. ^1])
-  if not packet.ok:
-    return Answer[JsonNode](ok: false, value: newJNull(), err: packet.err)
-  child = parseJsonNodeFromRaw(packet.wt, packet.raw, depth + 1)
-  if not child.ok:
-    return child
-  result = child
+  if raw.len < packetHeadLen or raw[0] != 1'u8 or
+      lengthAt(raw, 1) != raw.len - packetHeadLen:
+    return bad(bfxErrInvalidOptionField)
+  result = packetValue(raw[packetHeadLen .. ^1], depth + 1)
 
-proc parseJsonNodeFromRaw(wt: BfxWireType, raw: ByteSeq, depth: int = 0): Answer[JsonNode] {.gcsafe, role: parser.} =
-  ## parseJsonNodeFromRaw: parse JSON node from raw.
-  var
-    u64v: uint64 = 0'u64
-    i64v: int64 = 0'i64
-    f64v: float64 = 0.0
-    f32v: float32 = 0.0'f32
-    u32v: uint32 = 0'u32
-    u16v: uint16 = 0'u16
+proc valueOf(wt: BfxWireType, raw: ByteSeq, depth: int = 0): Answer[JsonNode] =
   if depth > bfxMaxNestingDepth:
-    return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrResourceLimit)
+    return bad(bfxErrResourceLimit)
+  if widthOf(wt) >= 0 and raw.len != widthOf(wt):
+    return bad(bfxErrTruncated)
   case wt
   of bfxWtBool:
-    if raw.len != 1:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrTruncated)
     if raw[0] > 1'u8:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidBoolField)
-    result.ok = true
-    result.value = newJBool(raw[0] != 0'u8)
-  of bfxWtU8:
-    if raw.len != 1:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrTruncated)
-    result = jsonIntNodeFromUint64(uint64(raw[0]))
-  of bfxWtU16:
-    if raw.len != 2:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrTruncated)
-    if not readU16(raw, 0, u16v):
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrTruncated)
-    result = jsonIntNodeFromUint64(uint64(u16v))
-  of bfxWtU32:
-    if raw.len != 4:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrTruncated)
-    if not readU32(raw, 0, u32v):
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrTruncated)
-    result = jsonIntNodeFromUint64(uint64(u32v))
-  of bfxWtU64, bfxWtEnum:
-    if raw.len != 8:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrTruncated)
-    if not readU64(raw, 0, u64v):
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrTruncated)
-    result = jsonIntNodeFromUint64(u64v)
-  of bfxWtI64:
-    if raw.len != 8:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrTruncated)
-    if not readU64(raw, 0, u64v):
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrTruncated)
-    i64v = cast[int64](u64v)
-    result = jsonIntNodeFromInt64(i64v)
-  of bfxWtI32:
-    if raw.len != 4:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrTruncated)
-    if not readU32(raw, 0, u32v):
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrTruncated)
-    result = jsonIntNodeFromInt64(int64(cast[int32](u32v)))
-  of bfxWtI16:
-    if raw.len != 2:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrTruncated)
-    if not readU16(raw, 0, u16v):
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrTruncated)
-    result = jsonIntNodeFromInt64(int64(cast[int16](u16v)))
-  of bfxWtI8:
-    if raw.len != 1:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrTruncated)
-    result = jsonIntNodeFromInt64(int64(cast[int8](raw[0])))
-  of bfxWtF64:
-    if raw.len != 8:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrTruncated)
-    if not readU64(raw, 0, u64v):
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrTruncated)
-    f64v = cast[float64](u64v)
-    result.ok = true
-    result.value = newJFloat(f64v)
-  of bfxWtF32:
-    if raw.len != 4:
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrTruncated)
-    if not readU32(raw, 0, u32v):
-      return Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrTruncated)
-    f32v = cast[float32](u32v)
-    result.ok = true
-    result.value = newJFloat(float64(f32v))
-  of bfxWtBytes:
-    result.ok = true
-    result.value = %bytesToStr(raw)
-  of bfxWtString:
-    result.ok = true
-    result.value = newJString(bytesToStr(raw))
-  of bfxWtObject:
-    result = parseObject(raw, depth)
-  of bfxWtSeq:
-    result = parseSeq(raw, depth)
-  of bfxWtOption:
-    result = parseOption(raw, depth)
-  else:
-    result = Answer[JsonNode](ok: false, value: newJNull(), err: bfxErrInvalidWireType)
+      return bad(bfxErrInvalidBoolField)
+    result = answer(newJBool(raw[0] == 1'u8))
+  of bfxWtU8: result = uintNode(uint64(raw[0]))
+  of bfxWtU16: result = uintNode(uint64(readU16Le(raw, 0)))
+  of bfxWtU32: result = uintNode(uint64(readU32Le(raw, 0)))
+  of bfxWtU64, bfxWtEnum: result = uintNode(readU64Le(raw, 0))
+  of bfxWtI8: result = intNode(int64(cast[int8](raw[0])))
+  of bfxWtI16: result = intNode(int64(cast[int16](readU16Le(raw, 0))))
+  of bfxWtI32: result = intNode(int64(cast[int32](readU32Le(raw, 0))))
+  of bfxWtI64: result = intNode(cast[int64](readU64Le(raw, 0)))
+  of bfxWtF32: result = answer(newJFloat(float64(cast[float32](readU32Le(raw, 0)))))
+  of bfxWtF64: result = answer(newJFloat(cast[float64](readU64Le(raw, 0))))
+  of bfxWtBytes, bfxWtString: result = answer(newJString(bytesToString(raw)))
+  of bfxWtObject: result = parseObject(raw, depth)
+  of bfxWtSeq: result = parseSeq(raw, depth)
+  of bfxWtOption: result = parseOption(raw, depth)
+  of bfxWtUnknown: result = bad(bfxErrInvalidWireType)
 
 proc decodeJsonNodePacket*(bs: ByteSeq): Answer[JsonNode] {.gcsafe, role: parser.} =
-  ## decodeJsonNodePacket: decode JSON node packet.
-  var
-    packet: tuple[ok: bool, wt: BfxWireType, raw: ByteSeq, err: string]
-  packet = parsePacket(bs)
-  if not packet.ok:
-    return Answer[JsonNode](ok: false, value: newJNull(), err: packet.err)
-  result = parseJsonNodeFromRaw(packet.wt, packet.raw)
+  ## bs: one packet as a JSON value, or why it is none.
+  result = packetValue(bs, 0)
 
-proc decodeBfxEnvelope*(bs: ByteSeq): tuple[ok: bool, header: BfxHeader, payload: ByteSeq, err: string] {.gcsafe, role: parser.} =
-  ## decodeBfxEnvelope: decode BFX envelope.
+proc checksumFits(bs: ByteSeq, H: BfxHeader): bool {.gcsafe, role: parser.} =
+  ## bs/H: the envelope and its header. Without the flag the field must be zero;
+  ## with it, it covers the 16 bytes before it and the whole payload.
+  if (H.flags and bfxFlagChecksum) == 0'u16:
+    return H.headerChecksum == 0'u32
+  result = H.headerChecksum == crc32(bs[0 ..< 16] & bs[bfxHeaderLen .. ^1])
+
+proc decodeBfxEnvelope*(bs: ByteSeq): Answer[BfxEnvelope] {.gcsafe, role: parser.} =
+  ## bs: a whole envelope -> its header and payload, or why it is refused.
   var
-    formatVersion: uint16 = 0'u16
-    schemaId: uint16 = 0'u16
-    schemaVersion: uint16 = 0'u16
-    flags: uint16 = 0'u16
-    payloadLen: uint32 = 0'u32
-    checksumStored: uint32 = 0'u32
-    checksumComputed: uint32 = 0'u32
-    checksumScope: ByteSeq = @[]
-    i: int = 0
+    H: BfxHeader = default(BfxHeader)
   if bs.len == 0:
-    return (false, BfxHeader(), @[], bfxErrEmptyInput)
+    return refuse[BfxEnvelope](bfxErrEmptyInput)
   if bs.len < bfxHeaderLen:
-    return (false, BfxHeader(), @[], bfxErrHeaderTooShort)
-  i = 0
-  while i < bfxMagic.len:
-    if bs[i] != bfxMagic[i]:
-      return (false, BfxHeader(), @[], bfxErrBadMagic)
-    i.inc
-  if not readU16(bs, 4, formatVersion):
-    return (false, BfxHeader(), @[], bfxErrHeaderTooShort)
-  if formatVersion != bfxFormatVersion:
-    return (false, BfxHeader(), @[], bfxErrUnsupportedFormatVersion)
-  if not readU16(bs, 6, schemaId):
-    return (false, BfxHeader(), @[], bfxErrHeaderTooShort)
-  if not readU16(bs, 8, schemaVersion):
-    return (false, BfxHeader(), @[], bfxErrHeaderTooShort)
-  if not readU16(bs, 10, flags):
-    return (false, BfxHeader(), @[], bfxErrHeaderTooShort)
-  if not readU32(bs, 12, payloadLen):
-    return (false, BfxHeader(), @[], bfxErrHeaderTooShort)
-  if not readU32(bs, 16, checksumStored):
-    return (false, BfxHeader(), @[], bfxErrHeaderTooShort)
-  if payloadLen > uint32(bfxMaxEnvelopePayloadBytes):
-    return (false, BfxHeader(), @[], bfxErrResourceLimit)
-  if int(payloadLen) != bs.len - bfxHeaderLen:
-    return (false, BfxHeader(), @[], bfxErrPayloadLengthMismatch)
-  if (flags and bfxFlagChecksum) == 0'u16:
-    if checksumStored != 0'u32:
-      return (false, BfxHeader(), @[], bfxErrChecksumMismatch)
-  else:
-    checksumScope = bs[0 .. 15]
-    if payloadLen > 0'u32:
-      checksumScope.add(bs[bfxHeaderLen .. ^1])
-    checksumComputed = crc32(checksumScope)
-    if checksumStored != checksumComputed:
-      return (false, BfxHeader(), @[], bfxErrChecksumMismatch)
-  result.ok = true
-  result.header.magic = bfxMagic
-  result.header.formatVersion = formatVersion
-  result.header.schemaId = schemaId
-  result.header.schemaVersion = schemaVersion
-  result.header.flags = flags
-  result.header.payloadLen = payloadLen
-  result.header.headerChecksum = checksumStored
-  if payloadLen > 0'u32:
-    result.payload = bs[bfxHeaderLen .. ^1]
+    return refuse[BfxEnvelope](bfxErrHeaderTooShort)
+  if bs[0 ..< bfxMagic.len] != @bfxMagic:
+    return refuse[BfxEnvelope](bfxErrBadMagic)
+  H = BfxHeader(magic: bfxMagic, formatVersion: readU16Le(bs, 4),
+    schemaId: readU16Le(bs, 6), schemaVersion: readU16Le(bs, 8),
+    flags: readU16Le(bs, 10), payloadLen: readU32Le(bs, 12),
+    headerChecksum: readU32Le(bs, 16))
+  if H.formatVersion != bfxFormatVersion:
+    return refuse[BfxEnvelope](bfxErrUnsupportedFormatVersion)
+  if H.payloadLen > uint32(bfxMaxEnvelopePayloadBytes):
+    return refuse[BfxEnvelope](bfxErrResourceLimit)
+  if int(H.payloadLen) != bs.len - bfxHeaderLen:
+    return refuse[BfxEnvelope](bfxErrPayloadLengthMismatch)
+  if not checksumFits(bs, H):
+    return refuse[BfxEnvelope](bfxErrChecksumMismatch)
+  result = answer((header: H, payload: bs[bfxHeaderLen .. ^1]))

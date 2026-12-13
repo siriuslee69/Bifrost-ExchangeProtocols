@@ -6,6 +6,7 @@ import std/[json, monotimes, os, strutils, times]
 
 import bifrost_exchange_protocols
 import runePragmas
+import protocols/containers/answer
 
 type
   BenchConfig = object
@@ -299,7 +300,7 @@ proc benchBfx2Decode(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
     payload = buildPayload(cfg.payloadBytes)
     envelope = encodeBfxEnvelope(0x1201'u16, 1'u16, payload)
   var
-    decoded: tuple[ok: bool, header: BfxHeader, payload: ByteSeq, err: string] = default(tuple[ok: bool, header: BfxHeader, payload: ByteSeq, err: string])
+    decoded: Answer[BfxEnvelope] = default(Answer[BfxEnvelope])
     startedAt: MonoTime = default(MonoTime)
     endedAt: MonoTime = default(MonoTime)
   for _ in 0 ..< cfg.warmup:
@@ -307,16 +308,16 @@ proc benchBfx2Decode(cfg: BenchConfig): BenchResult {.role: orchestrator.} =
     if not decoded.ok:
       raise newException(ValueError, "BFX2 decode benchmark warmup failed: " &
         decoded.err)
-    mixSinkBytes(decoded.payload)
-    mixSinkUint(decoded.payload.len)
+    mixSinkBytes(decoded.value.payload)
+    mixSinkUint(decoded.value.payload.len)
   startedAt = getMonoTime()
   for _ in 0 ..< cfg.iterations:
     decoded = decodeBfxEnvelope(envelope)
     if not decoded.ok:
       raise newException(ValueError, "BFX2 decode benchmark failed: " &
         decoded.err)
-    mixSinkBytes(decoded.payload)
-    mixSinkUint(decoded.payload.len)
+    mixSinkBytes(decoded.value.payload)
+    mixSinkUint(decoded.value.payload.len)
   endedAt = getMonoTime()
   result = initResult("bfx2_decode", cfg, envelope.len, envelope, startedAt, endedAt)
 

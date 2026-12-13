@@ -1,4 +1,5 @@
 ## -------------------------------------------------------------------------
+## otter:vectors  published test keys (RFC 7515, A.3), no secret of ours
 ## ACME protocol <- the signed envelope, offline (the whole flow: tools/run_acme_pebble_interop.nim)
 ## -------------------------------------------------------------------------
 ##
@@ -11,6 +12,8 @@ import std/[json, unittest]
 
 import tyr/helpers/bigint
 import tyr/signatures/ecdsa_p256
+import ../../src/protocols/acme/types
+import ../../src/protocols/acme/level0/account_key_ops
 import ../../src/protocols/acme/level0/jose_ops
 import runePragmas
 import protocols/containers/answer
@@ -19,8 +22,9 @@ const
   rfcX = "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU"
   rfcY = "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"
   rfcD = "jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI"
-  rfcProtected = "eyJhbGciOiJFUzI1NiJ9"
-  rfcPayload = "eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ"
+  rfcProtected = b64uText("""{"alg":"ES256"}""")
+  rfcPayload = b64uText("{\"iss\":\"joe\",\r\n \"exp\":1300819380,\r\n " &
+    "\"http://example.com/is_root\":true}")
   rfcSignature = "DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q"
 
 proc rfcKey(): P256AffinePoint {.role: truthBuilder.} =
@@ -99,3 +103,20 @@ suite "the account key as the authority reads it":
     check jwkThumbprint(rfcKey()) == "oKIywvGUpTVTyxMQ3bwIIeQUudfr_CkLMjCE19ECD-U"
     check keyAuthorization("evaGxfADs6pSRb2LAv9IZf17Dt3juxGJ-PCt92wr-oA", rfcKey()) ==
       "evaGxfADs6pSRb2LAv9IZf17Dt3juxGJ-PCt92wr-oA." & "oKIywvGUpTVTyxMQ3bwIIeQUudfr_CkLMjCE19ECD-U"
+
+suite "the account key in its file":
+  # {.testKind: tkUnit, covers: "accountKeyFromPem".}
+  test "a saved key reads back as the same account":
+    var
+      k: AcmeAccountKey = newAccountKey()
+      r: Answer[AcmeAccountKey] = accountKeyFromPem(accountKeyToPem(k))
+    check r.ok
+    check r.value.d == k.d and r.value.pub == k.pub
+
+  # {.testKind: tkEdgeCase, covers: "accountKeyFromPem".}
+  test "a file that is no key is refused with a reason":
+    var
+      r: Answer[AcmeAccountKey] = accountKeyFromPem("not a key")
+    check not r.ok and r.err.len > 0
+    r = accountKeyFromPem("")
+    check not r.ok

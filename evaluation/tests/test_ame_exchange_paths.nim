@@ -7,6 +7,7 @@ import std/unittest
 import ../../src/protocols/types
 import ../../src/protocols/ame/types
 import ../../src/protocols/ame/level1/exchange_paths
+import ../../src/protocols/ame/level1/exchange_wire
 import ../../src/protocols/ame/level1/derivation
 import ../../src/protocols/ame/level1/secret_stack
 import ../../src/protocols/ame/level1/suites

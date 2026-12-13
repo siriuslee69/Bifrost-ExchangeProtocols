@@ -38,22 +38,15 @@ proc plainUrlText(s: string): bool {.role: sanitizer.} =
     if c <= ' ' or c == '\x7f' or c == '#' or c == '\\':
       return false
 
+proc labelIsPlain(s: string): bool {.role: sanitizer.} =
+  ## s -> true for one part of a host name: letters, digits and `-`, at least one.
+  result = s.len > 0 and s.allCharsInSet({'a' .. 'z', 'A' .. 'Z', '0' .. '9', '-'})
+
 proc hostIsPlain(h: string): bool {.role: sanitizer.} =
-  ## h -> true for dot-separated labels of letters, digits and `-`.
-  var
-    label: int = 0
-  if h.len == 0 or h.len > 253 or h[0] == '.' or h[^1] == '.':
-    return false
-  for c in h:
-    if c == '.':
-      if label == 0:
-        return false
-      label = 0
-    elif c in {'a' .. 'z', 'A' .. 'Z', '0' .. '9', '-'}:
-      label = label + 1
-    else:
-      return false
-  result = label > 0
+  ## h -> true for dot-separated plain labels, 253 characters at most.
+  result = h.len <= 253
+  for label in h.split('.'):
+    result = result and labelIsPlain(label)
 
 proc portOf(s: string): int {.role: parser.} =
   ## s -> the port, or -1 when s is not 1 to 5 digits in 1 .. 65535.

@@ -58,6 +58,7 @@ from ../../types import ByteSeq
 import ../types
 import ./handshake_records
 import ../level1/exchange_paths
+import ../level1/exchange_wire
 import ../level1/suites
 import ../level1/padding
 import ../../byte_codec

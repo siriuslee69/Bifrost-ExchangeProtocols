@@ -779,22 +779,22 @@ proc feedDacMessage*(S: var DacLink, k: DacMessageKind,
     result.kind = dlkIgnored
     result.err = "DAC message body did not decode"
 
-proc dacSenderRepairDue(S: DacLink, nowMs: uint32): bool {.role: parser.} =
-  ## S: link whose outgoing package may need another parity round.
-  ## nowMs: caller's millisecond clock.
+type
+  DacSenderTurn = enum
+    dstWait      ## nothing to do yet
+    dstRepair    ## another parity round is due
+    dstGiveUp    ## every round is spent and nobody answered
+
+proc dacSenderTurn(S: DacLink, nowMs: uint32): DacSenderTurn {.role: parser.} =
+  ## S: link whose outgoing package may be stuck. nowMs: caller's millisecond clock.
+  ##
+  ##   rounds left,  one wait passed    -> dstRepair
+  ##   rounds spent, two waits passed   -> dstGiveUp
+  ##
   ## The wait comes from the receipt latency this sender has actually measured,
   ## so a receiver that merely batches its ACKs is never mistaken for loss.
-  if not S.outgoing.active:
-    return false
-  if S.outgoing.rounds >= S.limits.maxRepairRounds:
-    return false
-  result = (nowMs - S.outgoing.waitingMs) >=
-    uint32(dacRepairWaitMs(S.outgoing.timer, S.defaults))
-
-proc dacSenderGaveUp(S: DacLink, nowMs: uint32): bool {.role: parser.} =
-  ## S: link whose outgoing package has run out of things to try.
-  ## nowMs: caller's millisecond clock.
   ##
+  ## Why a sender gives up at all:
   ## The receiver has always been able to give up: when its repair rounds are
   ## spent and chunks are still missing, it says so and closes the receive.
   ## The SENDER had no such rule. Once its rounds were spent it simply stopped
@@ -816,12 +816,16 @@ proc dacSenderGaveUp(S: DacLink, nowMs: uint32): bool {.role: parser.} =
   ## the parity has to arrive, be used, and the receipt has to come back. The
   ## wait itself is measured receipt latency, so two of them is comfortably
   ## more than one round trip on whatever path this actually is.
+  var
+    waited: uint32 = nowMs - S.outgoing.waitingMs
+    wait: uint32 = uint32(dacRepairWaitMs(S.outgoing.timer, S.defaults))
+    spent: bool = S.outgoing.rounds >= S.limits.maxRepairRounds
   if not S.outgoing.active:
-    return false
-  if S.outgoing.rounds < S.limits.maxRepairRounds:
-    return false
-  result = (nowMs - S.outgoing.waitingMs) >=
-    2'u32 * uint32(dacRepairWaitMs(S.outgoing.timer, S.defaults))
+    return dstWait
+  if not spent and waited >= wait:
+    return dstRepair
+  if spent and waited >= 2'u32 * wait:
+    return dstGiveUp
 
 proc dacReceiverRepairDue(S: DacLink, nowMs: uint32): bool {.role: parser.} =
   ## S: link whose incoming package has stalled with gaps still open.
@@ -887,11 +891,12 @@ proc tickDacLink*(S: var DacLink, nowMs: uint32): DacLinkStep {.
   tickDacBrake(S, nowMs, result.messages)
   if dacAckDue(S.incoming.ack, nowMs):
     emitDacAck(S, result.messages, nowMs)
-  if dacSenderRepairDue(S, nowMs):
+  case dacSenderTurn(S, nowMs)
+  of dstRepair:
     S.outgoing.rounds = S.outgoing.rounds + 1'u8
     S.outgoing.waitingMs = nowMs
     resendDacParity(S, result.messages)
-  elif dacSenderGaveUp(S, nowMs):
+  of dstGiveUp:
     ## Rounds spent and still nothing back. Releasing the package is what lets
     ## this link go idle, and going idle is what lets its slot be handed to
     ## somebody else. Nothing is told: the peer never acknowledged anything, so
@@ -899,6 +904,8 @@ proc tickDacLink*(S: var DacLink, nowMs: uint32): DacLinkStep {.
     discard abandonDacPackage(S)
     result.kind = dlkPackageFailed
     result.err = "DAC package was never acknowledged after every repair round"
+  of dstWait:
+    discard
   if not dacReceiverRepairDue(S, nowMs):
     return
   S.incoming.lastProgressMs = nowMs

@@ -39,7 +39,7 @@ type
     verifyMode*: TlsVerifyMode
     certFile*: string
     keyFile*: string
-    caDir*: string
+    caDir*: string   # otter: field keep a folder of CA files, for the caller who has one
     caFile*: string
     serverName*: string
     sessionIdContext*: string

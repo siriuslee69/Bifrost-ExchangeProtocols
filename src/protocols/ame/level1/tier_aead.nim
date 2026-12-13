@@ -43,6 +43,8 @@
 ## CIPHERTEXT. A receiver therefore checks the tag before it decrypts
 ## anything, and never touches attacker-chosen plaintext.
 
+import std/bitops
+
 import ./symmetric
 import ./suites
 import ./exchange_paths
@@ -73,24 +75,10 @@ proc ameTierNonceLen*(L: AmeSuiteLayout, t: AmeMaskTier): int {.role: parser,
       result = result + ameCipherNonceLen(L.ciphers.algorithms[i])
     i = i + 1
 
-proc ameTierCipherSlots*(L: AmeSuiteLayout, t: AmeMaskTier): int {.
-    role: parser.} =
-  ## L/t: how many cipher slots this tier switches on.
-  var
-    i: int = 0
-  while i < int(L.ciphers.length):
-    if algorithmSlotSelected(t.masks[afCipher], i):
-      result = result + 1
-    i = i + 1
-
-proc ameTierMacSlots*(L: AmeSuiteLayout, t: AmeMaskTier): int {.role: parser.} =
-  ## L/t: how many authenticator slots this tier switches on.
-  var
-    i: int = 0
-  while i < int(L.macs.length):
-    if algorithmSlotSelected(t.masks[afMac], i):
-      result = result + 1
-    i = i + 1
+proc ameFamilySlots*[P](F: P, m: uint8): int {.role: parser.} =
+  ## F/m: one family of a layout (its ciphers, its authenticators) and a tier's
+  ## mask for it -> how many slots the tier switches on.
+  result = countSetBits(m and occupiedAmeMask(F.length))
 
 proc ameTierKeyMaterialLen*(L: AmeSuiteLayout, t: AmeMaskTier): int {.
     role: parser, tag: "cryptoBoundary".} =
@@ -102,7 +90,7 @@ proc ameTierKeyMaterialLen*(L: AmeSuiteLayout, t: AmeMaskTier): int {.
   ## Callers derive this as ONE block and slice it, rather than making a
   ## separate derivation call per slot.
   result = ameTierNonceLen(L, t) +
-    ameProtectionKeyLen * (ameTierCipherSlots(L, t) + ameTierMacSlots(L, t))
+    ameProtectionKeyLen * (ameFamilySlots(L.ciphers, t.masks[afCipher]) + ameFamilySlots(L.macs, t.masks[afMac]))
 
 proc keySlice(A: openArray[byte], offset, n: int): ByteSeq {.role: parser.} =
   ## A/offset/n: bounded window of derived key material.
@@ -206,7 +194,7 @@ proc ameTierTag*(L: AmeSuiteLayout, t: AmeMaskTier, material,
     i: int = 0
   validateAmeTier(L, t)
   keyOffset = ameTierNonceLen(L, t) +
-    ameProtectionKeyLen * ameTierCipherSlots(L, t)
+    ameProtectionKeyLen * ameFamilySlots(L.ciphers, t.masks[afCipher])
   if material.len != ameTierKeyMaterialLen(L, t):
     raise newException(ValueError, "AME tier key material length mismatch")
   result = newSeq[byte](int(ord(tagLen)))

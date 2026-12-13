@@ -32,18 +32,18 @@ proc encodeExternalEnvelope*(
 proc decodeExternalEnvelope*(bs: ByteSeq): ExternalDecodeResult {.role: parser.} =
   ## Decode BFX2 wire packet and validate external schema range.
   var
-    d: tuple[ok: bool, header: BfxHeader, payload: ByteSeq, err: string]
+    d: Answer[BfxEnvelope]
     v: tuple[ok: bool, err: string]
   d = decodeBfxEnvelope(bs)
   if not d.ok:
     return Answer[ExternalEnvelope](ok: false, value: (0'u16, 0'u16, 0'u16, @[]), err: d.err)
-  v = validateExternalEnvelope(d.header.schemaId)
+  v = validateExternalEnvelope(d.value.header.schemaId)
   if not v.ok:
     return Answer[ExternalEnvelope](ok: false, value: (0'u16, 0'u16, 0'u16, @[]), err: v.err)
   result.ok = true
-  result.value.schemaId = d.header.schemaId
-  result.value.schemaVersion = d.header.schemaVersion
-  result.value.flags = d.header.flags
-  result.value.payload = d.payload
+  result.value.schemaId = d.value.header.schemaId
+  result.value.schemaVersion = d.value.header.schemaVersion
+  result.value.flags = d.value.header.flags
+  result.value.payload = d.value.payload
   result.err = ""
 

@@ -8,6 +8,7 @@ import ../level2/framing
 import ../level1/compression
 import ../level0/bytes
 import ../level1/exchange_paths
+import ../level1/exchange_wire
 import ../level2/protection
 import ../../dac/types
 import ../../dac/level2/package_transfer

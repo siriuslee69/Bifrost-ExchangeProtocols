@@ -176,12 +176,12 @@ proc decodeGeoJsonEnvelope*(bs: ByteSeq): tuple[
 ] {.gcsafe, role: parser.} =
   ## Decode BFX2 envelope payload as GeoJSON packet.
   var
-    d: tuple[ok: bool, header: BfxHeader, payload: ByteSeq, err: string]
+    d: Answer[BfxEnvelope]
     p: Answer[JsonNode]
   d = decodeBfxEnvelope(bs)
   if not d.ok:
     return (false, BfxHeader(), newJNull(), d.err)
-  p = decodeGeoJsonPacket(d.payload)
+  p = decodeGeoJsonPacket(d.value.payload)
   if not p.ok:
     return (false, BfxHeader(), newJNull(), p.err)
-  result = (true, d.header, p.value, "")
+  result = (true, d.value.header, p.value, "")

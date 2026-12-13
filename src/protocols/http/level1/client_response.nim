@@ -100,6 +100,35 @@ proc decodeChunkedBody(body: string; cap: int): Answer[string] {.
     return refuse[string]("the chunked body ends before its last chunk")
   result = answer(bytesToString(r.data))
 
+proc bodyByLength(rest, cl: string; cap: int): Answer[string] {.role: sanitizer.} =
+  ## rest/cl/cap: the bytes after the head, the Content-Length as the server
+  ## wrote it, and the largest body taken -> exactly that many bytes.
+  var
+    n: int = 0
+  if cl.len > 9 or not cl.allCharsInSet({'0' .. '9'}):
+    return refuse[string]("the Content-Length is not a plain number")
+  n = parseInt(cl)
+  if n > cap or rest.len < n:
+    return refuse[string]("the body is cut or too long: " & $rest.len &
+      " bytes arrived, " & $n & " promised")
+  result = answer(rest[0 ..< n])
+
+proc bodyOf(R: HttpReply; rest: string; cap: int): Answer[string] {.role: parser.} =
+  ## R/rest/cap: the headers, the bytes after them, the largest body taken.
+  ##
+  ##   Transfer-Encoding: chunked   its chunks, joined
+  ##   Content-Length: n            the next n bytes
+  ##   neither                      everything until the server closed
+  var
+    cl: string = R.headerValue("content-length")
+  if "chunked" in R.headerValue("transfer-encoding").toLowerAscii():
+    return decodeChunkedBody(rest, cap)
+  if cl.len > 0:
+    return bodyByLength(rest, cl, cap)
+  if rest.len > cap:
+    return refuse[string]("the body is longer than " & $cap & " bytes")
+  result = answer(rest)
+
 proc parseHttpClientResponse*(raw: string;
     maxBodyBytes: int = defaultMaxResponseBody): HttpReply {.
     role: parser.} =
@@ -107,10 +136,7 @@ proc parseHttpClientResponse*(raw: string;
   ## status, headers and body, or why it cannot be read.
   var
     e: int = raw.find("\r\n\r\n")
-    cl: string = ""
-    n: int = 0
-    rest: string = ""
-    dec: Answer[string] = default(Answer[string])
+    body: Answer[string] = default(Answer[string])
   result = HttpReply(ok: false, status: 0, headers: @[], body: "", err: "")
   if e < 0 or e > maxResponseHeadBytes:
     result.err = "no complete response head (" & $raw.len & " bytes read)"
@@ -118,28 +144,7 @@ proc parseHttpClientResponse*(raw: string;
   parseHead(result, raw[0 ..< e])
   if result.err.len > 0:
     return
-  rest = raw[e + 4 .. ^1]
-  if "chunked" in result.headerValue("transfer-encoding").toLowerAscii():
-    dec = decodeChunkedBody(rest, maxBodyBytes)
-    if not dec.ok:
-      result.err = dec.err
-      return
-    result.body = dec.value
-  else:
-    cl = result.headerValue("content-length")
-    if cl.len > 0:
-      if cl.len > 9 or not cl.allCharsInSet({'0' .. '9'}):
-        result.err = "the Content-Length is not a plain number"
-        return
-      n = parseInt(cl)
-      if n > maxBodyBytes or rest.len < n:
-        result.err = "the body is cut or too long: " & $rest.len &
-          " bytes arrived, " & $n & " promised"
-        return
-      result.body = rest[0 ..< n]
-    else:
-      if rest.len > maxBodyBytes:
-        result.err = "the body is longer than " & $maxBodyBytes & " bytes"
-        return
-      result.body = rest
-  result.ok = true
+  body = bodyOf(result, raw[e + 4 .. ^1], maxBodyBytes)
+  result.ok = body.ok
+  result.body = body.value
+  result.err = body.err

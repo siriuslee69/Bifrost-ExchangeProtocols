@@ -21,6 +21,7 @@ import ../../types
 import ../types
 import ../level0/bytes
 import ../level1/exchange_paths
+import ../level1/exchange_wire
 import ../level1/secret_stack
 import ../level1/suites
 import ../level1/path_triggers
@@ -62,7 +63,7 @@ type
       ## sealed with the old algorithms or the requested ones, and which is
       ## right is only known once the peer has accepted or denied.
     pendingIncoming*: AmePendingIncomingExchange
-    lastExchangeDenial*: string
+    lastExchangeDenial*: string   ## otter:latest  why the last change was refused, for the caller
       ## Why the peer denied this side's last request ("" if it did not).
     fomke*: FomkeState
       ## The one thing that protects payloads. Always present on a live

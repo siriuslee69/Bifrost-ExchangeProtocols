@@ -424,32 +424,23 @@ proc lineVisible(R: RelayNode, id: uint64, identity: string): bool {.
     i: int = findRelayTarget(R, id)
   result = i >= 0 and visibleTo(R.targets[i], identity)
 
-proc findLiveReturn(R: RelayNode, origin: uint64, nowMs: uint32): int {.
-    role: parser.} =
-  ## R/origin/nowMs: index of the unexpired return note for that origin.
+proc returnOf(R: RelayNode, origin: uint64): int {.role: parser.} =
+  ## R/origin: index of that origin's return note, live or expired, or -1.
+  ## There is at most one (`noteReturn`).
   var
     i: int = 0
   result = -1
   while i < R.returns.len:
-    if R.returns[i].origin == origin and
-        nowMs - R.returns[i].lastMs <= relayReturnMs:
+    if R.returns[i].origin == origin:
       return i
     i = i + 1
 
-proc mayReach(R: RelayNode, slot: int, target: uint64,
-    nowMs: uint32): bool {.role: parser.} =
-  ## R/slot/target/nowMs: Def. 3, for the neighbour in `slot`.
-  ## The neighbour is read in place: a copy would carry its link keys along.
-  var
-    local: int = findRelayNeighbour(R, target)
-    back: int = findLiveReturn(R, target, nowMs)
-  if R.neighbours[slot].router or
-      lineVisible(R, target, R.neighbours[slot].identity):
-    return true
-  if local >= 0 and lineVisible(R, R.neighbours[slot].id,
-      R.neighbours[local].identity):
-    return true
-  result = back >= 0 and R.returns[back].reached == R.neighbours[slot].id
+proc findLiveReturn(R: RelayNode, origin: uint64, nowMs: uint32): int {.
+    role: parser.} =
+  ## R/origin/nowMs: `returnOf`, and -1 too when the note has expired.
+  result = returnOf(R, origin)
+  if result >= 0 and nowMs - R.returns[result].lastMs > relayReturnMs:
+    result = -1
 
 proc nextRelaySlot(R: RelayNode, target: uint64, nowMs: uint32): int {.
     role: parser.} =
@@ -465,45 +456,6 @@ proc nextRelaySlot(R: RelayNode, target: uint64, nowMs: uint32): int {.
     return findRelayNeighbour(R, R.targets[line].via)
   if back >= 0:
     return findRelayNeighbour(R, R.returns[back].via)
-
-proc oldestReturn(R: RelayNode, nowMs: uint32): int {.role: parser.} =
-  ## R/nowMs: index of the return note refreshed longest ago. Age is counted
-  ## back from now, so it stays right when the 32-bit clock starts again at 0
-  ## (every 49.7 days).
-  var
-    i: int = 1
-  result = 0
-  while i < R.returns.len:
-    if nowMs - R.returns[i].lastMs > nowMs - R.returns[result].lastMs:
-      result = i
-    i = i + 1
-
-proc sameOriginReturn(R: RelayNode, origin: uint64): int {.role: parser.} =
-  ## R/origin: index of the note for that origin, live or expired, or -1.
-  var
-    i: int = 0
-  result = -1
-  while i < R.returns.len:
-    if R.returns[i].origin == origin:
-      return i
-    i = i + 1
-
-proc noteReturn(R: var RelayNode, origin, via, reached: uint64,
-    nowMs: uint32) {.role: actor.} =
-  ## R: node that remembers "origin wrote from behind relay `via` to
-  ## `reached`". One note per origin: an expired note of the same origin is
-  ## written over, never left beside the new one.
-  var
-    i: int = sameOriginReturn(R, origin)
-    note: RelayReturn = RelayReturn(origin: origin, via: via,
-      reached: reached, lastMs: nowMs)
-  if i >= 0:
-    R.returns[i] = note
-    return
-  if R.returns.len < relayReturnCapacity:
-    R.returns.add(note)
-    return
-  R.returns[oldestReturn(R, nowMs)] = note
 
 ## ------------------------- sealing per kind -------------------------
 
@@ -521,7 +473,6 @@ proc queueSend(R: var RelayNode, slot: int, frame: ByteSeq,
     return
   R.spent = R.spent + 1
   step.send.add(item)
-
 
 ## ----------------------- overflow and the budget ----------------------
 ##
@@ -565,16 +516,6 @@ proc tickRelayOverflow*(R: var RelayNode): RelayStep {.role: actor,
       continue
     R.spent = R.spent + 1
     result.send.add(item)
-proc sealForwardFor(R: var RelayNode, slot: int, target, origin: uint64,
-    hopsLeft: uint8, payload: openArray[uint8]): ByteSeq {.
-    role: encryptor, tag: "cryptoBoundary".} =
-  ## R/slot: the next hop. target/origin/hopsLeft/payload: the forward.
-  if R.kind == rkFastExtraFrame:
-    return sealAmeRouteForward(R.neighbours[slot].session, target, payload,
-      hopsLeft, origin)
-  result = sealSlowForward(R.neighbours[slot].session,
-    R.neighbours[slot].carrier, target, payload, hopsLeft, origin)
-
 proc sealRefuseFor(R: var RelayNode, slot: int, target, origin: uint64,
     reason: AmeRouteRefusal): ByteSeq {.role: encryptor,
     tag: "cryptoBoundary".} =
@@ -646,20 +587,6 @@ proc setRestrictionAnswerMs*(R: var RelayNode, ms: uint32) {.role: actor,
   ## R/ms: the gap between two answers to one restricted neighbour. 0 means a
   ## restricted frame is never answered, only counted and dropped.
   R.restrictionAnswerMs = ms
-
-proc restrictionAnswerDue(R: var RelayNode, slot: int, nowMs: uint32): bool {.
-    role: actor.} =
-  ## R/slot/nowMs: true when this neighbour may be answered now, and records
-  ## that it was. The first restricted frame always gets an answer, unless the
-  ## gap is 0.
-  if R.restrictionAnswerMs == 0'u32:
-    return false
-  if R.neighbours[slot].answered and
-      nowMs - R.neighbours[slot].answeredMs < R.restrictionAnswerMs:
-    return false
-  R.neighbours[slot].answered = true
-  R.neighbours[slot].answeredMs = nowMs
-  result = true
 
 proc attachRestrictionBook*(R: var RelayNode, load: RelayBookLoad,
     save: RelayBookSave): tuple[ok: bool, err: string] {.role: actor,
@@ -786,6 +713,21 @@ proc refuseTo(R: var RelayNode, slot: int, target, origin: uint64,
     step.event = reDropped
     step.err = exc.msg
 
+proc mayReach(R: RelayNode, slot: int, target: uint64,
+    nowMs: uint32): bool {.role: parser.} =
+  ## R/slot/target/nowMs: Def. 3, for the neighbour in `slot`.
+  ## The neighbour is read in place: a copy would carry its link keys along.
+  var
+    local: int = findRelayNeighbour(R, target)
+    back: int = findLiveReturn(R, target, nowMs)
+  if R.neighbours[slot].router or
+      lineVisible(R, target, R.neighbours[slot].identity):
+    return true
+  if local >= 0 and lineVisible(R, R.neighbours[slot].id,
+      R.neighbours[local].identity):
+    return true
+  result = back >= 0 and R.returns[back].reached == R.neighbours[slot].id
+
 proc inspectAllows(R: RelayNode, slot: int, step: var RelayStep): bool {.
     role: parser.} =
   ## R/slot/step: true when no inspector is set, or it lets this forward on.
@@ -796,6 +738,59 @@ proc inspectAllows(R: RelayNode, slot: int, step: var RelayStep): bool {.
   except CatchableError as exc:
     step.err = exc.msg
     result = false
+
+proc oldestReturn(R: RelayNode, nowMs: uint32): int {.role: parser.} =
+  ## R/nowMs: index of the return note refreshed longest ago. Age is counted
+  ## back from now, so it stays right when the 32-bit clock starts again at 0
+  ## (every 49.7 days).
+  var
+    i: int = 1
+  result = 0
+  while i < R.returns.len:
+    if nowMs - R.returns[i].lastMs > nowMs - R.returns[result].lastMs:
+      result = i
+    i = i + 1
+
+proc noteReturn(R: var RelayNode, origin, via, reached: uint64,
+    nowMs: uint32) {.role: actor.} =
+  ## R: node that remembers "origin wrote from behind relay `via` to
+  ## `reached`". One note per origin: an expired note of the same origin is
+  ## written over, never left beside the new one.
+  var
+    i: int = returnOf(R, origin)
+    note: RelayReturn = RelayReturn(origin: origin, via: via,
+      reached: reached, lastMs: nowMs)
+  if i >= 0:
+    R.returns[i] = note
+    return
+  if R.returns.len < relayReturnCapacity:
+    R.returns.add(note)
+    return
+  R.returns[oldestReturn(R, nowMs)] = note
+
+proc sealForwardFor(R: var RelayNode, slot: int, target, origin: uint64,
+    hopsLeft: uint8, payload: openArray[uint8]): ByteSeq {.
+    role: encryptor, tag: "cryptoBoundary".} =
+  ## R/slot: the next hop. target/origin/hopsLeft/payload: the forward.
+  if R.kind == rkFastExtraFrame:
+    return sealAmeRouteForward(R.neighbours[slot].session, target, payload,
+      hopsLeft, origin)
+  result = sealSlowForward(R.neighbours[slot].session,
+    R.neighbours[slot].carrier, target, payload, hopsLeft, origin)
+
+proc restrictionAnswerDue(R: var RelayNode, slot: int, nowMs: uint32): bool {.
+    role: actor.} =
+  ## R/slot/nowMs: true when this neighbour may be answered now, and records
+  ## that it was. The first restricted frame always gets an answer, unless the
+  ## gap is 0.
+  if R.restrictionAnswerMs == 0'u32:
+    return false
+  if R.neighbours[slot].answered and
+      nowMs - R.neighbours[slot].answeredMs < R.restrictionAnswerMs:
+    return false
+  R.neighbours[slot].answered = true
+  R.neighbours[slot].answeredMs = nowMs
+  result = true
 
 proc passOn(R: var RelayNode, slot: int, origin: uint64, nowMs: uint32,
     step: var RelayStep) {.role: orchestrator.} =

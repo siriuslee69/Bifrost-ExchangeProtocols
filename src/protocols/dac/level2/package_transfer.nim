@@ -68,6 +68,7 @@ type
     repairCount*: uint16
     repairRounds*: uint8
 
+  # otter: kind keep two layers that do not import each other; each carries the one extra fact its caller acts on
   DacPackageResult* {.role: preparedData.} = object
     ok*: bool
     payload*: ByteSeq

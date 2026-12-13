@@ -68,33 +68,16 @@ proc probeKem(name: string, sk, ct: seq[byte], f: DecapsFn, rounds: int) {.
   show("first byte vs last byte flipped", twice(
     proc () = sink = f(sk, first), proc () = sink = f(sk, last), rounds, 1))
 
-proc probeSaber(v: SaberVariant, rounds: int) {.role: orchestrator.} =
-  var
-    kp = saber.saberTyrKeypair(v)
-    c = saber.saberTyrEncaps(v, kp.publicKey)
-  probeKem("SABER " & $v, kp.secretKey, c.ciphertext,
-    proc (sk, ct: seq[byte]): seq[byte] = saber.saberTyrDecaps(v, sk, ct), rounds)
-
-proc probeMlKem(v: MlKemVariant, rounds: int) {.role: orchestrator.} =
-  var
-    kp = mlkem.mlkemTyrKeypair(v)
-    c = mlkem.mlkemTyrEncaps(v, kp.publicKey)
-  probeKem("ML-KEM " & $v, kp.secretKey, c.ciphertext,
-    proc (sk, ct: seq[byte]): seq[byte] = mlkem.mlkemTyrDecaps(v, sk, ct), rounds)
-
-proc probeNtru(v: NtruVariant, rounds: int) {.role: orchestrator.} =
-  var
-    kp = ntru.ntruTyrKeypair(v)
-    c = ntru.ntruTyrEncaps(v, kp.publicKey)
-  probeKem("NTRU " & $v, kp.secretKey, c.ciphertext,
-    proc (sk, ct: seq[byte]): seq[byte] = ntru.ntruTyrDecaps(v, sk, ct), rounds)
-
-proc probeFrodo(v: FrodoVariant, rounds: int) {.role: orchestrator.} =
-  var
-    kp = frodo.frodoTyrKeypair(v)
-    c = frodo.frodoTyrEncaps(v, kp.publicKey)
-  probeKem("Frodo " & $v, kp.secretKey, c.ciphertext,
-    proc (sk, ct: seq[byte]): seq[byte] = frodo.frodoTyrDecaps(v, sk, ct), rounds)
+template probeVariant(name: string, keypairOf, encapsOf, decapsOf, v: untyped,
+    rounds: int) {.role: orchestrator.} =
+  ## name/keypairOf/encapsOf/decapsOf/v/rounds: one KEM by its three routines and
+  ## one of its variants.
+  block:
+    var
+      kp = keypairOf(v)
+      c = encapsOf(v, kp.publicKey)
+    probeKem(name & " " & $v, kp.secretKey, c.ciphertext,
+      proc (sk, ct: seq[byte]): seq[byte] = decapsOf(v, sk, ct), rounds)
 
 proc probeCompare() {.role: orchestrator.} =
   ## Bifrost's tag comparison: a tag wrong in the first byte against one wrong
@@ -120,12 +103,18 @@ proc main() {.role: orchestrator.} =
     quick: bool = paramCount() > 0 and paramStr(1) == "--quick"
     n: int = if quick: 600 else: 3000
   probeCompare()
-  probeSaber(fireSaber, n)
-  probeSaber(lightSaber, n)
-  probeMlKem(mlkem768, n)
-  probeMlKem(mlkem1024, n)
-  probeNtru(ntruHps2048677, n)
-  probeFrodo(frodo640shake, n div 6)
+  probeVariant("SABER", saber.saberTyrKeypair, saber.saberTyrEncaps,
+    saber.saberTyrDecaps, fireSaber, n)
+  probeVariant("SABER", saber.saberTyrKeypair, saber.saberTyrEncaps,
+    saber.saberTyrDecaps, lightSaber, n)
+  probeVariant("ML-KEM", mlkem.mlkemTyrKeypair, mlkem.mlkemTyrEncaps,
+    mlkem.mlkemTyrDecaps, mlkem768, n)
+  probeVariant("ML-KEM", mlkem.mlkemTyrKeypair, mlkem.mlkemTyrEncaps,
+    mlkem.mlkemTyrDecaps, mlkem1024, n)
+  probeVariant("NTRU", ntru.ntruTyrKeypair, ntru.ntruTyrEncaps,
+    ntru.ntruTyrDecaps, ntruHps2048677, n)
+  probeVariant("Frodo", frodo.frodoTyrKeypair, frodo.frodoTyrEncaps,
+    frodo.frodoTyrDecaps, frodo640shake, n div 6)
   echo ""
   echo "confirmed leaks (LEAK*): ", worstLeaks, "   (the plain == probe is expected to count one)"
 

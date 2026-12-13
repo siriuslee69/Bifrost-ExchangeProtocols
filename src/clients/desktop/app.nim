@@ -25,10 +25,6 @@ proc sourceDirectory(): string {.role: helper, tag: "interop".} =
   ## Returns the folder containing this desktop entry point.
   result = parentDir(currentSourcePath())
 
-proc webDirectory(): string {.role: helper, tag: "interop".} =
-  ## Returns the desktop client's local HTML/CSS/JavaScript root.
-  result = sourceDirectory() / "web"
-
 proc addEvent(direction, peer, body: string, isAck: bool = false,
     error: bool = false) {.role: dataWriter, tag: "interop".} =
   ## direction/peer/body: browser-visible event facts.
@@ -56,53 +52,12 @@ proc localLanAddress(): string {.role: dataFetcher, tag: "networkSurface".} =
   except CatchableError:
     result = "0.0.0.0"
 
-proc openListener() {.role: orchestrator, tag: "networkSurface".} =
-  ## Opens the nonblocking desktop BMSG listener on all LAN interfaces.
-  gListener = listenTcp(initTransportAddress("0.0.0.0", DesktopPort))
-  gListener.getFd().setBlocking(false)
-  addEvent("info", "local", "listening on " & localLanAddress() & ":" & $DesktopPort)
-
 proc closeSocket(s: Socket) {.role: helper, tag: "networkSurface".} =
   ## s: socket to close without masking an earlier operation result.
   try:
     s.close()
   except CatchableError:
     discard
-
-proc handleClient(c: Socket) {.role: orchestrator, tag: "networkSurface".} =
-  ## c: accepted one-message BMSG connection.
-  var
-    frame: Answer[seq[byte]] = default(Answer[seq[byte]])
-    m: LanMessage = default(LanMessage)
-    ack: LanMessage = default(LanMessage)
-    peer: string = "peer"
-  try:
-    peer = c.getPeerAddr()[0]
-    frame = recvTcpFrame(c, 3000, uint32(LanMessageMaxBodyBytes))
-    if not frame.ok:
-      raise newException(IOError, frame.err)
-    m = decodeLanMessage(frame.value)
-    if m.protocol != lpTcp:
-      raise newException(ValueError, "desktop listener accepts TCP BMSG only")
-    addEvent("in", m.senderName & " @ " & peer, m.body, m.isAck)
-    if not m.isAck:
-      ack = initLanAck(m, DesktopNodeId, DesktopNodeName, nextSequence())
-      sendTcpFrame(c, encodeLanMessage(ack), uint32(LanMessageMaxBodyBytes))
-  except CatchableError as e:
-    addEvent("error", peer, e.msg, error = true)
-  closeSocket(c)
-
-proc pumpListener() {.role: orchestrator, tag: "networkSurface".} =
-  ## Accepts all currently waiting clients without blocking the WebUI loop.
-  var
-    c: owned(Socket) = nil
-  while true:
-    try:
-      # otter: door deadline gListener is made non-blocking above (setBlocking(false)): accept raises at once when nobody waits
-      gListener.accept(c)
-      handleClient(c)
-    except CatchableError:
-      break
 
 proc sendMessage(host, body: string): JsonNode {.role: orchestrator, tag: "networkSurface".} =
   ## host/body: validated destination and user-authored UTF-8 message.
@@ -145,6 +100,51 @@ proc drainEvents(): JsonNode {.role: dataFetcher, tag: "interop".} =
   for e in gEvents:
     result.add(e)
   gEvents.setLen(0)
+
+proc webDirectory(): string {.role: helper, tag: "interop".} =
+  ## Returns the desktop client's local HTML/CSS/JavaScript root.
+  result = sourceDirectory() / "web"
+
+proc openListener() {.role: orchestrator, tag: "networkSurface".} =
+  ## Opens the nonblocking desktop BMSG listener on all LAN interfaces.
+  gListener = listenTcp(initTransportAddress("0.0.0.0", DesktopPort))
+  gListener.getFd().setBlocking(false)
+  addEvent("info", "local", "listening on " & localLanAddress() & ":" & $DesktopPort)
+
+proc handleClient(c: Socket) {.role: orchestrator, tag: "networkSurface".} =
+  ## c: accepted one-message BMSG connection.
+  var
+    frame: Answer[seq[byte]] = default(Answer[seq[byte]])
+    m: LanMessage = default(LanMessage)
+    ack: LanMessage = default(LanMessage)
+    peer: string = "peer"
+  try:
+    peer = c.getPeerAddr()[0]
+    frame = recvTcpFrame(c, 3000, uint32(LanMessageMaxBodyBytes))
+    if not frame.ok:
+      raise newException(IOError, frame.err)
+    m = decodeLanMessage(frame.value)
+    if m.protocol != lpTcp:
+      raise newException(ValueError, "desktop listener accepts TCP BMSG only")
+    addEvent("in", m.senderName & " @ " & peer, m.body, m.isAck)
+    if not m.isAck:
+      ack = initLanAck(m, DesktopNodeId, DesktopNodeName, nextSequence())
+      sendTcpFrame(c, encodeLanMessage(ack), uint32(LanMessageMaxBodyBytes))
+  except CatchableError as e:
+    addEvent("error", peer, e.msg, error = true)
+  closeSocket(c)
+
+proc pumpListener() {.role: orchestrator, tag: "networkSurface".} =
+  ## Accepts all currently waiting clients without blocking the WebUI loop.
+  var
+    c: owned(Socket) = nil
+  while true:
+    try:
+      # otter: door deadline gListener is made non-blocking above (setBlocking(false)): accept raises at once when nobody waits
+      gListener.accept(c)
+      handleClient(c)
+    except CatchableError:
+      break
 
 proc handleInterop(raw: string): string {.role: parser, tag: "interop".} =
   ## raw: one JSON browser request.

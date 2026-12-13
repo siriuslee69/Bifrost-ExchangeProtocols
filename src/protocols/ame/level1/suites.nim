@@ -2,17 +2,14 @@
 ## AME Suite Layouts <- immutable slots and independently selected mask tiers
 ## -------------------------------------------------------------------------
 
-
 import ./signatures
 import ./symmetric
-
-
-
 
 import ../../types
 import ../types
 import ../level0/bytes
 import ./exchange_paths
+import ./exchange_wire
 import ./algorithms
 import ../../byte_codec
 import runePragmas
@@ -126,6 +123,93 @@ proc defaultAmeLayout*(kems: AmeKemAlgorithms): AmeSuiteLayout {.
     initAmeAlgorithms(defaultAmeSigSlots()),
     initAmeAlgorithms(defaultAmeKdfSlots()))
 
+proc encodeNibbleLayout[P](B: var ByteSeq, L: P) {.role: dataWriter.} =
+  ## B/L: one family's slots as `count | two ids per byte`, high nibble
+  ## first; an odd count pads the last low nibble with 0.
+  var
+    i: int = 0
+    packed: uint8 = 0'u8
+  B.add(L.length)
+  while i < int(L.length):
+    packed = uint8(ord(L.algorithms[i])) shl 4
+    if i + 1 < int(L.length):
+      packed = packed or uint8(ord(L.algorithms[i + 1]))
+    B.add(packed)
+    i = i + 2
+
+proc decodeNibbleLayout[P](A: openArray[uint8], r: var WireReader, L: var P,
+    what: string) {.role: parser.} =
+  ## A/cursor: layout bytes, and where this family starts (moved past it)
+  ## L/what: the family filled in, and its name for an error message.
+  ## The reverse of `encodeNibbleLayout`: ids must be known, in wire order,
+  ## and an odd count's padding nibble must be 0.
+  type
+    E = typeof(L.algorithms[0])
+  var
+    n: int = 0
+    packedLen: int = 0
+    packed: uint8 = 0'u8
+    id: uint8 = 0'u8
+    i: int = 0
+  n = int(r.takeU8(A))
+  packedLen = (n + 1) div 2
+  requirePathLength(n, what)
+  r.need(A, packedLen)
+  L.length = uint8(n)
+  while i < n:
+    packed = A[r.pos + (i div 2)]
+    id = if (i and 1) == 0: packed shr 4 else: packed and 0x0f'u8
+    if id < uint8(ord(low(E))) or id > uint8(ord(high(E))):
+      raise newException(ValueError, "AME " & what & " algorithm id is unknown")
+    if i > 0:
+      requireWireOrder(uint8(ord(L.algorithms[i - 1])), id, what)
+    L.algorithms[i] = E(id)
+    i = i + 1
+  if (n and 1) != 0 and (A[r.pos + packedLen - 1] and 0x0f'u8) != 0'u8:
+    raise newException(ValueError, "AME " & what & " layout padding is non-zero")
+  r.pos = r.pos + packedLen
+
+proc encodeAmeSuiteLayout*(L: AmeSuiteLayout): ByteSeq {.
+    role: dataWriter.} =
+  ## L: canonical immutable layout bytes; no tier masks are embedded.
+  discard initAmeSuiteLayout(L.kems, L.ciphers, L.macs, L.hashes,
+    L.signatures, L.kdfs)
+  result.add(2'u8)
+  result.add(encodeAmeKemAlgorithms(L.kems))
+  encodeNibbleLayout(result, L.ciphers)
+  encodeNibbleLayout(result, L.macs)
+  encodeNibbleLayout(result, L.hashes)
+  encodeNibbleLayout(result, L.signatures)
+  encodeNibbleLayout(result, L.kdfs)
+
+proc decodeAmeSuiteLayout*(A: openArray[uint8]): AmeSuiteLayout {.
+    role: parser.} =
+  ## A: canonical immutable layout bytes.
+  var
+    r: WireReader = wireReader("AME suite layout")
+    n: int = 0
+    kemBytes: ByteSeq = @[]
+  if r.takeU8(A) != 2'u8:
+    raise newException(ValueError, "AME suite layout version mismatch")
+  r.need(A, 1)
+  n = int(A[r.pos])
+  requirePathLength(n, "KEM")
+  kemBytes = r.takeFixed(A, n + 1)
+  result.kems = decodeAmeKemAlgorithms(kemBytes)
+  decodeNibbleLayout(A, r, result.ciphers, "cipher")
+  decodeNibbleLayout(A, r, result.macs, "MAC")
+  decodeNibbleLayout(A, r, result.hashes, "hash")
+  decodeNibbleLayout(A, r, result.signatures, "signature")
+  decodeNibbleLayout(A, r, result.kdfs, "KDF")
+  if not r.atEnd(A):
+    raise newException(ValueError, "AME suite layout has trailing bytes")
+  result = initAmeSuiteLayout(result.kems, result.ciphers, result.macs,
+    result.hashes, result.signatures, result.kdfs)
+
+proc layoutsEquivalent*(A, B: AmeSuiteLayout): bool {.role: parser.} =
+  ## A/B: canonical immutable layouts compared byte-for-byte.
+  result = encodeAmeSuiteLayout(A) == encodeAmeSuiteLayout(B)
+
 proc validateAmeTier*(L: AmeSuiteLayout, t: AmeMaskTier) {.role: parser.} =
   ## L/t: immutable layout and complete mask tier selected over it.
   discard initAmeSuiteLayout(L.kems, L.ciphers, L.macs, L.hashes,
@@ -159,6 +243,62 @@ proc validateAmeTierTransition*(L: AmeSuiteLayout, current,
   if (target.masks[afKem] and not (availableKemMask or exchangeMask)) != 0'u8:
     raise newException(ValueError,
       "AME target tier selects an unavailable KEM slot")
+
+proc initAmeTierMasks*(kem, cipher, mac, hash, signature,
+    kdf: uint8): AmeTierMasks {.role: configurator.} =
+  ## Parameters are independent MSB-first selections over one suite layout.
+  result = [kem, cipher, mac, hash, signature, kdf]
+
+proc initAmeMaskTier*(L: AmeSuiteLayout, tierId: uint32,
+    masks: AmeTierMasks): AmeMaskTier {.role: configurator.} =
+  ## L/tierId/masks: stable tier identity and complete selections to validate.
+  result.tierId = tierId
+  result.masks = masks
+  validateAmeTier(L, result)
+
+proc fullAmeMaskTier*(L: AmeSuiteLayout,
+    tierId: uint32 = 1'u32): AmeMaskTier {.role: truthBuilder.} =
+  ## L/tierId: tier selecting every occupied slot in each algorithm family.
+  result = initAmeMaskTier(L, tierId, initAmeTierMasks(
+    occupiedAmeMask(L.kems.length), occupiedAmeMask(L.ciphers.length),
+    occupiedAmeMask(L.macs.length), occupiedAmeMask(L.hashes.length),
+    occupiedAmeMask(L.signatures.length), occupiedAmeMask(L.kdfs.length)))
+
+proc encodeAmeMaskTier*(t: AmeMaskTier): ByteSeq {.role: dataWriter.} =
+  ## t: stable tier id followed by six MSB-first family masks.
+  if t.tierId == 0'u32:
+    raise newException(ValueError, "AME tier id must be positive")
+  result.add(1'u8)
+  appendU32Le(result, t.tierId)
+  result.add(t.masks[afKem])
+  result.add(t.masks[afCipher])
+  result.add(t.masks[afMac])
+  result.add(t.masks[afHash])
+  result.add(t.masks[afSignature])
+  result.add(t.masks[afKdf])
+
+proc decodeAmeMaskTier*(L: AmeSuiteLayout,
+    A: openArray[uint8]): AmeMaskTier {.role: parser.} =
+  ## L/A: layout and canonical eleven-byte tier value.
+  if A.len != 11 or A[0] != 1'u8:
+    raise newException(ValueError, "AME mask tier encoding is invalid")
+  result.tierId = uint32(A[1]) or (uint32(A[2]) shl 8) or
+    (uint32(A[3]) shl 16) or (uint32(A[4]) shl 24)
+  result.masks = initAmeTierMasks(A[5], A[6], A[7], A[8], A[9], A[10])
+  validateAmeTier(L, result)
+
+proc transitionAmeSignatureTier*(L: AmeSuiteLayout, current,
+    target: AmeMaskTier): AmeMaskTier {.role: truthBuilder.} =
+  ## L/current/target: target state authorized by current plus target signatures.
+  validateAmeTier(L, current)
+  validateAmeTier(L, target)
+  result = target
+  result.masks[afSignature] = current.masks[afSignature] or target.masks[afSignature]
+  validateAmeTier(L, result)
+
+proc tiersEquivalent*(A, B: AmeMaskTier): bool {.role: parser.} =
+  ## A/B: stable tier ids and all family masks compared byte-for-byte.
+  result = encodeAmeMaskTier(A) == encodeAmeMaskTier(B)
 
 proc familyIds[T](P: T): seq[int] {.role: helper.} =
   ## P: one algorithm list -> its wire ids, in order. Walks the array with
@@ -224,142 +364,6 @@ proc ameTierPolicyError*(L: AmeSuiteLayout, t: AmeMaskTier,
     result = "AME selection keeps " & $ameTierPqKemCount(L, t) &
       " post-quantum KEM(s) switched on; this side requires " & $minPqKems
 
-proc initAmeTierMasks*(kem, cipher, mac, hash, signature,
-    kdf: uint8): AmeTierMasks {.role: configurator.} =
-  ## Parameters are independent MSB-first selections over one suite layout.
-  result = [kem, cipher, mac, hash, signature, kdf]
-
-proc initAmeMaskTier*(L: AmeSuiteLayout, tierId: uint32,
-    masks: AmeTierMasks): AmeMaskTier {.role: configurator.} =
-  ## L/tierId/masks: stable tier identity and complete selections to validate.
-  result.tierId = tierId
-  result.masks = masks
-  validateAmeTier(L, result)
-
-proc fullAmeMaskTier*(L: AmeSuiteLayout,
-    tierId: uint32 = 1'u32): AmeMaskTier {.role: truthBuilder.} =
-  ## L/tierId: tier selecting every occupied slot in each algorithm family.
-  result = initAmeMaskTier(L, tierId, initAmeTierMasks(
-    occupiedAmeMask(L.kems.length), occupiedAmeMask(L.ciphers.length),
-    occupiedAmeMask(L.macs.length), occupiedAmeMask(L.hashes.length),
-    occupiedAmeMask(L.signatures.length), occupiedAmeMask(L.kdfs.length)))
-
-proc encodeNibbleLayout[P](B: var ByteSeq, L: P) {.role: dataWriter.} =
-  ## B/L: one family's slots as `count | two ids per byte`, high nibble
-  ## first; an odd count pads the last low nibble with 0.
-  var
-    i: int = 0
-    packed: uint8 = 0'u8
-  B.add(L.length)
-  while i < int(L.length):
-    packed = uint8(ord(L.algorithms[i])) shl 4
-    if i + 1 < int(L.length):
-      packed = packed or uint8(ord(L.algorithms[i + 1]))
-    B.add(packed)
-    i = i + 2
-
-proc decodeNibbleLayout[P](A: openArray[uint8], r: var WireReader, L: var P,
-    what: string) {.role: parser.} =
-  ## A/cursor: layout bytes, and where this family starts (moved past it)
-  ## L/what: the family filled in, and its name for an error message.
-  ## The reverse of `encodeNibbleLayout`: ids must be known, in wire order,
-  ## and an odd count's padding nibble must be 0.
-  type
-    E = typeof(L.algorithms[0])
-  var
-    n: int = 0
-    packedLen: int = 0
-    packed: uint8 = 0'u8
-    id: uint8 = 0'u8
-    i: int = 0
-  n = int(r.takeU8(A))
-  packedLen = (n + 1) div 2
-  requirePathLength(n, what)
-  r.need(A, packedLen)
-  L.length = uint8(n)
-  while i < n:
-    packed = A[r.pos + (i div 2)]
-    id = if (i and 1) == 0: packed shr 4 else: packed and 0x0f'u8
-    if id < uint8(ord(low(E))) or id > uint8(ord(high(E))):
-      raise newException(ValueError, "AME " & what & " algorithm id is unknown")
-    if i > 0:
-      requireWireOrder(uint8(ord(L.algorithms[i - 1])), id, what)
-    L.algorithms[i] = E(id)
-    i = i + 1
-  if (n and 1) != 0 and (A[r.pos + packedLen - 1] and 0x0f'u8) != 0'u8:
-    raise newException(ValueError, "AME " & what & " layout padding is non-zero")
-  r.pos = r.pos + packedLen
-
-proc decodeAmeSuiteLayout*(A: openArray[uint8]): AmeSuiteLayout {.
-    role: parser.} =
-  ## A: canonical immutable layout bytes.
-  var
-    r: WireReader = wireReader("AME suite layout")
-    n: int = 0
-    kemBytes: ByteSeq = @[]
-  if r.takeU8(A) != 2'u8:
-    raise newException(ValueError, "AME suite layout version mismatch")
-  r.need(A, 1)
-  n = int(A[r.pos])
-  requirePathLength(n, "KEM")
-  kemBytes = r.takeFixed(A, n + 1)
-  result.kems = decodeAmeKemAlgorithms(kemBytes)
-  decodeNibbleLayout(A, r, result.ciphers, "cipher")
-  decodeNibbleLayout(A, r, result.macs, "MAC")
-  decodeNibbleLayout(A, r, result.hashes, "hash")
-  decodeNibbleLayout(A, r, result.signatures, "signature")
-  decodeNibbleLayout(A, r, result.kdfs, "KDF")
-  if not r.atEnd(A):
-    raise newException(ValueError, "AME suite layout has trailing bytes")
-  result = initAmeSuiteLayout(result.kems, result.ciphers, result.macs,
-    result.hashes, result.signatures, result.kdfs)
-
-proc decodeAmeMaskTier*(L: AmeSuiteLayout,
-    A: openArray[uint8]): AmeMaskTier {.role: parser.} =
-  ## L/A: layout and canonical eleven-byte tier value.
-  if A.len != 11 or A[0] != 1'u8:
-    raise newException(ValueError, "AME mask tier encoding is invalid")
-  result.tierId = uint32(A[1]) or (uint32(A[2]) shl 8) or
-    (uint32(A[3]) shl 16) or (uint32(A[4]) shl 24)
-  result.masks = initAmeTierMasks(A[5], A[6], A[7], A[8], A[9], A[10])
-  validateAmeTier(L, result)
-
-proc encodeAmeSuiteLayout*(L: AmeSuiteLayout): ByteSeq {.
-    role: dataWriter.} =
-  ## L: canonical immutable layout bytes; no tier masks are embedded.
-  discard initAmeSuiteLayout(L.kems, L.ciphers, L.macs, L.hashes,
-    L.signatures, L.kdfs)
-  result.add(2'u8)
-  result.add(encodeAmeKemAlgorithms(L.kems))
-  encodeNibbleLayout(result, L.ciphers)
-  encodeNibbleLayout(result, L.macs)
-  encodeNibbleLayout(result, L.hashes)
-  encodeNibbleLayout(result, L.signatures)
-  encodeNibbleLayout(result, L.kdfs)
-
-proc layoutsEquivalent*(A, B: AmeSuiteLayout): bool {.role: parser.} =
-  ## A/B: canonical immutable layouts compared byte-for-byte.
-  result = encodeAmeSuiteLayout(A) == encodeAmeSuiteLayout(B)
-
-proc encodeAmeMaskTier*(t: AmeMaskTier): ByteSeq {.role: dataWriter.} =
-  ## t: stable tier id followed by six MSB-first family masks.
-  if t.tierId == 0'u32:
-    raise newException(ValueError, "AME tier id must be positive")
-  result.add(1'u8)
-  appendU32Le(result, t.tierId)
-  result.add(t.masks[afKem])
-  result.add(t.masks[afCipher])
-  result.add(t.masks[afMac])
-  result.add(t.masks[afHash])
-  result.add(t.masks[afSignature])
-  result.add(t.masks[afKdf])
-
-proc tiersEquivalent*(A, B: AmeMaskTier): bool {.role: parser.} =
-  ## A/B: stable tier ids and all family masks compared byte-for-byte.
-  result = encodeAmeMaskTier(A) == encodeAmeMaskTier(B)
-
-
-
 proc activeAmeSignatures*(L: AmeSuiteLayout,
     t: AmeMaskTier): seq[AmeSignatureAlgorithm] {.role: parser.} =
   ## L/t: selected signature slots returned in immutable layout order.
@@ -384,15 +388,6 @@ proc activeAmeSignatureKeys*(L: AmeSuiteLayout, t: AmeMaskTier,
     if algorithmSlotSelected(t.masks[afSignature], i):
       result.add(K[i])
     i = i + 1
-
-proc transitionAmeSignatureTier*(L: AmeSuiteLayout, current,
-    target: AmeMaskTier): AmeMaskTier {.role: truthBuilder.} =
-  ## L/current/target: target state authorized by current plus target signatures.
-  validateAmeTier(L, current)
-  validateAmeTier(L, target)
-  result = target
-  result.masks[afSignature] = current.masks[afSignature] or target.masks[afSignature]
-  validateAmeTier(L, result)
 
 proc hashAmeLayer(a: AmeHashAlgorithm, A: openArray[byte],
     outLen: int): ByteSeq {.role: helper.} =
