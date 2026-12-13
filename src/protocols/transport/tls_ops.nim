@@ -42,9 +42,9 @@ when defined(ssl):
     ## t: TLS runtime settings.
     ## h: fallback hostname when client-side `serverName` is empty.
     var
-      ctx: SslContext
-      hostName: string
-      ret: int
+      ctx: SslContext = default(SslContext)
+      hostName: string = ""
+      ret: int = 0
     ctx = buildTlsContext(t, trClient)
     hostName = resolveTlsHostName(t, h)
     if t.verifyMode == tvmDisabled:
@@ -64,7 +64,7 @@ when defined(ssl):
     ## r: TLS role for handshake.
     ## h: fallback hostname when client-side `serverName` is empty.
     var
-      ctx: SslContext
+      ctx: SslContext = default(SslContext)
     if not t.enabled:
       return
     case r

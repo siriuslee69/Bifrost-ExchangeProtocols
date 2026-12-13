@@ -97,10 +97,10 @@ proc runHarness(C: HarnessConfig) {.role: metaOrchestrator,
   var
     root: PemReadResult = readPemBlock(readFile(C.rootCertificatePath),
       "CERTIFICATE")
-    config: Tls13ClientConfig
-    S: Tls13ClientSession
-    O: Tls13Output
-    client: Socket
+    config: Tls13ClientConfig = default(Tls13ClientConfig)
+    S: Tls13ClientSession = default(Tls13ClientSession)
+    O: Tls13Output = default(Tls13Output)
+    client: Socket = default(Socket)
     wire: ByteSeq = @[]
     chunk, response: string = ""
     requestSent: bool = false

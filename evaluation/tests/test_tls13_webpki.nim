@@ -9,11 +9,11 @@ import ../../src/protocols/types
 import runePragmas
 
 proc rd(p: string): ByteSeq =
-  let s = readFile(p)
+  var s = readFile(p)
   result = newSeq[byte](s.len)
   for i, c in s: result[i] = byte(c)
 proc fromHex(s: string): ByteSeq =
-  let t = s.strip()
+  var t = s.strip()
   result = newSeq[byte](t.len div 2)
   for i in 0 ..< result.len: result[i] = byte(parseHexInt(t[i*2 .. i*2+1]))
 
@@ -32,8 +32,8 @@ proc handshake(srvCfg: Tls13ServerConfig, cliCfg: Tls13ClientConfig):
     srv = initTls13ServerSession(srvCfg)
     cli = initTls13ClientSession(cliCfg)
     toServer: ByteSeq = startTls13Client(cli)
-    sOut: Tls13Output
-    cOut: Tls13Output
+    sOut: Tls13Output = default(Tls13Output)
+    cOut: Tls13Output = default(Tls13Output)
     srvUp, cliUp: bool = false
     rounds = 0
   while rounds < 12:
@@ -53,11 +53,13 @@ proc handshake(srvCfg: Tls13ServerConfig, cliCfg: Tls13ClientConfig):
       for b in cOut.outbound: toServer.add(b)
       cOut.outbound = @[]
     if srvUp and cliUp:
-      let msg = "MAIL FROM:<a@b.example>"
-      var appBytes = newSeq[byte](msg.len)
+      var
+        msg = "MAIL FROM:<a@b.example>"
+        appBytes = newSeq[byte](msg.len)
       for i, c in msg: appBytes[i] = byte(c)
-      let wire = encodeTls13ClientApplication(cli, appBytes)
-      let got = feedTls13Server(srv, wire)
+      var
+        wire = encodeTls13ClientApplication(cli, appBytes)
+        got = feedTls13Server(srv, wire)
       if got.err.len > 0: return (false, "app: " & got.err, "")
       if got.applicationData.len == 0: return (false, "no app data", "")
       var s = ""
@@ -69,10 +71,10 @@ proc handshake(srvCfg: Tls13ServerConfig, cliCfg: Tls13ClientConfig):
 let nowU = getTime().toUnix()
 
 # --- RSA server certificate ---
-var rsaSrv: Tls13ServerConfig
+var rsaSrv: Tls13ServerConfig = default(Tls13ServerConfig)
 rsaSrv.certificateChainDer = @[rd("evaluation/tests/fixtures/webpki/rleaf.der")]
 rsaSrv.rsaPrivateKeyDer = rd("evaluation/tests/fixtures/webpki/rleaf.pk8")
-var rsaCli: Tls13ClientConfig
+var rsaCli: Tls13ClientConfig = default(Tls13ClientConfig)
 rsaCli.pinnedRootCertificateDer = rd("evaluation/tests/fixtures/webpki/rroot.der")
 rsaCli.serverName = "mail.fjord.example"
 rsaCli.nowUnix = nowU
@@ -82,10 +84,10 @@ if not r1.ok: echo "   err: ", r1.err
 else: chk("RSA session carries application data", r1.echoed == "MAIL FROM:<a@b.example>")
 
 # --- ECDSA P-256 server certificate ---
-var ecSrv: Tls13ServerConfig
+var ecSrv: Tls13ServerConfig = default(Tls13ServerConfig)
 ecSrv.certificateChainDer = @[rd("evaluation/tests/fixtures/webpki/eleaf.der")]
 ecSrv.ecdsaPrivateScalar = fromHex(readFile("evaluation/tests/fixtures/webpki/eleaf.scalar.hex"))
-var ecCli: Tls13ClientConfig
+var ecCli: Tls13ClientConfig = default(Tls13ClientConfig)
 ecCli.pinnedRootCertificateDer = rd("evaluation/tests/fixtures/webpki/eroot.der")
 ecCli.serverName = "mail.fjord.example"
 ecCli.nowUnix = nowU
@@ -95,7 +97,7 @@ if not r2.ok: echo "   err: ", r2.err
 else: chk("ECDSA session carries application data", r2.echoed == "MAIL FROM:<a@b.example>")
 
 # --- negative: wrong private key must be refused at config time ---
-var badSrv: Tls13ServerConfig
+var badSrv: Tls13ServerConfig = default(Tls13ServerConfig)
 badSrv.certificateChainDer = @[rd("evaluation/tests/fixtures/webpki/rleaf.der")]
 badSrv.rsaPrivateKeyDer = rd("evaluation/tests/fixtures/webpki/rleaf.pk8")
 badSrv.rsaPrivateKeyDer[80] = badSrv.rsaPrivateKeyDer[80] xor 0xff'u8
@@ -146,12 +148,12 @@ chk("a client whose ALPN list shares nothing is refused",
 # That is the easy half of certificate validation and the only half that had
 # ever run. A server nobody provisioned sends a leaf plus the intermediates
 # that lead to an anchor, and the client has to walk them.
-var chainSrv: Tls13ServerConfig
+var chainSrv: Tls13ServerConfig = default(Tls13ServerConfig)
 chainSrv.certificateChainDer = @[rd("evaluation/tests/fixtures/webpki/cleaf.der"),
                                  rd("evaluation/tests/fixtures/webpki/cint.der")]
 chainSrv.rsaPrivateKeyDer = rd("evaluation/tests/fixtures/webpki/cleaf.pk8")
 
-var chainCli: Tls13ClientConfig
+var chainCli: Tls13ClientConfig = default(Tls13ClientConfig)
 chainCli.trustedRootsDer = @[rd("evaluation/tests/fixtures/webpki/croot.der")]
 chainCli.serverName = "mail.fjord.example"
 chainCli.nowUnix = nowU
@@ -195,13 +197,13 @@ chk("a trust store with several anchors finds the right one",
 
 # A chain that is cryptographically perfect but violates a constraint one of
 # its own certificates carries. dint1 says pathlen:0; dint2 sits below it.
-var depthSrv: Tls13ServerConfig
+var depthSrv: Tls13ServerConfig = default(Tls13ServerConfig)
 depthSrv.certificateChainDer = @[rd("evaluation/tests/fixtures/webpki/dleaf.der"),
                                  rd("evaluation/tests/fixtures/webpki/dint2.der"),
                                  rd("evaluation/tests/fixtures/webpki/dint1.der")]
 depthSrv.rsaPrivateKeyDer = rd("evaluation/tests/fixtures/webpki/dleaf.pk8")
 
-var depthCli: Tls13ClientConfig
+var depthCli: Tls13ClientConfig = default(Tls13ClientConfig)
 depthCli.trustedRootsDer = @[rd("evaluation/tests/fixtures/webpki/droot.der")]
 depthCli.serverName = "mail.fjord.example"
 depthCli.nowUnix = nowU
@@ -209,7 +211,7 @@ chk("reject a chain that exceeds an intermediate path length constraint",
     not handshake(depthSrv, depthCli).ok)
 
 # --- configuration errors are refused at setup, not at handshake time ------
-var bothModes: Tls13ClientConfig
+var bothModes: Tls13ClientConfig = default(Tls13ClientConfig)
 bothModes.pinnedRootCertificateDer = rd("evaluation/tests/fixtures/webpki/rroot.der")
 bothModes.trustedRootsDer = @[rd("evaluation/tests/fixtures/webpki/croot.der")]
 bothModes.nowUnix = nowU
@@ -218,14 +220,14 @@ try: discard initTls13ClientSession(bothModes)
 except CatchableError: bothThrew = true
 chk("refuse a client configured with both a pin and a trust store", bothThrew)
 
-var neither: Tls13ClientConfig
+var neither: Tls13ClientConfig = default(Tls13ClientConfig)
 neither.nowUnix = nowU
 var neitherThrew = false
 try: discard initTls13ClientSession(neither)
 except CatchableError: neitherThrew = true
 chk("refuse a client with no way to judge the server", neitherThrew)
 
-var notACa: Tls13ClientConfig
+var notACa: Tls13ClientConfig = default(Tls13ClientConfig)
 notACa.trustedRootsDer = @[rd("evaluation/tests/fixtures/webpki/rleaf.der")]
 notACa.nowUnix = nowU
 var notACaThrew = false

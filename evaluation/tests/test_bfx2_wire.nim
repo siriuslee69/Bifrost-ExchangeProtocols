@@ -30,8 +30,8 @@ suite "BFX2 Wire":
   # {.testKind: tkIntegration.}
   test "json node packet roundtrip":
     var
-      n0: JsonNode
-      d: Answer[JsonNode]
+      n0: JsonNode = default(JsonNode)
+      d: Answer[JsonNode] = default(Answer[JsonNode])
     n0 = %*{
       "name": "alpha",
       "enabled": true,
@@ -50,7 +50,7 @@ suite "BFX2 Wire":
   # {.testKind: tkIntegration.}
   test "option null roundtrip":
     var
-      d: Answer[JsonNode]
+      d: Answer[JsonNode] = default(Answer[JsonNode])
     d = decodeJsonNodePacket(encodeJsonNodePacket(newJNull()))
     check d.ok
     check d.value.kind == JNull
@@ -58,8 +58,8 @@ suite "BFX2 Wire":
   # {.testKind: tkEdgeCase.}
   test "json node packet rejects non-canonical bool payload bytes":
     var
-      packet: ByteSeq
-      d: Answer[JsonNode]
+      packet: ByteSeq = default(ByteSeq)
+      d: Answer[JsonNode] = default(Answer[JsonNode])
     packet = encodeValuePacket(bfxWtBool, @[2'u8])
     d = decodeJsonNodePacket(packet)
     check not d.ok
@@ -68,10 +68,10 @@ suite "BFX2 Wire":
   # {.testKind: tkEdgeCase.}
   test "json node packet rejects non-canonical option presence bytes":
     var
-      child: ByteSeq
+      child: ByteSeq = default(ByteSeq)
       raw: ByteSeq = @[2'u8]
-      packet: ByteSeq
-      d: Answer[JsonNode]
+      packet: ByteSeq = default(ByteSeq)
+      d: Answer[JsonNode] = default(Answer[JsonNode])
     child = encodeJsonNodePacket(newJString("value"))
     appendU32Le(raw, uint32(child.len))
     raw.add(child)
@@ -84,8 +84,8 @@ suite "BFX2 Wire":
   test "json node packet rejects u64 values that exceed host JSON int range":
     var
       raw: ByteSeq = @[]
-      packet: ByteSeq
-      d: Answer[JsonNode]
+      packet: ByteSeq = default(ByteSeq)
+      d: Answer[JsonNode] = default(Answer[JsonNode])
     appendU64Le(raw, high(uint64))
     packet = encodeValuePacket(bfxWtU64, raw)
     d = decodeJsonNodePacket(packet)
@@ -96,8 +96,8 @@ suite "BFX2 Wire":
   test "json node packet rejects oversized u16 scalar payloads":
     var
       raw: ByteSeq = @[]
-      packet: ByteSeq
-      d: Answer[JsonNode]
+      packet: ByteSeq = default(ByteSeq)
+      d: Answer[JsonNode] = default(Answer[JsonNode])
     appendU16Le(raw, 7'u16)
     raw.add(0'u8)
     packet = encodeValuePacket(bfxWtU16, raw)
@@ -109,8 +109,8 @@ suite "BFX2 Wire":
   test "json node packet rejects oversized f64 scalar payloads":
     var
       raw: ByteSeq = @[]
-      packet: ByteSeq
-      d: Answer[JsonNode]
+      packet: ByteSeq = default(ByteSeq)
+      d: Answer[JsonNode] = default(Answer[JsonNode])
     appendU64Le(raw, 0x3ff0000000000000'u64)
     raw.add(0'u8)
     packet = encodeValuePacket(bfxWtF64, raw)
@@ -121,9 +121,9 @@ suite "BFX2 Wire":
   # {.testKind: tkEdgeCase.}
   test "json node packet rejects trailing bytes inside object payload":
     var
-      n0: JsonNode
-      packet: ByteSeq
-      d: Answer[JsonNode]
+      n0: JsonNode = default(JsonNode)
+      packet: ByteSeq = default(ByteSeq)
+      d: Answer[JsonNode] = default(Answer[JsonNode])
     n0 = %*{"name": "alpha"}
     packet = encodeJsonNodePacket(n0)
     packet.add(0'u8)
@@ -135,9 +135,9 @@ suite "BFX2 Wire":
   # {.testKind: tkEdgeCase.}
   test "json node packet rejects trailing bytes inside sequence payload":
     var
-      n0: JsonNode
-      packet: ByteSeq
-      d: Answer[JsonNode]
+      n0: JsonNode = default(JsonNode)
+      packet: ByteSeq = default(ByteSeq)
+      d: Answer[JsonNode] = default(Answer[JsonNode])
     n0 = %*["a", "b"]
     packet = encodeJsonNodePacket(n0)
     packet.add(0'u8)
@@ -149,9 +149,9 @@ suite "BFX2 Wire":
   # {.testKind: tkEdgeCase.}
   test "json node packet rejects mismatched object field ids":
     var
-      n0: JsonNode
-      packet: ByteSeq
-      d: Answer[JsonNode]
+      n0: JsonNode = default(JsonNode)
+      packet: ByteSeq = default(ByteSeq)
+      d: Answer[JsonNode] = default(Answer[JsonNode])
     n0 = %*{"name": "alpha"}
     packet = encodeJsonNodePacket(n0)
     packet[7] = packet[7] xor 0x01'u8
@@ -162,9 +162,9 @@ suite "BFX2 Wire":
   # {.testKind: tkEdgeCase.}
   test "json node packet rejects non-canonical object field order":
     var
-      n0: JsonNode
-      packet: ByteSeq
-      d: Answer[JsonNode]
+      n0: JsonNode = default(JsonNode)
+      packet: ByteSeq = default(ByteSeq)
+      d: Answer[JsonNode] = default(Answer[JsonNode])
     n0 = %*{"alpha": 1, "omega": 2}
     packet = encodeJsonNodePacket(n0)
     swapFirstTwoObjectFields(packet)
@@ -175,8 +175,8 @@ suite "BFX2 Wire":
   # {.testKind: tkEdgeCase.}
   test "json node packet rejects trailing bytes after null option payload":
     var
-      packet: ByteSeq
-      d: Answer[JsonNode]
+      packet: ByteSeq = default(ByteSeq)
+      d: Answer[JsonNode] = default(Answer[JsonNode])
     packet = encodeJsonNodePacket(newJNull())
     packet.add(0'u8)
     rewritePacketPayloadLen(packet)
@@ -187,8 +187,8 @@ suite "BFX2 Wire":
   # {.testKind: tkEdgeCase.}
   test "json node packet rejects object keys that exceed u16 wire length":
     var
-      n0: JsonNode
-      longKey: string
+      n0: JsonNode = default(JsonNode)
+      longKey: string = ""
     longKey = repeat('k', int(high(uint16)) + 1)
     n0 = newJObject()
     n0[longKey] = newJString("x")
@@ -198,7 +198,7 @@ suite "BFX2 Wire":
   # {.testKind: tkEdgeCase.}
   test "json node packet rejects object field counts that exceed u16 wire length":
     var
-      n0: JsonNode
+      n0: JsonNode = default(JsonNode)
       i: int = 0
     n0 = newJObject()
     while i <= int(high(uint16)):
@@ -211,8 +211,8 @@ suite "BFX2 Wire":
   test "envelope roundtrip":
     var
       payload: ByteSeq = @[1'u8, 2'u8, 3'u8, 4'u8]
-      d: Answer[BfxEnvelope]
-      bs: ByteSeq
+      d: Answer[BfxEnvelope] = default(Answer[BfxEnvelope])
+      bs: ByteSeq = default(ByteSeq)
     bs = encodeBfxEnvelope(410'u16, 1'u16, payload, bfxFlagChecksum)
     d = decodeBfxEnvelope(bs)
     check d.ok
@@ -222,7 +222,7 @@ suite "BFX2 Wire":
   # {.testKind: tkEdgeCase.}
   test "checksum envelope accepts an empty payload":
     var
-      d: Answer[BfxEnvelope]
+      d: Answer[BfxEnvelope] = default(Answer[BfxEnvelope])
     d = decodeBfxEnvelope(encodeBfxEnvelope(414'u16, 1'u16, @[],
       bfxFlagChecksum))
     check d.ok
@@ -230,19 +230,20 @@ suite "BFX2 Wire":
 
   # {.testKind: tkUnit.}
   test "generic vector is stable":
-    let hexPath = joinPath(getCurrentDir(), "evaluation", "tests", "vectors", "bfx2", "hello_payload_v2.hex")
-    let jsonPath = joinPath(getCurrentDir(), "evaluation", "tests", "vectors", "bfx2", "hello_payload_v2.json")
-    let packetHex = readFile(hexPath).strip().toUpperAscii()
-    let meta = parseJson(readFile(jsonPath))
-    let payload = encodeJsonNodePacket(meta["payload"])
-    let packet = encodeBfxEnvelope(
+    var
+      hexPath = joinPath(getCurrentDir(), "evaluation", "tests", "vectors", "bfx2", "hello_payload_v2.hex")
+      jsonPath = joinPath(getCurrentDir(), "evaluation", "tests", "vectors", "bfx2", "hello_payload_v2.json")
+      packetHex = readFile(hexPath).strip().toUpperAscii()
+      meta = parseJson(readFile(jsonPath))
+      payload = encodeJsonNodePacket(meta["payload"])
+    var packet = encodeBfxEnvelope(
       uint16(meta["schemaId"].getInt()),
       uint16(meta["schemaVersion"].getInt()),
       payload,
       uint16(meta["flags"].getInt())
     )
     check hexOf(packet) == packetHex.strip().toLowerAscii()
-    let dec = decodeBfxEnvelope(unhex(packetHex))
+    var dec = decodeBfxEnvelope(unhex(packetHex))
     check dec.ok
     check dec.value.header.schemaId == uint16(meta["schemaId"].getInt())
     check dec.value.payload == payload
@@ -251,8 +252,8 @@ suite "BFX2 Wire":
   test "envelope checksum rejects checksum and payload changes":
     var
       payload: ByteSeq = @[7'u8, 8'u8, 9'u8]
-      bs: ByteSeq
-      d: Answer[BfxEnvelope]
+      bs: ByteSeq = default(ByteSeq)
+      d: Answer[BfxEnvelope] = default(Answer[BfxEnvelope])
     bs = encodeBfxEnvelope(411'u16, 1'u16, payload, bfxFlagChecksum)
     bs[16] = bs[16] xor 0x01'u8
     d = decodeBfxEnvelope(bs)
@@ -268,8 +269,8 @@ suite "BFX2 Wire":
   test "checksum mode and old version handling are explicit":
     var
       payload: ByteSeq = @[7'u8, 8'u8, 9'u8]
-      bs: ByteSeq
-      d: Answer[BfxEnvelope]
+      bs: ByteSeq = default(ByteSeq)
+      d: Answer[BfxEnvelope] = default(Answer[BfxEnvelope])
     bs = encodeBfxEnvelope(412'u16, 1'u16, payload)
     check bs[16] == 0'u8
     check bs[17] == 0'u8
@@ -287,10 +288,10 @@ suite "BFX2 Wire":
   test "decoder rejects hostile dimensions and nesting":
     var
       raw: ByteSeq = @[]
-      packet: ByteSeq
+      packet: ByteSeq = default(ByteSeq)
       nested: JsonNode = newJNull()
-      parent: JsonNode
-      d: Answer[JsonNode]
+      parent: JsonNode = default(JsonNode)
+      d: Answer[JsonNode] = default(Answer[JsonNode])
       i: int = 0
     appendU32Le(raw, uint32(bfxMaxCollectionEntries) + 1'u32)
     packet = encodeValuePacket(bfxWtSeq, raw)
@@ -310,8 +311,8 @@ suite "BFX2 Wire":
   test "truncated payload fails":
     var
       payload: ByteSeq = @[11'u8, 12'u8, 13'u8]
-      bs: ByteSeq
-      d: Answer[BfxEnvelope]
+      bs: ByteSeq = default(ByteSeq)
+      d: Answer[BfxEnvelope] = default(Answer[BfxEnvelope])
     bs = encodeBfxEnvelope(412'u16, 1'u16, payload)
     bs.setLen(bs.len - 1)
     d = decodeBfxEnvelope(bs)

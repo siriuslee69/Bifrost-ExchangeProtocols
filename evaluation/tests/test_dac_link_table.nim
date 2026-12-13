@@ -33,7 +33,7 @@ proc manifestBody(packageId: uint64): ByteSeq {.role: truthBuilder.} =
   ## the kind and these bytes, and the loop only ever sees them after the tag
   ## has checked out.
   var
-    digest: array[32, uint8]
+    digest: array[32, uint8] = default(array[32, uint8])
   digest[0] = 0x7E'u8
   result = encodeDacPackageManifest(initDacPackageManifest(packageId,
     dtcUserData, dacDefaultsFor(dscBadSignal), 4_000'u64, digest))
@@ -115,7 +115,7 @@ suite "DAC link table bounds":
     var
       T: DacLinkTable = initDacLinkTable(dacDefaultsFor(dscBadSignal), 1'u64,
         capacity = 8)
-      r: DacLinkRoute
+      r: DacLinkRoute = default(DacLinkRoute)
       admitted: int = 0
       refused: int = 0
       i: int = 0
@@ -139,7 +139,7 @@ suite "DAC link table bounds":
       T: DacLinkTable = initDacLinkTable(dacDefaultsFor(dscBadSignal), 1'u64,
         capacity = 4, idleMs = 10'u32)
       keep: DacLinkKey = initDacLinkKey("192.168.1.5", 9000'u16, dlcDatagram)
-      r: DacLinkRoute
+      r: DacLinkRoute = default(DacLinkRoute)
       i: int = 0
     discard admitAndFeed(T, keep, dmkPackageManifest, manifestBody(42'u64),
       77'u64, 1'u32, 0'u32)
@@ -160,7 +160,7 @@ suite "DAC link table bounds":
         capacity = 1, idleMs = 50'u32)
       first: DacLinkKey = peerKey(1)
       second: DacLinkKey = peerKey(2)
-      a: tuple[admit: DacLinkAdmit, slot: int]
+      a: tuple[admit: DacLinkAdmit, slot: int] = default(tuple[admit: DacLinkAdmit, slot: int])
     a = admitDacLink(T, first, 0'u32)
     check a.admit == dlaAdmitted
     a = admitDacLink(T, second, 10'u32)
@@ -259,7 +259,7 @@ suite "DAC link table transfer":
     var
       T: DacLinkTable = initDacLinkTable(dacDefaultsFor(dscBadSignal), 1'u64,
         capacity = 4, idleMs = 5'u32)
-      steps: seq[DacLinkRoute]
+      steps: seq[DacLinkRoute] = @[]
       i: int = 0
     while i < 300:
       discard admitAndFeed(T, peerKey(i mod 9), dmkPackageManifest,

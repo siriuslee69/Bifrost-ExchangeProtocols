@@ -62,7 +62,7 @@ proc runInterop() {.role: metaOrchestrator, tag: "tls|interop".} =
     keyPath: string = joinPath(root, "private_key.pem")
     serverPath: string = joinPath(root,
       when defined(windows): "tls13_server.exe" else: "tls13_server")
-    server: Process
+    server: Process = default(Process)
     ready, clientOutput, serverOutput: string = ""
     serverCode: int = 0
   if findExe("openssl").len == 0:

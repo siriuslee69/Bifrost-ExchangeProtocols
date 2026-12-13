@@ -74,7 +74,7 @@ proc loadServerConfig(C: HarnessConfig): Tls13ServerConfig {.
     cert: PemReadResult = readPemBlock(readFile(C.certificatePath),
       "CERTIFICATE")
     key = parseEd25519PrivateKeyPem(readFile(C.privateKeyPath))
-    keypair: Ed25519Keypair
+    keypair: Ed25519Keypair = default(Ed25519Keypair)
   if not cert.ok:
     raise newException(ValueError, cert.err)
   if not key.ok:
@@ -103,9 +103,9 @@ proc sendHttpResponse(c: Socket, S: var Tls13ServerSession) {.
 proc runHarness(C: HarnessConfig) {.role: metaOrchestrator,
     tag: "tls|interop".} =
   var
-    listener, client: Socket
+    listener, client: Socket = default(Socket)
     S: Tls13ServerSession = initTls13ServerSession(loadServerConfig(C))
-    O: Tls13Output
+    O: Tls13Output = default(Tls13Output)
     chunk: string = ""
     replied: bool = false
   listener = newSocket(AF_INET, SOCK_STREAM, IPPROTO_TCP, buffered = false)

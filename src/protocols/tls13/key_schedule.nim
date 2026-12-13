@@ -58,8 +58,8 @@ proc initTls13EarlySecret*(psk: openArray[byte] = []): Tls13Secret {.
     role: truthBuilder, tag: "tls|cryptoBoundary".} =
   ## psk: optional external or resumption PSK; empty selects the no-PSK zeros.
   var
-    Z: array[tls13SecretLen, byte]
-    extracted: Sha256Digest
+    Z: array[tls13SecretLen, byte] = default(array[tls13SecretLen, byte])
+    extracted: Sha256Digest = default(Sha256Digest)
   defer:
     secureClearBytes(Z)
     secureClearBytes(extracted)
@@ -74,9 +74,9 @@ proc buildTls13HandshakeSecrets*(psk, sharedSecret,
     role: truthBuilder, tag: "tls|cryptoBoundary".} =
   ## psk/sharedSecret/helloTranscriptHash: secrets through ServerHello.
   var
-    derived: Tls13Secret
-    extracted: Sha256Digest
-    emptyHash: Sha256Digest
+    derived: Tls13Secret = default(Tls13Secret)
+    extracted: Sha256Digest = default(Sha256Digest)
+    emptyHash: Sha256Digest = default(Sha256Digest)
   defer:
     secureClearBytes(derived)
     secureClearBytes(extracted)
@@ -98,10 +98,10 @@ proc buildTls13ApplicationSecrets*(handshakeSecret,
     role: truthBuilder, tag: "tls|cryptoBoundary".} =
   ## handshakeSecret/serverFinishedTranscriptHash: application secret inputs.
   var
-    derived: Tls13Secret
-    extracted: Sha256Digest
-    emptyHash: Sha256Digest
-    Z: array[tls13SecretLen, byte]
+    derived: Tls13Secret = default(Tls13Secret)
+    extracted: Sha256Digest = default(Sha256Digest)
+    emptyHash: Sha256Digest = default(Sha256Digest)
+    Z: array[tls13SecretLen, byte] = default(array[tls13SecretLen, byte])
   defer:
     secureClearBytes(derived)
     secureClearBytes(extracted)

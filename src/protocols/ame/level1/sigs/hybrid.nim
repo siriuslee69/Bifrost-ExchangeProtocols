@@ -105,8 +105,8 @@ proc hybridAmeVerify*(a: AmeSignatureAlgorithm,
   ## a/msg/sig/publicKey: hybrid slot and the claim to check. Both halves
   ## must verify; either one failing fails the whole slot.
   var
-    sigs: tuple[first, second: ByteSeq]
-    keys: tuple[first, second: ByteSeq]
+    sigs: tuple[first, second: ByteSeq] = default(tuple[first, second: ByteSeq])
+    keys: tuple[first, second: ByteSeq] = default(tuple[first, second: ByteSeq])
   try:
     sigs = parsePair(sig)
     keys = parsePair(publicKey)

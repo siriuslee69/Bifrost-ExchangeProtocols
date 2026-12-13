@@ -72,7 +72,7 @@ suite "DAC ACK encoding":
     var
       n: int = 0
       A: seq[bool] = @[]
-      a: DacAckRange
+      a: DacAckRange = default(DacAckRange)
       runBytes: int = 0
       gapBytes: int = 0
     while n <= 200:
@@ -132,7 +132,7 @@ suite "DAC ACK pacing":
     var
       S: DacAckPolicy = initDacAckPolicy(dacDefaultsFor(dscCleanLan))
       i: int = 0
-      a: DacAckRange
+      a: DacAckRange = default(DacAckRange)
     check S.batchChunks == 64'u16
     while i < 63:
       check observeDacArrival(S, uint32(i), 0'u32)
@@ -159,7 +159,7 @@ suite "DAC ACK pacing":
   test "a gap closes the batch immediately":
     var
       S: DacAckPolicy = initDacAckPolicy(dacDefaultsFor(dscCleanLan))
-      a: DacAckRange
+      a: DacAckRange = default(DacAckRange)
     check observeDacArrival(S, 10'u32, 0'u32)
     check observeDacArrival(S, 11'u32, 0'u32)
     check not dacAckDue(S, 0'u32)
@@ -235,7 +235,7 @@ suite "DAC ACK pacing":
     var
       S: DacAckPolicy = initDacAckPolicy(dacDefaultsFor(dscCleanLan))
       i: int = 0
-      a: DacAckRange
+      a: DacAckRange = default(DacAckRange)
     while i < 64:
       check observeDacArrival(S, uint32(i), 0'u32)
       i = i + 1

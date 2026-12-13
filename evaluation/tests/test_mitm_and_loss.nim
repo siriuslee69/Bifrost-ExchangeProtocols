@@ -102,7 +102,7 @@ proc frameRejects(S: var AmeSession, frame: openArray[uint8]): bool =
   ## header raises out of the decoder; a bad tag comes back as ok = false.
   ## Both are refusals and the test does not care which one happened.
   var
-    opened: Answer[AmePacket]
+    opened: Answer[AmePacket] = default(Answer[AmePacket])
   try:
     opened = openAmeFrame(S, acrTcp, @frame)
     result = not opened.ok
@@ -286,7 +286,7 @@ suite "MITM against padded traffic":
       plaintext: ByteSeq = secretBytes()
       frame: ByteSeq = sealAmeFrame(sender, acrTcp, plaintext)
       body: ByteSeq = @[]
-      opened: Answer[AmePacket]
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     ## The user-visible property: what is encrypted is NOT the message. It is
     ## the message plus filler, so the ciphertext is longer than the secret
     ## and its length is a block count rather than a byte count.
@@ -340,8 +340,8 @@ suite "MITM against the handshake":
       server = answerAmeHandshake(client.hello,
         [initAmeTierPath(layout, [tier])], initAmeCertificateAuthentication(root),
         serverCert, serverKey)
-      clientDone: AmeHandshakeResult
-      serverDone: AmeHandshakeResult
+      clientDone: AmeHandshakeResult = default(AmeHandshakeResult)
+      serverDone: AmeHandshakeResult = default(AmeHandshakeResult)
       ## Captured off the wire as each record goes past, which is the only
       ## time it exists: the finish wipes the handshake state it consumed,
       ## so these bytes cannot be recovered from either endpoint afterwards.
@@ -390,7 +390,7 @@ suite "MITM against the handshake":
         [initAmeTierPath(layout, [tier])],
         initAmeCertificateAuthentication(initAmeAuthorityRoot(rogue)), rogueCert,
         rogueKey)
-      clientDone: AmeHandshakeResult
+      clientDone: AmeHandshakeResult = default(AmeHandshakeResult)
     check attacker.ok
     ## The client talks to the attacker and pins the honest root. A matching
     ## name is not a matching key, so the certificate does not verify.
@@ -406,7 +406,7 @@ suite "MITM against a sealed package":
     var
       auth: AmeAuthPackage = mitmAuth(aerInitiator)
       plaintext: ByteSeq = @[]
-      plan: AmeSecurePackagePlan
+      plan: AmeSecurePackagePlan = default(AmeSecurePackagePlan)
       onTheWire: ByteSeq = @[]
       i: int = 0
     ## A file that is mostly one repeated secret, which is the worst case:
@@ -438,9 +438,9 @@ suite "loss, drops, and real repair":
       sender: AmeAuthPackage = mitmAuth(aerInitiator)
       receiver: AmeAuthPackage = mitmAuth(aerResponder)
       plaintext: ByteSeq = newSeq[byte](9_000)
-      plan: AmeSecurePackagePlan
-      relay: DacPackageReceiver
-      restored: AmeSecurePackageResult
+      plan: AmeSecurePackagePlan = default(AmeSecurePackagePlan)
+      relay: DacPackageReceiver = default(DacPackageReceiver)
+      restored: AmeSecurePackageResult = default(AmeSecurePackageResult)
       i: int = 0
     while i < plaintext.len:
       plaintext[i] = uint8((i * 31 + 7) mod 251)
@@ -469,11 +469,11 @@ suite "loss, drops, and real repair":
       receiver: AmeAuthPackage = mitmAuth(aerResponder)
       defaults: DacScenarioDefaults = dacDefaultsFor(dscHeavyLoss)
       plaintext: ByteSeq = newSeq[byte](12_000)
-      plan: AmeSecurePackagePlan
-      relay: DacPackageReceiver
+      plan: AmeSecurePackagePlan = default(AmeSecurePackagePlan)
+      relay: DacPackageReceiver = default(DacPackageReceiver)
       shards: seq[DacShard] = @[]
-      group: DacPackageGroupRepair
-      restored: AmeSecurePackageResult
+      group: DacPackageGroupRepair = default(DacPackageGroupRepair)
+      restored: AmeSecurePackageResult = default(AmeSecurePackageResult)
       dropped: int = 0
       i: int = 0
     while i < plaintext.len:
@@ -514,9 +514,9 @@ suite "loss, drops, and real repair":
       sender: AmeAuthPackage = mitmAuth(aerInitiator)
       defaults: DacScenarioDefaults = dacDefaultsFor(dscHeavyLoss)
       plaintext: ByteSeq = newSeq[byte](12_000)
-      plan: AmeSecurePackagePlan
-      relay: DacPackageReceiver
-      outcome: Answer[seq[uint16]]
+      plan: AmeSecurePackagePlan = default(AmeSecurePackagePlan)
+      relay: DacPackageReceiver = default(DacPackageReceiver)
+      outcome: Answer[seq[uint16]] = default(Answer[seq[uint16]])
       dropped: int = 0
       i: int = 0
     while i < plaintext.len:
@@ -543,11 +543,11 @@ suite "loss, drops, and real repair":
       sender: AmeAuthPackage = mitmAuth(aerInitiator)
       receiver: AmeAuthPackage = mitmAuth(aerResponder)
       plaintext: ByteSeq = newSeq[byte](4_000)
-      plan: AmeSecurePackagePlan
-      relay: DacPackageReceiver
-      damaged: DacShard
-      outcome: DacPackageResult
-      restored: AmeSecurePackageResult
+      plan: AmeSecurePackagePlan = default(AmeSecurePackagePlan)
+      relay: DacPackageReceiver = default(DacPackageReceiver)
+      damaged: DacShard = default(DacShard)
+      outcome: DacPackageResult = default(DacPackageResult)
+      restored: AmeSecurePackageResult = default(AmeSecurePackageResult)
       i: int = 0
     while i < plaintext.len:
       plaintext[i] = uint8(i mod 251)
@@ -579,7 +579,7 @@ suite "loss, drops, and real repair":
       first: ByteSeq = sealAmeFrame(sender, acrDac, @[byte 1])
       second: ByteSeq = sealAmeFrame(sender, acrDac, @[byte 2])
       third: ByteSeq = sealAmeFrame(sender, acrDac, @[byte 3])
-      opened: Answer[AmePacket]
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     ## Datagrams, not a stream. On TCP a gap means the stream itself broke
     ## and the session says so; on DAC a gap is ordinary weather.
     check openAmeFrame(receiver, acrDac, first).ok
@@ -641,7 +641,7 @@ suite "loss, drops, and real repair":
       replyFrame: ByteSeq = @[]
       readyFrame: ByteSeq = @[]
       keys = generateAmeSigningKeys(layout, fullAmeMaskTier(layout))
-      opened: Answer[AmePacket]
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     client.auth.localSignatureSecretKeys = keys.secretKeys
     client.auth.peerSignaturePublicKeys = keys.publicKeys
     server.auth.localSignatureSecretKeys = keys.secretKeys

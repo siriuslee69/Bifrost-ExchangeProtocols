@@ -35,7 +35,7 @@ proc hexToBytes(s: string): seq[uint8] =
 
 proc writeBytes(p: string, bs: seq[uint8]) =
   var
-    f: File
+    f: File = default(File)
   if not open(f, p, fmWrite):
     raise newException(IOError, "failed to open output file")
   try:
@@ -45,7 +45,7 @@ proc writeBytes(p: string, bs: seq[uint8]) =
     close(f)
 
 proc readBytes(p: string): seq[uint8] =
-  let s = readFile(p)
+  var s = readFile(p)
   result = newSeq[uint8](s.len)
   for i, ch in s:
     result[i] = uint8(ord(ch))
@@ -73,66 +73,71 @@ proc buildAesGimliState(keyA, keyG,
 suite "CHUNKYAEAD":
   # {.testKind: tkIntegration.}
   test "encrypt/decrypt roundtrip":
-    let tmpDir = joinPath(getTempDir(), "bifrost_chunkyaead_" & $getCurrentProcessId())
+    var tmpDir = joinPath(getTempDir(), "bifrost_chunkyaead_" & $getCurrentProcessId())
     if dirExists(tmpDir):
       removeTree(tmpDir)
     createDir(tmpDir)
     defer:
       removeTree(tmpDir)
-    let inputPath = joinPath(tmpDir, "input.bin")
-    let chunkDir = joinPath(tmpDir, "chunks")
-    let outputPath = joinPath(tmpDir, "output.bin")
-    var data = newSeq[uint8](256 * 1024)
+    var
+      inputPath = joinPath(tmpDir, "input.bin")
+      chunkDir = joinPath(tmpDir, "chunks")
+      outputPath = joinPath(tmpDir, "output.bin")
+      data = newSeq[uint8](256 * 1024)
     for i in 0 ..< data.len:
       data[i] = uint8((i * 17) mod 251)
     writeBytes(inputPath, data)
 
-    let keyX = hexToBytes("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
-    let keyA = hexToBytes("1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100")
-    let keyG = hexToBytes("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff")
-    let nonce = hexToBytes("000102030405060708090a0b0c0d0e0f1011121314151617")
-    let state = buildState(keyX, keyA, keyG, nonce)
-    var opt = initChunkyOptions()
+    var
+      keyX = hexToBytes("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+      keyA = hexToBytes("1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100")
+      keyG = hexToBytes("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff")
+      nonce = hexToBytes("000102030405060708090a0b0c0d0e0f1011121314151617")
+      state = buildState(keyX, keyA, keyG, nonce)
+      opt = initChunkyOptions()
     opt.chunkBytes = 64 * 1024
     opt.bufferBytes = 4096
     opt.outputDir = chunkDir
     opt.maxThreads = 2
-    let manifest = encryptFileChunks(inputPath, chunkDir, state, opt)
+    var manifest = encryptFileChunks(inputPath, chunkDir, state, opt)
     decryptFileChunks(manifest, chunkDir, outputPath, state, opt)
-    let outBytes = readBytes(outputPath)
+    var outBytes = readBytes(outputPath)
     check outBytes == data
 
   # {.testKind: tkEdgeCase.}
   test "tag mismatch rejects":
-    let tmpDir = joinPath(getTempDir(), "bifrost_chunkyaead_tag_" & $getCurrentProcessId())
+    var tmpDir = joinPath(getTempDir(), "bifrost_chunkyaead_tag_" & $getCurrentProcessId())
     if dirExists(tmpDir):
       removeTree(tmpDir)
     createDir(tmpDir)
     defer:
       removeTree(tmpDir)
-    let inputPath = joinPath(tmpDir, "input.bin")
-    let chunkDir = joinPath(tmpDir, "chunks")
-    let outputPath = joinPath(tmpDir, "output.bin")
-    let data = toBytes("chunky crypto tamper test")
+    var
+      inputPath = joinPath(tmpDir, "input.bin")
+      chunkDir = joinPath(tmpDir, "chunks")
+      outputPath = joinPath(tmpDir, "output.bin")
+      data = toBytes("chunky crypto tamper test")
     writeBytes(inputPath, data)
 
-    let keyX = hexToBytes("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa00000000000000000000000000000000")
-    let keyA = hexToBytes("00000000000000000000000000000000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-    let keyG = hexToBytes("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcccccccccccccccccccccccccccccccc")
-    let nonce = hexToBytes("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
-    let state = buildState(keyX, keyA, keyG, nonce)
-    var opt = initChunkyOptions()
+    var
+      keyX = hexToBytes("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa00000000000000000000000000000000")
+      keyA = hexToBytes("00000000000000000000000000000000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+      keyG = hexToBytes("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcccccccccccccccccccccccccccccccc")
+      nonce = hexToBytes("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+      state = buildState(keyX, keyA, keyG, nonce)
+      opt = initChunkyOptions()
     opt.chunkBytes = 1024
     opt.bufferBytes = 256
     opt.outputDir = chunkDir
-    let manifest = encryptFileChunks(inputPath, chunkDir, state, opt)
-    let chunkPath = joinPath(chunkDir, manifest.chunkFiles[0])
-    var f: File
+    var
+      manifest = encryptFileChunks(inputPath, chunkDir, state, opt)
+      chunkPath = joinPath(chunkDir, manifest.chunkFiles[0])
+      f: File = default(File)
     if open(f, chunkPath, fmReadWrite):
-      let sz = getFileSize(chunkPath)
+      var sz = getFileSize(chunkPath)
       if sz > 0:
         setFilePos(f, sz - 1)
-        var b: array[1, uint8]
+        var b: array[1, uint8] = default(array[1, uint8])
         b[0] = 0'u8
         discard f.writeBuffer(addr b[0], 1)
       close(f)
@@ -183,61 +188,67 @@ suite "CHUNKYAEAD":
 
   # {.testKind: tkIntegration.}
   test "aes gimli chunk mode roundtrip":
-    let tmpDir = joinPath(getTempDir(), "bifrost_chunkyaead_aes_gimli_" & $getCurrentProcessId())
+    var tmpDir = joinPath(getTempDir(), "bifrost_chunkyaead_aes_gimli_" & $getCurrentProcessId())
     if dirExists(tmpDir):
       removeTree(tmpDir)
     createDir(tmpDir)
     defer:
       removeTree(tmpDir)
-    let inputPath = joinPath(tmpDir, "input.bin")
-    let chunkDir = joinPath(tmpDir, "chunks")
-    let outputPath = joinPath(tmpDir, "output.bin")
-    var data = newSeq[uint8](64 * 1024)
+    var
+      inputPath = joinPath(tmpDir, "input.bin")
+      chunkDir = joinPath(tmpDir, "chunks")
+      outputPath = joinPath(tmpDir, "output.bin")
+      data = newSeq[uint8](64 * 1024)
     for i in 0 ..< data.len:
       data[i] = uint8((i * 19) mod 251)
     writeBytes(inputPath, data)
 
-    let keyA = hexToBytes("1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100")
-    let keyG = hexToBytes("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff")
-    let nonce = hexToBytes("000102030405060708090a0b0c0d0e0f1011121314151617")
-    let state = buildAesGimliState(keyA, keyG, nonce)
-    var opt = initChunkyOptions()
+    var
+      keyA = hexToBytes("1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100")
+      keyG = hexToBytes("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff")
+      nonce = hexToBytes("000102030405060708090a0b0c0d0e0f1011121314151617")
+      state = buildAesGimliState(keyA, keyG, nonce)
+      opt = initChunkyOptions()
     opt.chunkBytes = 16 * 1024
     opt.bufferBytes = 2048
     opt.outputDir = chunkDir
     opt.algo = caAesGimli
-    let manifest = encryptFileChunks(inputPath, chunkDir, state, opt)
+    var manifest = encryptFileChunks(inputPath, chunkDir, state, opt)
     decryptFileChunks(manifest, chunkDir, outputPath, state, opt)
-    let outBytes = readBytes(outputPath)
+    var outBytes = readBytes(outputPath)
     check outBytes == data
 
   # {.testKind: tkUnit.}
   test "nonce derivation differs":
-    let base = hexToBytes("000102030405060708090a0b0c0d0e0f1011121314151617")
-    var bArr: array[24, uint8]
+    var
+      base = hexToBytes("000102030405060708090a0b0c0d0e0f1011121314151617")
+      bArr: array[24, uint8] = default(array[24, uint8])
     for i in 0 ..< bArr.len:
       bArr[i] = base[i]
-    let n0 = deriveChunkNonce(bArr, 0'u64)
-    let n1 = deriveChunkNonce(bArr, 1'u64)
+    var
+      n0 = deriveChunkNonce(bArr, 0'u64)
+      n1 = deriveChunkNonce(bArr, 1'u64)
     check n0 != n1
 
   # {.testKind: tkUnit.}
   test "chunk hash deterministic":
-    let tmpDir = joinPath(getTempDir(), "bifrost_chunkyaead_hash_" & $getCurrentProcessId())
+    var tmpDir = joinPath(getTempDir(), "bifrost_chunkyaead_hash_" & $getCurrentProcessId())
     if dirExists(tmpDir):
       removeTree(tmpDir)
     createDir(tmpDir)
     defer:
       removeTree(tmpDir)
-    let inputPath = joinPath(tmpDir, "input.bin")
-    var data = newSeq[uint8](8192)
+    var
+      inputPath = joinPath(tmpDir, "input.bin")
+      data = newSeq[uint8](8192)
     for i in 0 ..< data.len:
       data[i] = uint8(i mod 251)
     writeBytes(inputPath, data)
     var opt = initChunkyOptions()
     opt.chunkBytes = 2048
     opt.bufferBytes = 512
-    let h0 = hashFileChunks(inputPath, opt, haBlake3Tree)
-    let h1 = hashFileChunks(inputPath, opt, haBlake3Tree)
+    var
+      h0 = hashFileChunks(inputPath, opt, haBlake3Tree)
+      h1 = hashFileChunks(inputPath, opt, haBlake3Tree)
     check h0.len == 32
     check h0 == h1

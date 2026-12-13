@@ -81,13 +81,13 @@ proc androidWifiIpv4(serial: string): string {.role: dataFetcher, tag: "networkS
 proc serveExchange(S: ptr HostExchangeState) {.thread, role: orchestrator, tag: "networkSurface".} =
   ## S: cross-thread result state for one phone-to-host and host-to-phone pass.
   var
-    server: Socket
-    client: Socket
-    incoming: Answer[seq[byte]]
-    m: LanMessage
-    ack: LanMessage
-    callback: Socket
-    callbackFrame: Answer[seq[byte]]
+    server: Socket = default(Socket)
+    client: Socket = default(Socket)
+    incoming: Answer[seq[byte]] = default(Answer[seq[byte]])
+    m: LanMessage = default(LanMessage)
+    ack: LanMessage = default(LanMessage)
+    callback: Socket = default(Socket)
+    callbackFrame: Answer[seq[byte]] = default(Answer[seq[byte]])
   try:
     server = listenTcp(initTransportAddress("0.0.0.0", HostPort))
     server.getFd().setBlocking(false)
@@ -136,8 +136,8 @@ proc runLanTest(serial: string) {.role: metaOrchestrator, tag: "networkSurface".
   var
     root: string = parentDir(parentDir(currentSourcePath()))
     host: string = localLanIpv4()
-    S: HostExchangeState
-    worker: Thread[ptr HostExchangeState]
+    S: HostExchangeState = default(HostExchangeState)
+    worker: Thread[ptr HostExchangeState] = default(Thread[ptr HostExchangeState])
     output: string = ""
   if not fileExists(androidApk(root, "target")) or not fileExists(androidApk(root, "test")):
     raise newException(IOError, "Android APKs are missing; run nimble androidTest first")

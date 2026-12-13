@@ -53,7 +53,7 @@ type
       ## stretch after the last one, and the link's keys are erased.
 
 var
-  bifrostRuntimeConfig*: BifrostConfig
+  bifrostRuntimeConfig*: BifrostConfig = default(BifrostConfig)
 
 proc defaultBifrostConfig*(): BifrostConfig {.role: configurator, gcsafe.}
   ## Declared here, defined at the bottom: it needs the preset reader.

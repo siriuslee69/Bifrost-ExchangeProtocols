@@ -65,9 +65,9 @@ proc sendMessage(host, body: string): JsonNode {.role: orchestrator, tag: "netwo
     cleanHost: string = host.strip()
     cleanBody: string = body.strip()
     c: Socket = nil
-    frame: Answer[seq[byte]]
-    m: LanMessage
-    ack: LanMessage
+    frame: Answer[seq[byte]] = default(Answer[seq[byte]])
+    m: LanMessage = default(LanMessage)
+    ack: LanMessage = default(LanMessage)
   result = newJObject()
   try:
     if cleanHost.len == 0:

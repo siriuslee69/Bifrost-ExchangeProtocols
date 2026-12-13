@@ -231,9 +231,9 @@ proc parseHttpTarget*(t: string): tuple[ok: bool, path: string, query: string,
   ## safe path plus decoded parameters. `ok = false` means the target was
   ## hostile or malformed and the caller should answer 400.
   var
-    split: tuple[path: string, query: string]
-    decoded: tuple[ok: bool, value: string]
-    normalized: tuple[ok: bool, path: string]
+    split: tuple[path: string, query: string] = default(tuple[path: string, query: string])
+    decoded: tuple[ok: bool, value: string] = default(tuple[ok: bool, value: string])
+    normalized: tuple[ok: bool, path: string] = default(tuple[ok: bool, path: string])
     stripped: string = ""
   if t.len == 0:
     return (false, "", "", @[])

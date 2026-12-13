@@ -17,7 +17,7 @@ proc initTransportDescriptor(p: ProtocolId, n: string, e, r, a: bool):
     ProtocolDescriptor {.role: helper.} =
   ## initTransportDescriptor: initialize transport descriptor.
   var
-    d: ProtocolDescriptor
+    d: ProtocolDescriptor = default(ProtocolDescriptor)
   d.protocolId = p
   d.name = n
   d.kind = pkTransport

@@ -40,7 +40,7 @@ proc sampleFomkeMessage(): ByteSeq =
   ## A well-formed FOMKE envelope with a 32-byte tag. Thirteen header bytes,
   ## then the tag, then the ciphertext -- no magic, no nonce, no lengths.
   var
-    m: FomkeMessage
+    m: FomkeMessage = default(FomkeMessage)
   m.epoch = 3'u32
   m.index = 9'u64
   m.senderLane = flLane1
@@ -162,7 +162,7 @@ suite "TLS 1.3 handshake message fuzz":
   # {.testKind: tkFuzz.}
   test "the ClientHello decoder never raises a Defect":
     var
-      H: Tls13ClientHello
+      H: Tls13ClientHello = default(Tls13ClientHello)
       i: int = 0
     while i < 32:
       H.random[i] = byte(i)
@@ -178,7 +178,7 @@ suite "TLS 1.3 handshake message fuzz":
   # {.testKind: tkFuzz.}
   test "the ServerHello decoder never raises a Defect":
     var
-      H: Tls13ServerHello
+      H: Tls13ServerHello = default(Tls13ServerHello)
       i: int = 0
     while i < 32:
       H.random[i] = byte(255 - i)
@@ -197,7 +197,7 @@ suite "TLS 1.3 handshake message fuzz":
   # {.testKind: tkFuzz.}
   test "the Certificate decoder never raises a Defect":
     var
-      C: Tls13CertificateMessage
+      C: Tls13CertificateMessage = default(Tls13CertificateMessage)
     C.entries = @[
       Tls13CertificateEntry(certificateDer: rampBytes(600)),
       Tls13CertificateEntry(certificateDer: rampBytes(400))]
@@ -215,8 +215,8 @@ suite "TLS 1.3 handshake message fuzz":
   # {.testKind: tkFuzz.}
   test "a certificate chain past the caller's bound is refused, not truncated":
     var
-      C: Tls13CertificateMessage
-      encoded: ByteSeq
+      C: Tls13CertificateMessage = default(Tls13CertificateMessage)
+      encoded: ByteSeq = default(ByteSeq)
     C.entries = @[Tls13CertificateEntry(certificateDer: rampBytes(4000))]
     encoded = decodeTls13Handshake(encodeTls13Certificate(C)).value.body
     check decodeTls13Certificate(encoded, maxChainBytes = 64_000).ok

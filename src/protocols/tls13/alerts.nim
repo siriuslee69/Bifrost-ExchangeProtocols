@@ -41,7 +41,7 @@ proc encodeTls13PlainAlert*(level: Tls13AlertLevel,
     description: Tls13AlertDescription): ByteSeq {.role: dataWriter,
     tag: "tls|write".} =
   ## level/description: pre-key alert values for one plaintext alert record.
-  var R: Tls13Record
+  var R: Tls13Record = default(Tls13Record)
   R.contentType = tctAlert
   R.legacyVersion = tls13LegacyRecordVersion
   R.fragment = @[byte(ord(level)), byte(ord(description))]

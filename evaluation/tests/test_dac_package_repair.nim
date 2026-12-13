@@ -78,7 +78,7 @@ suite "DAC XOR repair":
         dacDefaultsFor(dscCleanLan))
       one: DacPackageReceiver = receiverMissing(plan, [2'u16])
       two: DacPackageReceiver = receiverMissing(plan, [2'u16, 4'u16])
-      report: Answer[seq[uint16]]
+      report: Answer[seq[uint16]] = default(Answer[seq[uint16]])
     check plan.manifest.repairMode == drmXor
     check plan.repairs[0].shards.len == 1
     report = one.repairGroup(plan.repairs[0])
@@ -97,7 +97,7 @@ suite "DAC XOR repair":
         dacDefaultsFor(dscCleanLan))
       S: DacPackageReceiver = receiverMissing(plan, [3'u16])
       r: DacPackageGroupRepair = plan.repairs[0]
-      report: Answer[seq[uint16]]
+      report: Answer[seq[uint16]] = default(Answer[seq[uint16]])
     dropShards(r, [0])
     report = S.repairGroup(r)
     check not report.ok
@@ -113,7 +113,7 @@ suite "DAC Reed-Solomon repair":
         [1'u16, 4'u16, 9'u16, 14'u16])
       overBudget: DacPackageReceiver = receiverMissing(plan,
         [1'u16, 4'u16, 9'u16, 14'u16, 15'u16])
-      report: Answer[seq[uint16]]
+      report: Answer[seq[uint16]] = default(Answer[seq[uint16]])
     check plan.manifest.repairMode == drmReedSolomon
     check plan.manifest.parityCount == 4'u16
     check plan.repairs[0].shards.len == 4
@@ -133,7 +133,7 @@ suite "DAC Reed-Solomon repair":
         dacDefaultsFor(dscBadSignal))
       S: DacPackageReceiver = receiverMissing(plan, [0'u16, 7'u16])
       r: DacPackageGroupRepair = plan.repairs[0]
-      report: Answer[seq[uint16]]
+      report: Answer[seq[uint16]] = default(Answer[seq[uint16]])
     dropShards(r, [1, 3])
     report = S.repairGroup(r)
     check report.ok
@@ -148,7 +148,7 @@ suite "DAC Reed-Solomon repair":
       last: int = plan.repairs.len - 1
       dropped: uint16 = plan.repairs[last].firstChunk
       S: DacPackageReceiver = receiverMissing(plan, [dropped])
-      report: Answer[seq[uint16]]
+      report: Answer[seq[uint16]] = default(Answer[seq[uint16]])
     check plan.repairs[last].chunkCount < dacGroupDataWidth(plan.manifest)
     report = S.repairGroup(plan.repairs[last])
     check report.ok
@@ -161,7 +161,7 @@ suite "DAC Reed-Solomon repair":
       plan: DacPackagePlan = planDacPackage(12'u64, rampBytes(20_000),
         dacDefaultsFor(dscBadSignal))
       S: DacPackageReceiver = initDacPackageReceiver(plan.manifest)
-      report: Answer[seq[uint16]]
+      report: Answer[seq[uint16]] = default(Answer[seq[uint16]])
     for chunk in plan.chunks:
       S.acceptDacPackageChunk(chunk)
     report = S.repairGroup(plan.repairs[0])
@@ -176,9 +176,9 @@ suite "DAC parity shards on the wire":
       plan: DacPackagePlan = planDacPackage(13'u64, rampBytes(20_000),
         dacDefaultsFor(dscBadSignal))
       shards: seq[DacShard] = groupParityShards(plan, 0'u32)
-      rebuilt: DacPackageGroupRepair
+      rebuilt: DacPackageGroupRepair = default(DacPackageGroupRepair)
       S: DacPackageReceiver = receiverMissing(plan, [2'u16, 3'u16])
-      report: Answer[seq[uint16]]
+      report: Answer[seq[uint16]] = default(Answer[seq[uint16]])
       i: int = 0
     check shards.len == int(plan.manifest.parityCount)
     while i < shards.len:
@@ -216,9 +216,9 @@ suite "DAC parity shards on the wire":
       plan: DacPackagePlan = planDacPackage(15'u64, rampBytes(20_000),
         dacDefaultsFor(dscBadSignal))
       shards: seq[DacShard] = groupParityShards(plan, 0'u32)
-      rebuilt: DacPackageGroupRepair
+      rebuilt: DacPackageGroupRepair = default(DacPackageGroupRepair)
       S: DacPackageReceiver = receiverMissing(plan, [6'u16])
-      report: Answer[seq[uint16]]
+      report: Answer[seq[uint16]] = default(Answer[seq[uint16]])
     rebuilt = collectGroupRepair(plan.manifest, 0'u32, @[shards[2]])
     check rebuilt.shards.len == int(plan.manifest.parityCount)
     check rebuilt.shards[0].len == 0
@@ -234,7 +234,7 @@ suite "DAC repair modes without parity":
       plan: DacPackagePlan = planDacPackage(16'u64, rampBytes(4_000),
         dacDefaultsFor(dscMetered))
       S: DacPackageReceiver = receiverMissing(plan, [1'u16])
-      report: Answer[seq[uint16]]
+      report: Answer[seq[uint16]] = default(Answer[seq[uint16]])
     check plan.manifest.repairMode == drmTcpExact
     check plan.repairs[0].shards.len == 0
     report = S.repairGroup(plan.repairs[0])
@@ -248,7 +248,7 @@ suite "DAC repair modes without parity":
         dacDefaultsFor(dscCleanLan))
       S: DacPackageReceiver = initDacPackageReceiver(plan.manifest)
       r: DacPackageGroupRepair = plan.repairs[0]
-      report: Answer[seq[uint16]]
+      report: Answer[seq[uint16]] = default(Answer[seq[uint16]])
     r.firstChunk = uint16(plan.chunks.len)
     report = S.repairGroup(r)
     check not report.ok

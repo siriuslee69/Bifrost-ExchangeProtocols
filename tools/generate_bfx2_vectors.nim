@@ -18,10 +18,11 @@ proc writeVector(path: string; content: string) {.role: dataWriter.} =
   writeFile(path, content)
 
 proc main() {.role: metaOrchestrator.} =
-  let repoRoot = getCurrentDir()
-  let vectorsRoot = joinPath(repoRoot, "evaluation", "tests", "vectors")
+  var
+    repoRoot = getCurrentDir()
+    vectorsRoot = joinPath(repoRoot, "evaluation", "tests", "vectors")
 
-  let helloPayload = %*{
+  var helloPayload = %*{
     "kind": "hello",
     "fromNode": "node-a",
     "toNode": "node-b",
@@ -29,16 +30,17 @@ proc main() {.role: metaOrchestrator.} =
     "payloadHash": [1, 2, 3],
     "payload": [10, 20, 30]
   }
-  let helloSchemaId = 900'u16
-  let helloSchemaVersion = 1'u16
-  let helloFlags = bfxFlagChecksum
-  let helloPacket = encodeBfxEnvelope(
+  var
+    helloSchemaId = 900'u16
+    helloSchemaVersion = 1'u16
+    helloFlags = bfxFlagChecksum
+  var helloPacket = encodeBfxEnvelope(
     helloSchemaId,
     helloSchemaVersion,
     encodeJsonNodePacket(helloPayload),
     helloFlags
   )
-  let helloMeta = %*{
+  var helloMeta = %*{
     "schemaId": helloSchemaId,
     "schemaVersion": helloSchemaVersion,
     "flags": helloFlags,
@@ -61,11 +63,12 @@ proc main() {.role: metaOrchestrator.} =
     "- `hello_payload_v2.json`: source schema metadata and payload used to generate the vector.\n"
   )
 
-  let externalPayload: ByteSeq = @[1'u8, 2'u8, 3'u8]
-  let externalSchemaId = 410'u16
-  let externalSchemaVersion = 1'u16
-  let externalFlags = bfxFlagChecksum
-  let externalEncoded = encodeExternalEnvelope(
+  var
+    externalPayload: ByteSeq = @[1'u8, 2'u8, 3'u8]
+    externalSchemaId = 410'u16
+    externalSchemaVersion = 1'u16
+    externalFlags = bfxFlagChecksum
+  var externalEncoded = encodeExternalEnvelope(
     externalSchemaId,
     externalSchemaVersion,
     externalPayload,
@@ -73,7 +76,7 @@ proc main() {.role: metaOrchestrator.} =
   )
   if not externalEncoded.ok:
     raise newException(ValueError, externalEncoded.err)
-  let externalMeta = %*{
+  var externalMeta = %*{
     "schemaId": externalSchemaId,
     "schemaVersion": externalSchemaVersion,
     "flags": externalFlags,

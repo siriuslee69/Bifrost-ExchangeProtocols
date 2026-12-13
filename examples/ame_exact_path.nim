@@ -21,7 +21,7 @@ var
     initAmeTierMasks(0b11110000'u8, 0b10000000'u8, 0b10000000'u8,
       0b10000000'u8, 0b11000000'u8, 0b11000000'u8))
   upgradePath: AmeTierPath = initAmeTierPath(layout, [initial, stronger])
-  afterData: AmeTierStep
+  afterData: AmeTierStep = default(AmeTierStep)
 
 upgradePath.setCurrentAmeTier(initial)
 upgradePath.setTrigger(1, 200'u64)

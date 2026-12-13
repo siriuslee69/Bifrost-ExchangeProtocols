@@ -45,7 +45,7 @@ proc validateGeometryCollection(n: JsonNode): tuple[ok: bool, err: string] {.gcs
   ## validateGeometryCollection: validate geometry collection.
   var
     i: int = 0
-    child: tuple[ok: bool, err: string]
+    child: tuple[ok: bool, err: string] = default(tuple[ok: bool, err: string])
   if not hasArrayField(n, "geometries"):
     return (false, bfxGeoJsonErrGeometriesInvalid)
   while i < n["geometries"].len:
@@ -60,7 +60,7 @@ proc validateGeometryCollection(n: JsonNode): tuple[ok: bool, err: string] {.gcs
 proc validateGeometryNode(n: JsonNode): tuple[ok: bool, err: string] {.gcsafe, role: parser.} =
   ## validateGeometryNode: validate geometry node.
   var
-    tn: tuple[ok: bool, name: string]
+    tn: tuple[ok: bool, name: string] = default(tuple[ok: bool, name: string])
   tn = typeName(n)
   if not tn.ok:
     return (false, bfxGeoJsonErrTypeMissing)
@@ -77,8 +77,8 @@ proc validateGeometryNode(n: JsonNode): tuple[ok: bool, err: string] {.gcsafe, r
 proc validateFeature(n: JsonNode): tuple[ok: bool, err: string] {.gcsafe, role: parser.} =
   ## validateFeature: validate feature.
   var
-    g: JsonNode
-    gv: tuple[ok: bool, err: string]
+    g: JsonNode = default(JsonNode)
+    gv: tuple[ok: bool, err: string] = default(tuple[ok: bool, err: string])
   if not n.hasKey("geometry"):
     return (false, bfxGeoJsonErrFeatureGeometryInvalid)
   g = n["geometry"]
@@ -97,8 +97,8 @@ proc validateFeatureCollection(n: JsonNode): tuple[ok: bool, err: string] {.gcsa
   ## validateFeatureCollection: validate feature collection.
   var
     i: int = 0
-    fv: tuple[ok: bool, err: string]
-    tn: tuple[ok: bool, name: string]
+    fv: tuple[ok: bool, err: string] = default(tuple[ok: bool, err: string])
+    tn: tuple[ok: bool, name: string] = default(tuple[ok: bool, name: string])
   if not hasArrayField(n, "features"):
     return (false, bfxGeoJsonErrFeaturesInvalid)
   while i < n["features"].len:
@@ -116,7 +116,7 @@ proc validateFeatureCollection(n: JsonNode): tuple[ok: bool, err: string] {.gcsa
 proc validateGeoJsonNode*(n: JsonNode): tuple[ok: bool, err: string] {.gcsafe, role: parser.} =
   ## Validate a GeoJSON object with minimal structural checks.
   var
-    tn: tuple[ok: bool, name: string]
+    tn: tuple[ok: bool, name: string] = default(tuple[ok: bool, name: string])
   if n.kind != JObject:
     return (false, bfxGeoJsonErrRootNotObject)
   tn = typeName(n)
@@ -135,7 +135,7 @@ proc validateGeoJsonNode*(n: JsonNode): tuple[ok: bool, err: string] {.gcsafe, r
 proc encodeGeoJsonPacket*(n: JsonNode): Answer[ByteSeq] {.gcsafe, role: helper.} =
   ## Validate and encode GeoJSON as a BFX2 dynamic value packet.
   var
-    v: tuple[ok: bool, err: string]
+    v: tuple[ok: bool, err: string] = default(tuple[ok: bool, err: string])
   v = validateGeoJsonNode(n)
   if not v.ok:
     return refuse[ByteSeq](v.err)
@@ -144,8 +144,8 @@ proc encodeGeoJsonPacket*(n: JsonNode): Answer[ByteSeq] {.gcsafe, role: helper.}
 proc decodeGeoJsonPacket*(bs: ByteSeq): Answer[JsonNode] {.gcsafe, role: parser.} =
   ## Decode a BFX2 dynamic value packet and validate GeoJSON structure.
   var
-    d: Answer[JsonNode]
-    v: tuple[ok: bool, err: string]
+    d: Answer[JsonNode] = default(Answer[JsonNode])
+    v: tuple[ok: bool, err: string] = default(tuple[ok: bool, err: string])
   d = decodeJsonNodePacket(bs)
   if not d.ok:
     return Answer[JsonNode](ok: false, value: newJNull(), err: d.err)
@@ -162,7 +162,7 @@ proc encodeGeoJsonEnvelope*(
 ): Answer[ByteSeq] {.gcsafe, role: helper.} =
   ## Validate + encode GeoJSON and wrap in a BFX2 envelope.
   var
-    p: Answer[ByteSeq]
+    p: Answer[ByteSeq] = default(Answer[ByteSeq])
   p = encodeGeoJsonPacket(n)
   if not p.ok:
     return refuse[ByteSeq](p.err)
@@ -176,8 +176,8 @@ proc decodeGeoJsonEnvelope*(bs: ByteSeq): tuple[
 ] {.gcsafe, role: parser.} =
   ## Decode BFX2 envelope payload as GeoJSON packet.
   var
-    d: Answer[BfxEnvelope]
-    p: Answer[JsonNode]
+    d: Answer[BfxEnvelope] = default(Answer[BfxEnvelope])
+    p: Answer[JsonNode] = default(Answer[JsonNode])
   d = decodeBfxEnvelope(bs)
   if not d.ok:
     return (false, BfxHeader(), newJNull(), d.err)

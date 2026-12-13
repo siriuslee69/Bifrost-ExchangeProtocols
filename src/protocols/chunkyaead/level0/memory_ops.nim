@@ -20,7 +20,7 @@ when defined(windows):
 
 proc readMemInfo(): MemInfo {.role: dataFetcher.} =
   when defined(windows):
-    var s: MemoryStatusEx
+    var s: MemoryStatusEx = default(MemoryStatusEx)
     s.dwLength = DWORD(sizeof(MemoryStatusEx))
     if GlobalMemoryStatusEx(addr s) != 0:
       result.availBytes = int64(s.ullAvailPhys)
@@ -49,7 +49,7 @@ proc resolveBufferBytes*(o: ChunkyOptions): int {.role: configurator.} =
 proc resolveThreadCount*(o: ChunkyOptions, perThreadBytes: int64,
     chunkCount: int): int {.role: configurator,
     tag: "appApi|chunkyAead".} =
-  var byMem, byOpt: int
+  var byMem, byOpt: int = 0
   if chunkCount <= 0: return
   if availableRamBytes() > 0 and perThreadBytes > 0:
     byMem = int((availableRamBytes() * 8 div 10) div perThreadBytes)

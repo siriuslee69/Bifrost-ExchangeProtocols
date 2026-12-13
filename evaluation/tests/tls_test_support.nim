@@ -14,8 +14,8 @@ import runePragmas
 proc nextUnusedTcpAddress*(host: string): TransportAddress {.role: dataFetcher.} =
   ## host: bind host used to reserve a likely-free TCP port for a test thread.
   var
-    sock: Socket
-    bound: tuple[host: string, port: Port]
+    sock: Socket = default(Socket)
+    bound: tuple[host: string, port: Port] = default(tuple[host: string, port: Port])
   sock = listenTcp(initTransportAddress(host, 0'u16))
   bound = sock.getLocalAddr()
   close(sock)
@@ -28,7 +28,7 @@ when defined(ssl):
 
   proc ensureTlsTestCertificate*(): tuple[certFile: string, keyFile: string] =
     ## ensureTlsTestCertificate: generate an ephemeral localhost cert on demand.
-    let dir = joinPath("build", "transport_tls")
+    var dir = joinPath("build", "transport_tls")
     result.certFile = joinPath(dir, "localhost-cert.pem")
     result.keyFile = joinPath(dir, "localhost-key.pem")
     if tlsTestCertificateReady:
@@ -38,7 +38,7 @@ when defined(ssl):
       removeFile(result.certFile)
     if fileExists(result.keyFile):
       removeFile(result.keyFile)
-    let gen = execCmdEx("openssl req -x509 -newkey rsa:2048 -keyout " &
+    var gen = execCmdEx("openssl req -x509 -newkey rsa:2048 -keyout " &
       quoteShell(result.keyFile) & " -out " & quoteShell(result.certFile) &
       " -sha256 -days 30 -nodes -subj /CN=localhost " &
       "-addext subjectAltName=DNS:localhost")

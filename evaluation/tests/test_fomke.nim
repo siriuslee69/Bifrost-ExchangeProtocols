@@ -46,7 +46,7 @@ proc fomkeInitialTier(): AmeMaskTier =
 
 proc initialExchangeState(): AmeExchangeState =
   var
-    request: AmeExchangeRequest
+    request: AmeExchangeRequest = default(AmeExchangeRequest)
   result = initAmeExchangeState(fomkeKems)
   request = initAmeExchangeRequest(fomkeKems,
     fomkeTier(1'u32, 0b10000000'u8), 0b10000000'u8)
@@ -55,7 +55,7 @@ proc initialExchangeState(): AmeExchangeState =
 
 proc upgradedExchangeState(swapped: bool = false): AmeExchangeState =
   var
-    request: AmeExchangeRequest
+    request: AmeExchangeRequest = default(AmeExchangeRequest)
     first: ByteSeq = @[byte 41, 42, 43, 44, 45, 46]
     second: ByteSeq = @[byte 51, 52, 53, 54, 55, 56]
   result = initialExchangeState()
@@ -121,7 +121,7 @@ suite "XHKDF":
   # {.testKind: tkUnit.}
   test "memory-mixed mode is deterministic and distinct":
     var
-      config: XhkdfConfig
+      config: XhkdfConfig = default(XhkdfConfig)
       first: ByteSeq = @[]
       second: ByteSeq = @[]
       sequential: ByteSeq = @[]
@@ -197,8 +197,8 @@ suite "AEAD presets":
       material: ByteSeq = deriveXhkdf(@[byte 1, 2, 3, 4], @[], @[byte 5],
         ameTierKeyMaterialLen(L, t))
       plaintext: ByteSeq = @[byte 4, 8, 15, 16, 23, 42]
-      sealed: tuple[ciphertext: ByteSeq, authTag: ByteSeq]
-      opened: tuple[ok: bool, payload: ByteSeq]
+      sealed: tuple[ciphertext: ByteSeq, authTag: ByteSeq] = default(tuple[ciphertext: ByteSeq, authTag: ByteSeq])
+      opened: tuple[ok: bool, payload: ByteSeq] = default(tuple[ok: bool, payload: ByteSeq])
     sealed = sealAmeTier(L, t, material, plaintext, @[byte 11], aatl32)
     check sealed.ciphertext.len == plaintext.len
     check sealed.ciphertext != plaintext
@@ -219,7 +219,7 @@ suite "AEAD presets":
       plaintext: ByteSeq = @[byte 1, 2, 3, 4, 5, 6, 7, 8]
       whole: ByteSeq = @[]
       partial: ByteSeq = @[]
-      narrow: AmeMaskTier
+      narrow: AmeMaskTier = default(AmeMaskTier)
       material: ByteSeq = @[]
       i: int = 0
     material = deriveXhkdf(@[byte 9, 9, 9, 9], @[], @[byte 1],
@@ -245,8 +245,8 @@ suite "AEAD presets":
       compact: AmeSuiteLayout = ggAeadAmeLayout(fomkeKems)
       wideTier: AmeMaskTier = presetAmeTier(wide)
       compactTier: AmeMaskTier = presetAmeTier(compact)
-      sealed: tuple[ciphertext: ByteSeq, authTag: ByteSeq]
-      opened: tuple[ok: bool, payload: ByteSeq]
+      sealed: tuple[ciphertext: ByteSeq, authTag: ByteSeq] = default(tuple[ciphertext: ByteSeq, authTag: ByteSeq])
+      opened: tuple[ok: bool, payload: ByteSeq] = default(tuple[ok: bool, payload: ByteSeq])
     sealed = sealAmeTier(wide, wideTier,
       deriveXhkdf(@[byte 7, 7, 7, 7], @[], @[byte 2],
       ameTierKeyMaterialLen(wide, wideTier)), @[byte 5, 5, 5], @[], aatl32)
@@ -263,8 +263,8 @@ suite "AEAD presets":
       t: AmeMaskTier = presetAmeTier(L)
       storageKey: ByteSeq = deriveXhkdf(@[byte 3, 1, 4, 1], @[], @[], 32)
       nonce: ByteSeq = randomAmeNonce(L, t)
-      sealed: AmeProtectedMessage
-      opened: tuple[ok: bool, payload: ByteSeq]
+      sealed: AmeProtectedMessage = default(AmeProtectedMessage)
+      opened: tuple[ok: bool, payload: ByteSeq] = default(tuple[ok: bool, payload: ByteSeq])
     sealed = sealAmeStored(L, t, storageKey, @[byte 1], nonce,
       @[byte 6, 6, 6], @[byte 2], aatl32)
     opened = openAmeStored(L, t, storageKey, @[byte 1], nonce, sealed,
@@ -285,7 +285,7 @@ suite "FOMKE":
   test "initial AME secret becomes independent directional chains":
     var
       secrets: seq[ByteSeq] = @[@[byte 1, 2, 3, 4]]
-      alice: FomkeState
+      alice: FomkeState = default(FomkeState)
     alice = initFomke(secrets, fomkeKems, fomkeLayout(), fomkeInitialTier(),
       frInitiator, @[byte 9])
     check secrets.len == 0
@@ -304,11 +304,11 @@ suite "FOMKE":
         @[byte 7, 7])
       bob: FomkeState = initFomkeFromAme(state, fomkeLayout(), fomkeInitialTier(), frResponder,
         @[byte 7, 7])
-      a0: FomkeMessage
-      a1: FomkeMessage
-      a2: FomkeMessage
-      b0: FomkeMessage
-      opened: FomkeOpenResult
+      a0: FomkeMessage = default(FomkeMessage)
+      a1: FomkeMessage = default(FomkeMessage)
+      a2: FomkeMessage = default(FomkeMessage)
+      b0: FomkeMessage = default(FomkeMessage)
+      opened: FomkeOpenResult = default(FomkeOpenResult)
     a0 = sealFomkeMessage(alice, @[byte 10])
     a1 = sealFomkeMessage(alice, @[byte 11])
     a2 = sealFomkeMessage(alice, @[byte 12])
@@ -340,7 +340,7 @@ suite "FOMKE":
       bob: FomkeState = initFomkeFromAme(state, fomkeLayout(), fomkeInitialTier(), frResponder)
       message: FomkeMessage = sealFomkeMessage(alice, @[byte 5, 6])
       tampered: FomkeMessage = message
-      opened: FomkeOpenResult
+      opened: FomkeOpenResult = default(FomkeOpenResult)
     tampered.authTag[0] = tampered.authTag[0] xor 1'u8
     opened = openFomkeMessage(bob, tampered)
     check not opened.ok
@@ -360,8 +360,8 @@ suite "FOMKE":
       cache: FomkeSendCache = prepareFomkeSendCache(preparedState, 9)
       clonedCache: FomkeSendCache = cloneFomkeSendCache(cache)
       payload: ByteSeq = @[]
-      prepared: FomkeMessage
-      normal: FomkeMessage
+      prepared: FomkeMessage = default(FomkeMessage)
+      normal: FomkeMessage = default(FomkeMessage)
       materialLen: int = ameTierKeyMaterialLen(fomkeLayout(),
         fomkeInitialTier())
       i: int = 0
@@ -396,8 +396,8 @@ suite "FOMKE":
       normalState: FomkeState = initFomkeFromAme(exchange, fomkeLayout(),
         fomkeInitialTier(), frInitiator)
       stale: FomkeSendCache = prepareFomkeSendCache(preparedState, 8)
-      prepared: FomkeMessage
-      normal: FomkeMessage
+      prepared: FomkeMessage = default(FomkeMessage)
+      normal: FomkeMessage = default(FomkeMessage)
     ## Sealing outside the cache moves the live chain past what the cache
     ## holds. The next prepared send must notice and fall back rather than
     ## reuse a key the chain has already spent.
@@ -420,8 +420,8 @@ suite "FOMKE":
         fomkeInitialTier(), frResponder)
       first: FomkeMessage = sealFomkeMessage(alice, @[byte 1])
       second: FomkeMessage = sealFomkeMessage(alice, @[byte 2])
-      opened: FomkeOpenResult
-      restored: FomkeState
+      opened: FomkeOpenResult = default(FomkeOpenResult)
+      restored: FomkeState = default(FomkeState)
     discard first
     opened = openFomkeMessage(bob, second)
     check opened.ok
@@ -442,11 +442,11 @@ suite "FOMKE":
         fomkeTier(3'u32, 0b11100000'u8), 0b01100000'u8)
       alice: FomkeState = initFomkeFromAme(initial, fomkeLayout(), fomkeInitialTier(), frInitiator)
       bob: FomkeState = initFomkeFromAme(initial, fomkeLayout(), fomkeInitialTier(), frResponder)
-      message: FomkeMessage
-      opened: FomkeOpenResult
-      aliceCommit: FomkeUpgradeCommit
-      bobCommit: FomkeUpgradeCommit
-      decoded: FomkeUpgradeCommit
+      message: FomkeMessage = default(FomkeMessage)
+      opened: FomkeOpenResult = default(FomkeOpenResult)
+      aliceCommit: FomkeUpgradeCommit = default(FomkeUpgradeCommit)
+      bobCommit: FomkeUpgradeCommit = default(FomkeUpgradeCommit)
+      decoded: FomkeUpgradeCommit = default(FomkeUpgradeCommit)
     message = sealFomkeMessage(alice, @[byte 1])
     opened = openFomkeMessage(bob, message)
     check opened.ok
@@ -482,8 +482,8 @@ suite "FOMKE":
         fomkeTier(3'u32, 0b11100000'u8), 0b01100000'u8)
       alice: FomkeState = initFomkeFromAme(initial, fomkeLayout(), fomkeInitialTier(), frInitiator)
       bob: FomkeState = initFomkeFromAme(initial, fomkeLayout(), fomkeInitialTier(), frResponder)
-      aliceCommit: FomkeUpgradeCommit
-      bobCommit: FomkeUpgradeCommit
+      aliceCommit: FomkeUpgradeCommit = default(FomkeUpgradeCommit)
+      bobCommit: FomkeUpgradeCommit = default(FomkeUpgradeCommit)
     discard sealFomkeMessage(alice, @[byte 1])
     aliceCommit = prepareFomkeUpgrade(alice, 91'u32, 2'u32, request, correct)
     bobCommit = prepareFomkeUpgrade(bob, 91'u32, 2'u32, request, swapped)
@@ -502,7 +502,7 @@ suite "FOMKE":
       bob: FomkeState = initFomkeFromAme(initial, fomkeLayout(), fomkeInitialTier(), frResponder)
       first: FomkeMessage = sealFomkeMessage(alice, @[byte 1])
       second: FomkeMessage = sealFomkeMessage(alice, @[byte 2])
-      opened: FomkeOpenResult
+      opened: FomkeOpenResult = default(FomkeOpenResult)
     discard first
     opened = openFomkeMessage(bob, second)
     check opened.ok
@@ -525,12 +525,12 @@ suite "FOMKE":
         fomkeInitialTier(), frInitiator)
       bob: FomkeState = initFomkeFromAme(initial, fomkeLayout(),
         fomkeInitialTier(), frResponder)
-      lost: FomkeMessage
-      arrived: FomkeMessage
-      opened: FomkeOpenResult
+      lost: FomkeMessage = default(FomkeMessage)
+      arrived: FomkeMessage = default(FomkeMessage)
+      opened: FomkeOpenResult = default(FomkeOpenResult)
       dropped: int = 0
-      aliceCommit: FomkeUpgradeCommit
-      bobCommit: FomkeUpgradeCommit
+      aliceCommit: FomkeUpgradeCommit = default(FomkeUpgradeCommit)
+      bobCommit: FomkeUpgradeCommit = default(FomkeUpgradeCommit)
     lost = sealFomkeMessage(alice, @[byte 1])
     arrived = sealFomkeMessage(alice, @[byte 2])
     discard lost
@@ -575,8 +575,8 @@ suite "FOMKE":
         fomkeInitialTier(), frInitiator, reorderCeiling = 4'u32)
       bob: FomkeState = initFomkeFromAme(initial, fomkeLayout(),
         fomkeInitialTier(), frResponder, reorderCeiling = 4'u32)
-      message: FomkeMessage
-      opened: FomkeOpenResult
+      message: FomkeMessage = default(FomkeMessage)
+      opened: FomkeOpenResult = default(FomkeOpenResult)
       held: int = 0
       i: int = 0
     ## Four messages are lost, then the fifth arrives: the cache is now full.
@@ -615,8 +615,8 @@ suite "FOMKE":
         fomkeInitialTier(), frInitiator, reorderCeiling = 32'u32)
       bob: FomkeState = initFomkeFromAme(initial, fomkeLayout(),
         fomkeInitialTier(), frResponder, reorderCeiling = 32'u32)
-      message: FomkeMessage
-      opened: FomkeOpenResult
+      message: FomkeMessage = default(FomkeMessage)
+      opened: FomkeOpenResult = default(FomkeOpenResult)
       delivered: int = 0
       worst: int = 0
       i: int = 0
@@ -658,8 +658,8 @@ suite "FOMKE":
         fomkeInitialTier(), frInitiator, reorderCeiling = 256'u32)
       bob: FomkeState = initFomkeFromAme(initial, fomkeLayout(),
         fomkeInitialTier(), frResponder, reorderCeiling = 256'u32)
-      message: FomkeMessage
-      opened: FomkeOpenResult
+      message: FomkeMessage = default(FomkeMessage)
+      opened: FomkeOpenResult = default(FomkeOpenResult)
       widened: uint32 = 0'u32
       i: int = 0
     ## Lose sixteen in a row, then deliver: the lane holds sixteen keys for
@@ -740,8 +740,8 @@ suite "FOMKE":
       first: FomkeMessage = sealFomkeMessage(alice, @[byte 1])
       second: FomkeMessage = sealFomkeMessage(alice, @[byte 2])
       encoded: ByteSeq = @[]
-      decoded: FomkeState
-      opened: FomkeOpenResult
+      decoded: FomkeState = default(FomkeState)
+      opened: FomkeOpenResult = default(FomkeOpenResult)
     discard first
     opened = openFomkeMessage(bob, second)
     check opened.ok
@@ -786,11 +786,11 @@ suite "FOMKE":
       bobBase: string = getTempDir() / "bifrost-fomke-bob-state"
       aliceCounter: uint64 = 0'u64
       bobCounter: uint64 = 0'u64
-      durable: Answer[FomkeMessage]
-      opened: Answer[ByteSeq]
-      loaded: FomkeCheckpoint
-      fallback: FomkeCheckpoint
-      rejected: FomkeCheckpoint
+      durable: Answer[FomkeMessage] = default(Answer[FomkeMessage])
+      opened: Answer[ByteSeq] = default(Answer[ByteSeq])
+      loaded: FomkeCheckpoint = default(FomkeCheckpoint)
+      fallback: FomkeCheckpoint = default(FomkeCheckpoint)
+      rejected: FomkeCheckpoint = default(FomkeCheckpoint)
       i: int = 0
     while i < storageKey.len:
       storageKey[i] = uint8(i + 1)
@@ -844,7 +844,7 @@ suite "AME with FOMKE":
       dacReceiver: AmeSession = initAmeSession(fomkeAmeAuth(aerResponder),
         peerTrustRequired = false)
       frame: ByteSeq = @[]
-      opened: Answer[AmePacket]
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     check not tcpSender.fomkePregenerationEnabled
     check fomkePreparedMessages(tcpSender.fomkeSendCache) == 0
     frame = sealAmeFrame(tcpSender, acrTcp, @[byte 7, 8, 9])
@@ -868,7 +868,7 @@ suite "AME with FOMKE":
       first: ByteSeq = @[]
       second: ByteSeq = @[]
       third: ByteSeq = @[]
-      opened: Answer[AmePacket]
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     first = sealAmeFrame(sender, acrDac, @[byte 1])
     second = sealAmeFrame(sender, acrDac, @[byte 2])
     third = sealAmeFrame(sender, acrDac, @[byte 3])
@@ -890,7 +890,7 @@ suite "AME with FOMKE":
       receiver: AmeSession = initAmeSession(fomkeAmeAuth(aerResponder),
         peerTrustRequired = false)
       frame: ByteSeq = @[]
-      opened: Answer[AmePacket]
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     ## Preparing ahead is OFF by default, because a filled cache holds the
     ## keys for messages that have not been sent yet.
     check not sender.fomkePregenerationEnabled
@@ -913,10 +913,10 @@ suite "AME with FOMKE":
         peerTrustRequired = false)
       receiver: AmeSession = initAmeSession(fomkeAmeAuth(aerResponder),
         peerTrustRequired = false)
-      snapshot: FomkeState
-      stale: FomkeSendCache
+      snapshot: FomkeState = default(FomkeState)
+      stale: FomkeSendCache = default(FomkeSendCache)
       frame: ByteSeq = @[]
-      opened: Answer[AmePacket]
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     snapshot = snapshotAmeFomkeSendState(sender)
     stale = prepareFomkeSendCache(snapshot, 8)
     clearFomkeState(snapshot)
@@ -941,7 +941,7 @@ suite "AME with FOMKE":
       offerFrame: ByteSeq = @[]
       replyFrame: ByteSeq = @[]
       readyFrame: ByteSeq = @[]
-      opened: Answer[AmePacket]
+      opened: Answer[AmePacket] = default(Answer[AmePacket])
     installSignaturePeers(client, server)
     dataFrame = sealAmeFrame(client, acrTcp, @[byte 1])
     opened = openAmeFrame(server, acrTcp, dataFrame)
@@ -975,9 +975,9 @@ suite "AME with FOMKE":
       server: AmeSession = fomkeUpgradeSession(aerResponder)
       request: AmeExchangeRequest = initAmeExchangeRequest(fomkeKems,
         fomkeTier(2'u32, 0b11000000'u8), 0b01000000'u8)
-      offer: AmeExchangeOffer
-      reply: AmeExchangeReply
-      clientCommit: FomkeUpgradeCommit
+      offer: AmeExchangeOffer = default(AmeExchangeOffer)
+      reply: AmeExchangeReply = default(AmeExchangeReply)
+      clientCommit: FomkeUpgradeCommit = default(FomkeUpgradeCommit)
     installSignaturePeers(client, server)
     discard sealFomkeMessage(client.fomke, @[byte 1])
     offer = beginAmeSessionExchange(client, request)
@@ -996,8 +996,8 @@ suite "AME with FOMKE":
     var
       previous: BifrostConfig = currentBifrostConfig()
       configured: BifrostConfig = previous
-      eager: AmeSession
-      lazy: AmeSession
+      eager: AmeSession = default(AmeSession)
+      lazy: AmeSession = default(AmeSession)
     configured.fomkePregeneration = true
     applyBifrostConfig(configured)
     eager = initAmeSession(fomkeAmeAuth(aerInitiator),

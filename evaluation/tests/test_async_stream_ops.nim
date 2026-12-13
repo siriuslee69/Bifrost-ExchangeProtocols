@@ -11,13 +11,13 @@ proc runAsyncStreamChecks() {.async, role: orchestrator,
     tag: "transport|networkSurface".} =
   ## Runs one localhost exchange through the shared async stream helpers.
   var
-    listener: AsyncSocket
-    client: AsyncSocket
-    server: AsyncSocket
-    accepted: Future[AsyncSocket]
-    bound: tuple[address: string, port: Port]
-    line: AsyncStreamRead
-    chunk: AsyncStreamRead
+    listener: AsyncSocket = default(AsyncSocket)
+    client: AsyncSocket = default(AsyncSocket)
+    server: AsyncSocket = default(AsyncSocket)
+    accepted: Future[AsyncSocket] = default(Future[AsyncSocket])
+    bound: tuple[address: string, port: Port] = default(tuple[address: string, port: Port])
+    line: AsyncStreamRead = default(AsyncStreamRead)
+    chunk: AsyncStreamRead = default(AsyncStreamRead)
     sent: bool = false
   listener = newAsyncSocket()
   listener.setSockOpt(OptReuseAddr, true)

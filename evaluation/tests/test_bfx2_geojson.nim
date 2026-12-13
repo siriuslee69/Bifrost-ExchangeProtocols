@@ -10,9 +10,9 @@ suite "BFX2 GeoJSON":
   # {.testKind: tkIntegration.}
   test "feature collection packet roundtrip":
     var
-      g0: JsonNode
-      enc: Answer[ByteSeq]
-      dec: Answer[JsonNode]
+      g0: JsonNode = default(JsonNode)
+      enc: Answer[ByteSeq] = default(Answer[ByteSeq])
+      dec: Answer[JsonNode] = default(Answer[JsonNode])
     g0 = %*{
       "type": "FeatureCollection",
       "features": [
@@ -48,8 +48,8 @@ suite "BFX2 GeoJSON":
   # {.testKind: tkUnit.}
   test "feature with null geometry is valid":
     var
-      g0: JsonNode
-      v: tuple[ok: bool, err: string]
+      g0: JsonNode = default(JsonNode)
+      v: tuple[ok: bool, err: string] = default(tuple[ok: bool, err: string])
     g0 = %*{
       "type": "Feature",
       "properties": {"id": 12},
@@ -61,9 +61,9 @@ suite "BFX2 GeoJSON":
   # {.testKind: tkIntegration.}
   test "geojson envelope roundtrip":
     var
-      g0: JsonNode
-      enc: Answer[ByteSeq]
-      dec: tuple[ok: bool, header: BfxHeader, geoJson: JsonNode, err: string]
+      g0: JsonNode = default(JsonNode)
+      enc: Answer[ByteSeq] = default(Answer[ByteSeq])
+      dec: tuple[ok: bool, header: BfxHeader, geoJson: JsonNode, err: string] = default(tuple[ok: bool, header: BfxHeader, geoJson: JsonNode, err: string])
     g0 = %*{
       "type": "Point",
       "coordinates": [9.9937, 53.5511]
@@ -78,8 +78,8 @@ suite "BFX2 GeoJSON":
   # {.testKind: tkUnit.}
   test "feature collection must provide features array":
     var
-      bad: JsonNode
-      v: tuple[ok: bool, err: string]
+      bad: JsonNode = default(JsonNode)
+      v: tuple[ok: bool, err: string] = default(tuple[ok: bool, err: string])
     bad = %*{
       "type": "FeatureCollection",
       "features": "nope"
@@ -91,8 +91,8 @@ suite "BFX2 GeoJSON":
   # {.testKind: tkUnit.}
   test "point geometry requires coordinates":
     var
-      bad: JsonNode
-      v: tuple[ok: bool, err: string]
+      bad: JsonNode = default(JsonNode)
+      v: tuple[ok: bool, err: string] = default(tuple[ok: bool, err: string])
     bad = %*{
       "type": "Point"
     }
@@ -103,8 +103,8 @@ suite "BFX2 GeoJSON":
   # {.testKind: tkEdgeCase.}
   test "feature collection rejects bare geometry entries":
     var
-      bad: JsonNode
-      v: tuple[ok: bool, err: string]
+      bad: JsonNode = default(JsonNode)
+      v: tuple[ok: bool, err: string] = default(tuple[ok: bool, err: string])
     bad = %*{
       "type": "FeatureCollection",
       "features": [
@@ -121,8 +121,8 @@ suite "BFX2 GeoJSON":
   # {.testKind: tkEdgeCase.}
   test "decode rejects non-geojson packet":
     var
-      bs: ByteSeq
-      dec: Answer[JsonNode]
+      bs: ByteSeq = default(ByteSeq)
+      dec: Answer[JsonNode] = default(Answer[JsonNode])
     bs = encodeJsonNodePacket(%*{"name": "alpha"})
     dec = decodeGeoJsonPacket(bs)
     check not dec.ok

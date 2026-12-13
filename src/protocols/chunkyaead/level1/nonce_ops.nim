@@ -6,7 +6,7 @@ import runePragmas
 
 proc storeU64LE(v: uint64, bs: var openArray[uint8], o: int) {.role: helper,
     tag: "chunkyAead".} =
-  var i: int
+  var i: int = 0
   while i < 8:
     bs[o + i] = uint8((v shr (i * 8)) and 0xff)
     i = i + 1

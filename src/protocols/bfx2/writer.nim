@@ -48,9 +48,9 @@ proc encodeObject(n: JsonNode): ByteSeq {.gcsafe, role: helper.} =
   ## encodeObject: encode object.
   var
     fs: seq[BfxField] = @[]
-    t: tuple[wt: BfxWireType, raw: ByteSeq]
-    keyBytes: ByteSeq
-    valueBytes: ByteSeq
+    t: tuple[wt: BfxWireType, raw: ByteSeq] = default(tuple[wt: BfxWireType, raw: ByteSeq])
+    keyBytes: ByteSeq = default(ByteSeq)
+    valueBytes: ByteSeq = default(ByteSeq)
     i: int = 0
   for k, v in n:
     t = encodeNodeRaw(v)
@@ -80,7 +80,7 @@ proc encodeSeq(n: JsonNode): ByteSeq {.gcsafe, role: helper.} =
   ## encodeSeq: encode seq.
   var
     i: int = 0
-    t: tuple[wt: BfxWireType, raw: ByteSeq]
+    t: tuple[wt: BfxWireType, raw: ByteSeq] = default(tuple[wt: BfxWireType, raw: ByteSeq])
     packet: ByteSeq = @[]
   appendU32Le(result, checkedU32Len(n.len, "BFX2 sequence element count"))
   i = 0
@@ -126,7 +126,7 @@ proc encodeNodeRaw(n: JsonNode): tuple[wt: BfxWireType, raw: ByteSeq] {.gcsafe, 
 proc encodeJsonNodePacket*(n: JsonNode): ByteSeq {.gcsafe, role: helper.} =
   ## encodeJsonNodePacket: encode JSON node packet.
   var
-    t: tuple[wt: BfxWireType, raw: ByteSeq]
+    t: tuple[wt: BfxWireType, raw: ByteSeq] = default(tuple[wt: BfxWireType, raw: ByteSeq])
   t = encodeNodeRaw(n)
   result = encodeValuePacket(t.wt, t.raw)
 
@@ -137,7 +137,7 @@ proc encodeBfxEnvelope*(schemaId: uint16, schemaVersion: uint16,
   var
     hdr: ByteSeq = @[]
     resultBytes: ByteSeq = @[]
-    cs: uint32
+    cs: uint32 = 0
     i: int = 0
   if payload.len > bfxMaxEnvelopePayloadBytes:
     raise newException(ValueError, "BFX2 envelope payload exceeds its limit")

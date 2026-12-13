@@ -13,7 +13,7 @@ const
 proc initDacDescriptor*(): ProtocolDescriptor {.role: configurator.} =
   ## initDacDescriptor: initialize DAC descriptor.
   var
-    d: ProtocolDescriptor
+    d: ProtocolDescriptor = default(ProtocolDescriptor)
   d.protocolId = dacProtocolId
   d.name = dacProtocolName
   d.kind = pkTransport

@@ -32,7 +32,7 @@ proc runInterop() {.role: metaOrchestrator, tag: "tls|interop".} =
     extensions: string = joinPath(root, "server_extensions.cnf")
     clientPath: string = joinPath(root,
       when defined(windows): "tls13_client.exe" else: "tls13_client")
-    server: Process
+    server: Process = default(Process)
     clientOutput, serverOutput: string = ""
     serverCode: int = 0
   if findExe("openssl").len == 0:

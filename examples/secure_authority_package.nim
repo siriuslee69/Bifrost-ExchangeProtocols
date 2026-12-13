@@ -9,26 +9,26 @@ const
 
 var
   authority: AmeAuthorityKey = initAmeAuthorityKey("example-root")
-  root: AmeAuthorityRoot
+  root: AmeAuthorityRoot = default(AmeAuthorityRoot)
   senderKey: AmeIdentityKey = initAmeIdentityKey("sender")
   receiverKey: AmeIdentityKey = initAmeIdentityKey("receiver")
-  senderCert: AmeIdentityCertificate
-  receiverCert: AmeIdentityCertificate
+  senderCert: AmeIdentityCertificate = default(AmeIdentityCertificate)
+  receiverCert: AmeIdentityCertificate = default(AmeIdentityCertificate)
   layout: AmeSuiteLayout = defaultAmeLayout(exampleKems)
   tier: AmeMaskTier = fullAmeMaskTier(layout)
   path: AmeTierPath = initAmeTierPath(layout, [tier])
-  client: AmeClientHandshake
-  server: Answer[AmeServerHandshake]
-  sender: AmeHandshakeResult
-  receiver: AmeHandshakeResult
+  client: AmeClientHandshake = default(AmeClientHandshake)
+  server: Answer[AmeServerHandshake] = default(Answer[AmeServerHandshake])
+  sender: AmeHandshakeResult = default(AmeHandshakeResult)
+  receiver: AmeHandshakeResult = default(AmeHandshakeResult)
   plaintext: ByteSeq = newSeq[byte](8000)
   senderRelay: AmeDacRelay = initAmeDacRelay(dacDefaultsFor(dscCleanLan), 11'u64)
   receiverRelay: AmeDacRelay = initAmeDacRelay(dacDefaultsFor(dscCleanLan), 22'u64)
   senderPeer: DacLinkKey = initDacLinkKey("10.0.0.2", 7001'u16)
   receiverPeer: DacLinkKey = initDacLinkKey("10.0.0.1", 7000'u16)
-  outgoing: AmeDacRelayStep
-  step: AmeDacRelayStep
-  restored: AmeSecurePackageResult
+  outgoing: AmeDacRelayStep = default(AmeDacRelayStep)
+  step: AmeDacRelayStep = default(AmeDacRelayStep)
+  restored: AmeSecurePackageResult = default(AmeSecurePackageResult)
   delivered: int = 0
   dropped: int = 0
 

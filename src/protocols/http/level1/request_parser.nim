@@ -207,7 +207,7 @@ proc resolveBodyFraming(P: var HttpRequestParser): HttpParseError {.
     hasCl: int = 0
     hasTe: int = 0
     te: string = ""
-    cl: tuple[ok: bool, n: int64]
+    cl: tuple[ok: bool, n: int64] = default(tuple[ok: bool, n: int64])
   hasCl = countHeader(P.request.headers, "content-length")
   hasTe = countHeader(P.request.headers, "transfer-encoding")
   if hasCl > 1:
@@ -421,7 +421,7 @@ proc feedHttpRequest*(P: var HttpRequestParser;
   ## ready. Bytes left over belong to the next request on the connection.
   var
     i: int = 0
-    step: HttpFeedResult
+    step: HttpFeedResult = default(HttpFeedResult)
   if P.state == hpsError:
     return HttpFeedResult(ok: false, consumed: 0, complete: false,
       err: P.err, errMsg: P.errMsg)

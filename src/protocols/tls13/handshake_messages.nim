@@ -136,7 +136,7 @@ proc decodeTls13Certificate*(A: openArray[byte], maxChainBytes: int =
   ## A/maxChainBytes: Certificate body and total DER resource bound.
   var
     contextLen, listLen, certLen, extLen, o, endList, totalDer: int = 0
-    entry: Tls13CertificateEntry
+    entry: Tls13CertificateEntry = default(Tls13CertificateEntry)
   if A.len < 4:
     result.err = "TLS Certificate body is incomplete"
     return

@@ -114,7 +114,7 @@ proc sealAmeStored*(L: AmeSuiteLayout, t: AmeMaskTier,
   ## session exists and after one is gone.
   var
     material: ByteSeq = buildStoredMaterial(L, t, rootKey, context, nonce)
-    sealed: tuple[ciphertext: ByteSeq, authTag: ByteSeq]
+    sealed: tuple[ciphertext: ByteSeq, authTag: ByteSeq] = default(tuple[ciphertext: ByteSeq, authTag: ByteSeq])
   try:
     sealed = sealAmeTier(L, t, material, msg, aad, tagLen)
     result.payload = sealed.ciphertext
@@ -152,7 +152,7 @@ proc protectAmeMessageWithNonce*(L: AmeSuiteLayout, t: AmeMaskTier,
   ## store a nonce beside the ciphertext replay it here at open time.
   var
     material: ByteSeq = buildAtRestMaterial(L, t, E, nonce, keyContext)
-    sealed: tuple[ciphertext: ByteSeq, authTag: ByteSeq]
+    sealed: tuple[ciphertext: ByteSeq, authTag: ByteSeq] = default(tuple[ciphertext: ByteSeq, authTag: ByteSeq])
   try:
     sealed = sealAmeTier(L, t, material, msg, aad, tagLen)
     result.payload = sealed.ciphertext

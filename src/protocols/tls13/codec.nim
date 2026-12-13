@@ -98,7 +98,7 @@ proc decodeTls13Record*(A: openArray[byte]): StreamRead[Tls13Record] {.role: par
   ## A: stream bytes beginning at a TLS record boundary.
   var
     n, version: uint16 = 0
-    t: Tls13ContentType
+    t: Tls13ContentType = default(Tls13ContentType)
     maxLen: int = tls13PlaintextLimit
   if A.len < tls13RecordHeaderLen:
     result.needMore = true
@@ -143,7 +143,7 @@ proc decodeTls13Handshake*(A: openArray[byte],
   ## A/maxBytes: buffered handshake bytes and caller resource bound.
   var
     n: uint32 = 0
-    t: Tls13HandshakeType
+    t: Tls13HandshakeType = default(Tls13HandshakeType)
   if maxBytes < 0:
     result.err = "TLS handshake maximum is invalid"
     return

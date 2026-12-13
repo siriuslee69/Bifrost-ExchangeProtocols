@@ -20,8 +20,8 @@ suite "BFX2 External Bridge":
   test "external envelope roundtrip":
     var
       p0: ByteSeq = @[1'u8, 2'u8, 3'u8, 4'u8]
-      enc: Answer[ByteSeq]
-      dec: ExternalDecodeResult
+      enc: Answer[ByteSeq] = default(Answer[ByteSeq])
+      dec: ExternalDecodeResult = default(ExternalDecodeResult)
     enc = encodeExternalEnvelope(410'u16, 1'u16, p0, bfxFlagChecksum)
     check enc.ok
     dec = decodeExternalEnvelope(enc.value)
@@ -34,9 +34,9 @@ suite "BFX2 External Bridge":
   test "reject non-external schema in bridge encode/decode":
     var
       p0: ByteSeq = @[9'u8, 8'u8]
-      enc: Answer[ByteSeq]
-      dec: ExternalDecodeResult
-      rawCore: ByteSeq
+      enc: Answer[ByteSeq] = default(Answer[ByteSeq])
+      dec: ExternalDecodeResult = default(ExternalDecodeResult)
+      rawCore: ByteSeq = default(ByteSeq)
     enc = encodeExternalEnvelope(399'u16, 1'u16, p0)
     check not enc.ok
     rawCore = encodeBfxEnvelope(399'u16, 1'u16, p0)
@@ -46,13 +46,13 @@ suite "BFX2 External Bridge":
   # {.testKind: tkUnit.}
   test "external bridge vector is stable":
     var
-      hexPath: string
-      jsonPath: string
-      packetHex: string
-      meta: JsonNode
-      payload: ByteSeq
-      enc: Answer[ByteSeq]
-      dec: ExternalDecodeResult
+      hexPath: string = ""
+      jsonPath: string = ""
+      packetHex: string = ""
+      meta: JsonNode = default(JsonNode)
+      payload: ByteSeq = default(ByteSeq)
+      enc: Answer[ByteSeq] = default(Answer[ByteSeq])
+      dec: ExternalDecodeResult = default(ExternalDecodeResult)
     hexPath = joinPath(getCurrentDir(), "evaluation", "tests", "vectors", "bfx2_external", "ermine_schema_410_v2.hex")
     jsonPath = joinPath(getCurrentDir(), "evaluation", "tests", "vectors", "bfx2_external", "ermine_schema_410_v2.json")
     packetHex = readFile(hexPath).strip().toUpperAscii()

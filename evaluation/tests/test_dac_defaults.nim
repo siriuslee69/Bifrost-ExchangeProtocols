@@ -32,9 +32,9 @@ suite "DAC defaults":
   # {.testKind: tkUnit.}
   test "super clean, clean, and recovery defaults expose expected budgets":
     var
-      superClean: DacScenarioDefaults
-      clean: DacScenarioDefaults
-      recovery: DacScenarioDefaults
+      superClean: DacScenarioDefaults = default(DacScenarioDefaults)
+      clean: DacScenarioDefaults = default(DacScenarioDefaults)
+      recovery: DacScenarioDefaults = default(DacScenarioDefaults)
     superClean = dacDefaultsFor(dscSameRoom)
     clean = dacDefaultsFor(dscCleanLan)
     recovery = dacDefaultsFor(dscWeakRecovery)
@@ -56,7 +56,7 @@ suite "DAC defaults":
   # {.testKind: tkEdgeCase.}
   test "every lane has one validated preset, except the one that cannot":
     var
-      lane: DacPathLane
+      lane: DacPathLane = default(DacPathLane)
     ## A lane move has to land on a complete parameter set, so each lane
     ## resolves to a preset that passes the same validation a hand-built
     ## config would.
@@ -74,14 +74,14 @@ suite "DAC defaults":
   # {.testKind: tkUnit.}
   test "message schemas initialize with defaults":
     var
-      stats: DacPathStats
-      manifest: DacPackageManifest
-      ack: DacAckRange
-      commit: DacPackageCommit
-      repair: DacRepairHint
-      defaults: DacScenarioDefaults
-      digest: array[32, uint8]
-      gapMap: ByteSeq
+      stats: DacPathStats = default(DacPathStats)
+      manifest: DacPackageManifest = default(DacPackageManifest)
+      ack: DacAckRange = default(DacAckRange)
+      commit: DacPackageCommit = default(DacPackageCommit)
+      repair: DacRepairHint = default(DacRepairHint)
+      defaults: DacScenarioDefaults = default(DacScenarioDefaults)
+      digest: array[32, uint8] = default(array[32, uint8])
+      gapMap: ByteSeq = default(ByteSeq)
     defaults = dacDefaultsFor(dscBadSignal)
     digest[0] = 1'u8
     gapMap = @[0b00010000'u8]
@@ -124,8 +124,8 @@ suite "DAC defaults":
   # {.testKind: tkUnit.}
   test "path policy recommends one-step switches from stats and failures":
     var
-      stats: DacPathStats
-      rec: DacPathRecommendation
+      stats: DacPathStats = default(DacPathStats)
+      rec: DacPathRecommendation = default(DacPathRecommendation)
     stats = initDacPathStats(90000'u32, 220'u16, 70'u16, 20'u16,
       900'u16, 120'u16, 120'u16)
     rec = recommendDacPathFromStats(dplCleanPath, stats)

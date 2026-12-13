@@ -65,10 +65,10 @@ suite "FOMKE forward secrecy":
   test "the state that sent a message cannot open it again afterwards":
     var
       p = fsPair()
-      first: FomkeMessage
-      second: FomkeMessage
-      replay: FomkeState
-      opened: FomkeOpenResult
+      first: FomkeMessage = default(FomkeMessage)
+      second: FomkeMessage = default(FomkeMessage)
+      replay: FomkeState = default(FomkeState)
+      opened: FomkeOpenResult = default(FomkeOpenResult)
     first = sealFomkeMessage(p.a, @[byte 1, 1, 1])
     check openFomkeMessage(p.b, first).ok
     second = sealFomkeMessage(p.a, @[byte 2, 2, 2])
@@ -85,10 +85,10 @@ suite "FOMKE forward secrecy":
   test "a captured chain key opens nothing that came before it":
     var
       p = fsPair()
-      early: FomkeMessage
-      late: FomkeMessage
-      seized: FomkeState
-      opened: FomkeOpenResult
+      early: FomkeMessage = default(FomkeMessage)
+      late: FomkeMessage = default(FomkeMessage)
+      seized: FomkeState = default(FomkeState)
+      opened: FomkeOpenResult = default(FomkeOpenResult)
     early = sealFomkeMessage(p.a, @[byte 9, 9])
     check openFomkeMessage(p.b, early).ok
     late = sealFomkeMessage(p.a, @[byte 8, 8])
@@ -122,14 +122,14 @@ suite "FOMKE forward secrecy":
   test "an epoch change destroys every key from the epoch before it":
     var
       p = fsPair()
-      old: FomkeMessage
+      old: FomkeMessage = default(FomkeMessage)
       upgraded: AmeExchangeState = fsExchange(0b11000000'u8,
         [@[byte 40, 41, 42, 43], @[byte 50, 51, 52, 53]])
       request: AmeExchangeRequest = initAmeExchangeRequest(fsKems, fsTier(),
         0b11000000'u8)
-      commitA: FomkeUpgradeCommit
-      commitB: FomkeUpgradeCommit
-      opened: FomkeOpenResult
+      commitA: FomkeUpgradeCommit = default(FomkeUpgradeCommit)
+      commitB: FomkeUpgradeCommit = default(FomkeUpgradeCommit)
+      opened: FomkeOpenResult = default(FomkeOpenResult)
     old = sealFomkeMessage(p.a, @[byte 7])
     check openFomkeMessage(p.b, old).ok
     ## A rotation starts from a quiet chain: both sides are at the same lane
@@ -150,9 +150,9 @@ suite "FOMKE forward secrecy":
   test "a failed open leaves the ratchet exactly where it was":
     var
       p = fsPair()
-      good: FomkeMessage
-      forged: FomkeMessage
-      opened: FomkeOpenResult
+      good: FomkeMessage = default(FomkeMessage)
+      forged: FomkeMessage = default(FomkeMessage)
+      opened: FomkeOpenResult = default(FomkeOpenResult)
       indexBefore: uint64 = 0'u64
       keyBefore: ByteSeq = @[]
     good = sealFomkeMessage(p.a, @[byte 3, 3, 3])
@@ -176,9 +176,9 @@ suite "FOMKE forward secrecy":
   test "a gap larger than the reorder window is refused, not absorbed":
     var
       p = fsPair()
-      far: FomkeMessage
+      far: FomkeMessage = default(FomkeMessage)
       i: int = 0
-      opened: FomkeOpenResult
+      opened: FomkeOpenResult = default(FomkeOpenResult)
     p.b.reorderWindow = 4'u32
     while i < 10:
       far = sealFomkeMessage(p.a, @[byte uint8(i)])
