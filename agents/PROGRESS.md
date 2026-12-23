@@ -1,4 +1,23 @@
-Commit Message: Every variable has a start value; three tools say what they are
+Commit Message: One way to read a record: WireReader and le_bytes; kemCalls and sigCalls; orReturn
+
+## 2026-12-23 Slimmer, same bytes on the wire
+
+```text
+  what                                      before                          now
+  ----------------------------------------  ------------------------------  -------------------------
+  failures handed upwards                   3 lines each                    x.orReturn (Fylgia)
+  the calls every KEM / signature repeats   written in 8 files              kemCalls, sigCalls
+  little-endian readers                     about 20, one set per record    WireReader (byte_codec),
+                                                                              readU16Le/U32Le/U64Le
+  DAC ids -> enum                           5 routines                      dacFromId[T]
+  TLS big-endian writers                    3 copies                        tls13/codec
+  identity and authority keys               the loop written 4 times        addSigningKeys
+```
+
+For importers: `dacRepairModeFromId(x)` and its four sisters are `dacFromId[DacRepairMode](x)`.
+Texts of refused records changed ("dump record is truncated").
+Checked: 85 test files, 1039 OK; testDanger 77, testFomke 59, testMinimalAme 135, testDac 160,
+testHandshakeFlags 28.
 
 ## 2026-12-13 The rest of the per-file findings
 
