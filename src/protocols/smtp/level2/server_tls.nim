@@ -53,6 +53,7 @@ import ../../byte_codec
 import ../../tls13/server_session
 import runePragmas
 import var_invariants
+import protocols/containers/answer
 
 type
   SmtpWireMode* = enum
@@ -89,18 +90,18 @@ proc offersTls(C: Tls13ServerConfig): bool {.role: parser, inline.} =
   ## C: true when a certificate chain was given.
   result = C.certificateChainDer.len > 0
 
-proc checkSmtpTlsConfig*(C: Tls13ServerConfig): tuple[ok: bool, err: string] {.
+proc checkSmtpTlsConfig*(C: Tls13ServerConfig): Outcome {.
     role: sanitizer, tag: "smtp|tls|cryptoBoundary".} =
   ## C: the certificate chain and key. Run once when the daemon starts, so a
   ## wrong file stops the program there and not at the first stranger.
   ## An empty config is fine: it means "no STARTTLS".
   if not offersTls(C):
-    return (true, "")
+    return succeeded()
   try:
     discard initTls13ServerSession(C)
-    result = (true, "")
+    result = succeeded()
   except CatchableError as e:
-    result = (false, e.msg)
+    result = failed(e.msg)
 
 proc initSmtpTlsServer*(hostname: string, tls: Tls13ServerConfig = Tls13ServerConfig(),
     maxBytes: int = smtpDefaultMaxBytes,

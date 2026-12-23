@@ -114,22 +114,22 @@ proc serverIdentity(C: Tls13ControlledConfig, client, server: var ControlledPeer
     leaf, root: X509ReadResult = default(X509ReadResult)
     policy = default(X509VerifyResult)
   if not parsed.ok or not extensions.ok or extensions.value != C.alpn:
-    return refuse[X509Certificate]("client rejected EncryptedExtensions")
+    return failed("client rejected EncryptedExtensions")
   record(client, server, msg)
   msg = encodeTls13Certificate(flight)
   parsed = decodeTls13Handshake(msg)
   decoded = decodeTls13Certificate(parsed.value.body)
   if not parsed.ok or not decoded.ok or decoded.value.entries.len != 1:
-    return refuse[X509Certificate]("client rejected Certificate message")
+    return failed("client rejected Certificate message")
   record(client, server, msg)
   leaf = parseX509CertificateDer(decoded.value.entries[0].certificateDer)
   root = parseX509CertificateDer(C.pinnedRootCertificateDer)
   if not leaf.ok or not root.ok:
-    return refuse[X509Certificate]("client could not parse controlled certificate chain")
+    return failed("client could not parse controlled certificate chain")
   policy = verifyPinnedEd25519ServerCertificate(leaf.certificate,
     root.certificate, C.nowUnix, C.serverName)
   if not policy.ok:
-    return refuse[X509Certificate](policy.err)
+    return failed(policy.err)
   result = answer(move(leaf.certificate))
 
 proc verifyServer(client, server: var ControlledPeer, secret, publicKey: ByteSeq):

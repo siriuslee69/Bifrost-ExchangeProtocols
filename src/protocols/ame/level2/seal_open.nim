@@ -321,20 +321,17 @@ proc openFrameBody(S: var AmeSession, f: AmeDecodedFrame,
     opened = openFomkeMessage(S.fomke, message, aad)
   except ValueError as exc:
     secureClearAmeBytes(aad)
-    result.err = exc.msg
-    return
+    return failed(exc.msg)
   secureClearAmeBytes(aad)
   S.laneBehind = opened.behind
   if not opened.ok:
-    result.err = "AME authentication failed: " & opened.err
-    return
+    return failed("AME authentication failed: " & opened.err)
   ## The flag and the policy have to say the same thing. Both were bound into
   ## the tag, so a disagreement here is a peer configured differently, never
   ## an attacker: an edited flag bit would already have failed to open.
   if ((f.header.flags and ameFrameFlagPadded) != 0'u8) !=
       (padding != apadNone):
-    result.err = "AME frame padding disagrees with the epoch policy"
-    return
+    return failed("AME frame padding disagrees with the epoch policy")
   try:
     result.value = unpadAmeMessage(opened.payload, padding)
   except ValueError as exc:

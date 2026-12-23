@@ -226,18 +226,18 @@ proc recvUdpDatagram*(sock: Socket, maxBytes: int,
     port: Port = Port(0)
     n: int = 0
   if maxBytes <= 0:
-    return refuse[Datagram]("invalid max datagram size")
+    return failed("invalid max datagram size")
   fds = @[sock.getFd()]
   if waitReadable(fds, timeoutMs) <= 0:
-    return refuse[Datagram]("timed out waiting for datagram")
+    return failed("timed out waiting for datagram")
   body = newString(maxBytes)
   try:
     # otter: door deadline waitReadable(fds, timeoutMs) answered just above: a datagram is waiting, recvFrom returns at once
     n = sock.recvFrom(body, maxBytes, host, port)
   except CatchableError as e:
-    return refuse[Datagram](e.msg)
+    return failed(e.msg)
   if n < 0:
-    return refuse[Datagram]("failed to receive datagram")
+    return failed("failed to receive datagram")
   body.setLen(n)
   result = answer(Datagram(payload: stringToBytes(body),
     remote: initTransportAddress(host, uint16(port))))

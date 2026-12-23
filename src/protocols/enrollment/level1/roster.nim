@@ -37,23 +37,23 @@ proc rosterHasKey*(R: GroupRoster, keyId: string): bool {.role: parser.} =
   ## R/keyId: true when either list names this key.
   result = keyId in R.predefined or keyId in R.added
 
-proc addRosterKey*(R: var GroupRoster, keyId: string): tuple[ok: bool,
-    err: string] {.role: actor, tag: "enrollment|appApi".} =
+proc addRosterKey*(R: var GroupRoster, keyId: string): Outcome {.
+    role: actor, tag: "enrollment|appApi".} =
   ## R/keyId: the operator admits this key by hand. ok when added, else err
   ## says why nothing changed.
   if keyId.len != enrollmentKeyIdChars:
-    return (ok: false, err: "a key id is " & $enrollmentKeyIdChars &
+    return failed("a key id is " & $enrollmentKeyIdChars &
       " hex characters")
   if rosterHasKey(R, keyId):
-    return (ok: false, err: "key is already in the roster")
+    return failed("key is already in the roster")
   if R.added.len >= enrollmentMaxKeys:
-    return (ok: false, err: "the roster holds at most " & $enrollmentMaxKeys &
+    return failed("the roster holds at most " & $enrollmentMaxKeys &
       " added keys")
   R.added.add(keyId)
-  result = (ok: true, err: "")
+  result = succeeded()
 
-proc removeRosterKey*(R: var GroupRoster, keyId: string): tuple[ok: bool,
-    err: string] {.role: actor, tag: "enrollment|appApi".} =
+proc removeRosterKey*(R: var GroupRoster, keyId: string): Outcome {.
+    role: actor, tag: "enrollment|appApi".} =
   ## R/keyId: the operator takes this key out of the added list. The
   ## predefined list is configuration and is not edited here.
   var
@@ -61,15 +61,15 @@ proc removeRosterKey*(R: var GroupRoster, keyId: string): tuple[ok: bool,
   while i < R.added.len:
     if R.added[i] == keyId:
       R.added.delete(i)
-      return (ok: true, err: "")
+      return succeeded()
     i = i + 1
-  result = (ok: false, err: "key is not in the added list")
+  result = failed("key is not in the added list")
 
 ## ╭⟢ the membership question
 
 proc groupMemberAllowed*(R: GroupRoster, group: string,
     memberKeys: openArray[AmeIdentitySigningKey], E: GroupEnrollment,
-    nowUnix: int64): tuple[ok: bool, err: string] {.role: orchestrator,
+    nowUnix: int64): Outcome {.role: orchestrator,
     tag: "enrollment|appApi".} =
   ## R/group/memberKeys/E/nowUnix: is this key a member of this group? The
   ## lists admit it directly; otherwise a valid enrollment must name this
@@ -77,13 +77,13 @@ proc groupMemberAllowed*(R: GroupRoster, group: string,
   var
     keyId: string = ameIdentityKeyId(memberKeys)
   if rosterHasKey(R, keyId):
-    return (ok: true, err: "")
+    return succeeded()
   if E.proofs.len == 0:
-    return (ok: false, err: "key is not in the roster and no enrollment was presented")
+    return failed("key is not in the roster and no enrollment was presented")
   if E.group != group:
-    return (ok: false, err: "enrollment names a different group")
+    return failed("enrollment names a different group")
   if E.memberKeyId != keyId:
-    return (ok: false, err: "enrollment names a different key")
+    return failed("enrollment names a different key")
   result = verifyGroupEnrollment(E, R.enroller, nowUnix)
 
 ## ╭⟢ the saved form

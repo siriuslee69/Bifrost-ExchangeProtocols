@@ -86,21 +86,20 @@ proc restrictionAllows*(B: RestrictionBook, mode: RestrictionMode,
     else:
       result = filterAllows(mode, B.reach[i].rules, srcAddress)
 
-proc checkRestrictionMode*(mode: RestrictionMode): tuple[ok: bool, err: string] {.
+proc checkRestrictionMode*(mode: RestrictionMode): Outcome {.
     role: parser.} =
   ## mode: a mode a relay is about to switch on. ok when it is compiled in,
   ## else err says why not.
   if restrictionBuilt(mode):
-    return (ok: true, err: "")
-  result = (ok: false,
-    err: "restriction mode " & $mode & " is not compiled into this relay")
+    return succeeded()
+  result = failed("restriction mode " & $mode & " is not compiled into this relay")
 
 proc applyRestrictionUpdate*(B: var RestrictionBook, identity: string,
-    U: RestrictionUpdate): tuple[ok: bool, err: string] {.role: actor.} =
+    U: RestrictionUpdate): Outcome {.role: actor.} =
   ## B/identity/U: the book, the neighbour that sent U, and the decoded update.
   ## ok when applied, else err says why not.
   if U.ack:
-    return (ok: false, err: "an acknowledgement is not an update")
+    return failed("an acknowledgement is not an update")
   case U.op
   of restrictionOpListed:
     when restrictionListedBuilt:
@@ -118,8 +117,7 @@ proc applyRestrictionUpdate*(B: var RestrictionBook, identity: string,
     else:
       result = checkRestrictionMode(rmGroup)
   else:
-    result = (ok: false,
-      err: "restriction op " & $U.op & " is not one of 1, 2, 3")
+    result = failed("restriction op " & $U.op & " is not one of 1, 2, 3")
 
 ## ------------------------------ the bytes ------------------------------
 
@@ -347,8 +345,7 @@ proc decodeRestrictionFrame*(A: openArray[uint8]): RestrictionUpdate {.
     v: int = 0
     e: string = ""
   if not readU8(A, o, v):
-    result.err = "restriction body is empty"
-    return
+    return failed("restriction body is empty")
   if uint8(v) == restrictionAckVersion and A.len == 1:
     result.ack = true
     result.ok = true
@@ -384,28 +381,23 @@ proc openRestrictionFrame*(S: var AmeSession, carrier: AmeCarrier,
     tag: "ame|wire".} =
   ## S/carrier/frame: one AME frame of kind 0x17 from the neighbour on this link.
   var
-    opened: Answer[ByteSeq] = default(Answer[ByteSeq])
+    opened: ByteSeq = default(ByteSeq)
   try:
-    opened = openControlFrame(S, frame, ampkRestriction, carrier)
-    if not opened.ok:
-      result.err = opened.err
-      return
-    result = decodeRestrictionFrame(opened.value)
+    opened = openControlFrame(S, frame, ampkRestriction, carrier).orReturn
+    result = decodeRestrictionFrame(opened)
   except CatchableError as exc:
     result.err = exc.msg
 
 proc openRestrictionAck*(S: var AmeSession, carrier: AmeCarrier,
-    frame: openArray[uint8]): tuple[ok: bool, err: string] {.role: orchestrator,
+    frame: openArray[uint8]): Outcome {.role: orchestrator,
     tag: "ame|wire".} =
   ## The relay's answer to an update: ok when it says applied.
   var
     u: RestrictionUpdate = openRestrictionFrame(S, carrier, frame)
   if not u.ok:
-    result.err = u.err
-    return
+    return failed(u.err)
   if not u.ack:
-    result.err = "the relay did not say the update was applied"
-    return
+    return failed("the relay did not say the update was applied")
   result.ok = true
 
 ## ------------------------------ persisting ------------------------------
@@ -475,11 +467,9 @@ proc decodeBook*(A: openArray[uint8]): Answer[RestrictionBook] {.
     link: GroupLink = GroupLink()
     entry: ReachEntry = ReachEntry()
   if A.len < 1 or A[0] != restrictionVersion:
-    result.err = "book has no version 1"
-    return
+    return failed("book has no version 1")
   if not readU16(A, o, n):
-    result.err = "book ends before the member count"
-    return
+    return failed("book ends before the member count")
   e = bookCountError(n, "members")
   while i < n and e.len == 0:
     e = readText(A, o, s)

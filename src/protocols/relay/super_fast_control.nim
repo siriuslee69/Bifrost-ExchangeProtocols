@@ -150,7 +150,7 @@ proc tickSuperFastControl*(C: var SuperFastControl, F: RelaySuperFastUdp,
   result = tickSuperFastControl(C, F.forwardedTotal, F.brake, F.nas, nowMs)
 
 proc fromServerControl*(C: var SuperFastControl, payload: openArray[uint8],
-    nowMs: uint64): tuple[ok: bool, err: string] {.role: actor,
+    nowMs: uint64): Outcome {.role: actor,
     tag: "appApi|relay|udp".} =
   ## C/payload/nowMs: a datagram that came back from the server. ok when it was
   ## understood, else err says why not. Any frame that authenticates counts as
@@ -163,10 +163,10 @@ proc fromServerControl*(C: var SuperFastControl, payload: openArray[uint8],
     if opened.ok and opened.kind == dmkBrakeStance:
       C.deaf = not decodeDacBrakeStance(opened.body)
       C.heardMs = nowMs
-      return (ok: true, err: "")
+      return succeeded()
   except CatchableError as exc:
-    return (ok: false, err: exc.msg)
-  result = (ok: false, err: if opened.ok:
+    return failed(exc.msg)
+  result = failed(if opened.ok:
     "the forwarder reads only the brake stance" else: opened.err)
 
 proc openFromServer*(C: var SuperFastControl, payload: openArray[uint8],

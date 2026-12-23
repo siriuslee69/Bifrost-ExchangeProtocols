@@ -116,8 +116,7 @@ proc recvTcpFrame*(sock: Socket, timeoutMs: int,
   n = decodeLen32(head)
   if n > maxFrameBytes:
     result.ok = false
-    result.err = "frame length exceeds maximum"
-    return
+    return failed("frame length exceeds maximum")
   if n == 0'u32:
     result.ok = true
     result.value = @[]

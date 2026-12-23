@@ -20,6 +20,7 @@ import ../transport/socket_write
 import ../transport/socket_read
 import ./server_session
 import runePragmas
+import protocols/containers/answer
 
 const
   tls13SocketReadChunk* = 4096
@@ -76,7 +77,7 @@ proc readChunk(sock: var Socket, timeoutMs: int): tuple[ok: bool, data: string] 
 
 proc startTls13ServerSocket*(sock: var Socket, S: var Tls13SocketSession,
     cfg: Tls13ServerConfig,
-    timeoutMs: int = tls13SocketHandshakeTimeoutMs): tuple[ok: bool, err: string] {.
+    timeoutMs: int = tls13SocketHandshakeTimeoutMs): Outcome {.
     role: orchestrator, tag: "tls|transport|cryptoBoundary".} =
   ## sock: connected plaintext socket to upgrade in place.
   ## S: socket session receiving the established TLS state.
@@ -92,8 +93,7 @@ proc startTls13ServerSocket*(sock: var Socket, S: var Tls13SocketSession,
   try:
     S.session = initTls13ServerSession(cfg)
   except CatchableError as e:
-    result.err = "TLS server configuration is invalid: " & e.msg
-    return
+    return failed("TLS server configuration is invalid: " & e.msg)
   S.plaintext = ""
   while true:
     if timeoutMs > 0 and epochTime() > deadline:

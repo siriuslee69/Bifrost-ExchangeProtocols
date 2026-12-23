@@ -77,14 +77,14 @@ proc receiveAmeHandshakeRecord(link: var AmeTcpHandshakeLink,
       uint32(ameHandshakeMaxRecordBytes))
     frame: AmeHandshakeFrame = default(AmeHandshakeFrame)
   if not got.ok and got.err.len == 0:
-    return refuse[AmeHandshakeFrame]("AME handshake peer closed the connection")
+    return failed("AME handshake peer closed the connection")
   if not got.ok:
-    return refuse[AmeHandshakeFrame](got.err)
+    return failed(got.err)
   try:
     frame = decodeAmeHandshakeFrame(got.value)
     requireExpectedFrame(frame, wanted, sessionId)
   except CatchableError as e:
-    return refuse[AmeHandshakeFrame](e.msg)
+    return failed(e.msg)
   result = answer(frame)
 
 proc retryTcpHello(link: var AmeTcpHandshakeLink, c: AmeResponderPolicy,
@@ -100,16 +100,16 @@ proc retryTcpHello(link: var AmeTcpHandshakeLink, c: AmeResponderPolicy,
   try:
     sendTcpFrame(link.sock, encodeAmeHelloRetryFrame(retry))
   except CatchableError as e:
-    return refuse[AmeClientHello]("AME hello retry send failed: " & e.msg)
+    return failed("AME hello retry send failed: " & e.msg)
   got = receiveAmeHandshakeRecord(link, [ameExpectRetriedHello], sessionId, @[])
   if not got.ok:
     return passOn[AmeClientHello, AmeHandshakeFrame](got)
   try:
     hello = decodeAmeClientHello(got.value.record)
   except CatchableError as e:
-    return refuse[AmeClientHello](e.msg)
+    return failed(e.msg)
   if not ameCookieValid(c.cookieSecret, peerId, nowUnix, hello.sessionId, hello.cookie):
-    return refuse[AmeClientHello]("AME hello retry cookie is invalid")
+    return failed("AME hello retry cookie is invalid")
   result = answer(hello)
 
 proc admitTcpHello(link: var AmeTcpHandshakeLink, c: AmeResponderPolicy,
@@ -129,7 +129,7 @@ proc admitTcpHello(link: var AmeTcpHandshakeLink, c: AmeResponderPolicy,
   try:
     hello = decodeAmeClientHello(got.value.record)
   except CatchableError as e:
-    return refuse[AmeClientHello](e.msg)
+    return failed(e.msg)
   if not c.requireCookie or
       ameCookieValid(c.cookieSecret, peerId, nowUnix, hello.sessionId, hello.cookie):
     return answer(hello)
@@ -148,11 +148,8 @@ proc ameTcpServerHandshake*(sock: Socket, c: AmeResponderPolicy,
   var
     link: AmeTcpHandshakeLink = AmeTcpHandshakeLink(sock: sock,
       timeoutMs: timeoutMs)
-    hello: Answer[AmeClientHello] = admitTcpHello(link, c, remote, nowUnix)
-  if not hello.ok:
-    result.err = hello.err
-    return
-  result = ameHandshakeOutcome(driveAmeResponder(link, c, hello.value,
+    hello: AmeClientHello = admitTcpHello(link, c, remote, nowUnix).orReturn
+  result = ameHandshakeOutcome(driveAmeResponder(link, c, hello,
     nowUnix), sessionId)
 
 proc ameTcpClientHandshake*(sock: Socket, c: AmeInitiatorPolicy,

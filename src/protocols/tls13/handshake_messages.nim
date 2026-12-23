@@ -90,8 +90,7 @@ proc decodeTls13EncryptedExtensions*(A: openArray[byte]): Answer[string] {.
     total, kind, n, o: int = 0
     alpn: tuple[alpn, err: string] = ("", "")
   if not readU16(A, 0, total) or total != A.len - 2:
-    result.err = "TLS EncryptedExtensions length is invalid"
-    return
+    return failed("TLS EncryptedExtensions length is invalid")
   o = 2
   while o < A.len:
     if not readU16(A, o, kind) or not readU16(A, o + 2, n) or
@@ -138,12 +137,10 @@ proc decodeTls13Certificate*(A: openArray[byte], maxChainBytes: int =
     contextLen, listLen, certLen, extLen, o, endList, totalDer: int = 0
     entry: Tls13CertificateEntry = default(Tls13CertificateEntry)
   if A.len < 4:
-    result.err = "TLS Certificate body is incomplete"
-    return
+    return failed("TLS Certificate body is incomplete")
   contextLen = int(A[0])
   if 1 + contextLen + 3 > A.len:
-    result.err = "TLS Certificate request context is incomplete"
-    return
+    return failed("TLS Certificate request context is incomplete")
   result.value.requestContext = @A[1 ..< 1 + contextLen]
   o = 1 + contextLen
   if not readU24(A, o, listLen):

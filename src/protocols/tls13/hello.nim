@@ -451,8 +451,7 @@ proc decodeTls13ClientHello*(A: openArray[byte]): Answer[Tls13ClientHello] {.
     v: uint16 = 0
     versionOk: bool = false
   if A.len < 42 or not readU16(A, 0, v) or v != tls13LegacyHelloVersion:
-    result.err = "TLS ClientHello legacy version or length is invalid"
-    return
+    return failed("TLS ClientHello legacy version or length is invalid")
   o = 2
   while i < 32:
     result.value.random[i] = A[o + i]
@@ -507,8 +506,7 @@ proc decodeTls13ServerHello*(A: openArray[byte]): Answer[Tls13ServerHello] {.
     ignoredAlpn: seq[string] = @[]
     ignoredSchemes: seq[uint16] = @[]
   if A.len < 40 or not readU16(A, 0, v) or v != tls13LegacyHelloVersion:
-    result.err = "TLS ServerHello legacy version or length is invalid"
-    return
+    return failed("TLS ServerHello legacy version or length is invalid")
   o = 2
   while i < 32:
     result.value.random[i] = A[o + i]

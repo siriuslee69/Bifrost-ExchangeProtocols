@@ -36,17 +36,14 @@ proc dkimLoadPublicKey*(p: string): Answer[RsaPublicKey] {.role: truthBuilder,
     if c notin {' ', '\t', '\r', '\n'}:
       clean.add(c)
   if clean.len == 0:
-    result.err = "DKIM public key is empty"
-    return
+    return failed("DKIM public key is empty")
   try:
     raw = decode(clean)
   except CatchableError:
-    result.err = "DKIM public key is not valid base64"
-    return
+    return failed("DKIM public key is not valid base64")
   parsed = parseRsaSpki(stringToBytes(raw))
   if not parsed.ok:
-    result.err = "DKIM public key is unusable: " & parsed.err
-    return
+    return failed("DKIM public key is unusable: " & parsed.err)
   result.value = parsed.key
   result.ok = true
 
@@ -79,11 +76,9 @@ proc dkimSignRsaSha256*(data, privateKeyPem: string): Answer[string] {.
     parsed: RsaPrivateKeyResult = parseRsaPrivateKeyPem(privateKeyPem)
     signed: RsaSignResult = RsaSignResult()
   if not parsed.ok:
-    result.err = "DKIM signing key is unusable: " & parsed.err
-    return
+    return failed("DKIM signing key is unusable: " & parsed.err)
   signed = rsaSignPkcs1v15Sha256(parsed.key, stringToBytes(data))
   if not signed.ok:
-    result.err = signed.err
-    return
+    return failed(signed.err)
   result.value = bytesToString(signed.signature)
   result.ok = true

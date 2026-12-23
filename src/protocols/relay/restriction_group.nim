@@ -17,6 +17,7 @@
 
 import runePragmas
 import ./restriction_types
+import protocols/containers/answer
 
 when restrictionGroupBuilt:
   proc memberIndex(G: GroupBook, identity: string): int {.role: parser.} =
@@ -99,7 +100,7 @@ when restrictionGroupBuilt:
     result = linkPair(kept, memberOf(G, link), endpointOf(G, link))
 
   proc setGroup*(B: var RestrictionBook, endpoint: string,
-      claimed: seq[string]): tuple[ok: bool, err: string] {.role: actor.} =
+      claimed: seq[string]): Outcome {.role: actor.} =
     ## B/endpoint/claimed: the endpoint replaces ITS links with exactly these.
     ## ok when applied, else err says why nothing changed.
     var
@@ -107,22 +108,21 @@ when restrictionGroupBuilt:
       taken: string = ""
       e: string = ""
     if claimed.len > restrictionMaxMembers:
-      return (ok: false, err: "a group update claims at most " &
+      return failed("a group update claims at most " &
         $restrictionMaxMembers & " members")
     for m in claimed:
       if m == endpoint:
-        return (ok: false, err: "an endpoint names itself as a member")
+        return failed("an endpoint names itself as a member")
     taken = claimedByOther(B, endpoint, claimed)
     if taken.len > 0:
-      return (ok: false,
-        err: "member " & taken & " already belongs to another endpoint")
+      return failed("member " & taken & " already belongs to another endpoint")
     for link in B.group.links:
       e = keepLink(kept, B.group, link, endpoint)
       if e.len > 0:
-        return (ok: false, err: e)
+        return failed(e)
     for m in claimed:
       e = linkPair(kept, m, endpoint)
       if e.len > 0:
-        return (ok: false, err: e)
+        return failed(e)
     B.group = kept
-    result = (ok: true, err: "")
+    result = succeeded()

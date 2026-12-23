@@ -89,13 +89,13 @@ proc uintNode(v: uint64): Answer[JsonNode] {.gcsafe, role: parser.} =
 proc parsePacket(bs: ByteSeq): Answer[BfxPacket] {.gcsafe, role: parser.} =
   ## bs: exactly one packet, no byte more.
   if bs.len < packetHeadLen:
-    return refuse[BfxPacket](bfxErrTruncated)
+    return failed(bfxErrTruncated)
   if bs[0] > uint8(ord(high(BfxWireType))):
-    return refuse[BfxPacket](bfxErrInvalidWireType)
+    return failed(bfxErrInvalidWireType)
   if readU32Le(bs, 1) > uint32(bfxMaxValuePacketBytes):
-    return refuse[BfxPacket](bfxErrResourceLimit)
+    return failed(bfxErrResourceLimit)
   if lengthAt(bs, 1) != bs.len - packetHeadLen:
-    return refuse[BfxPacket](bfxErrTruncated)
+    return failed(bfxErrTruncated)
   result = answer((wt: BfxWireType(bs[0]), raw: bs[packetHeadLen .. ^1]))
 
 proc valueOf(wt: BfxWireType, raw: ByteSeq, depth: int = 0): Answer[JsonNode] {.
@@ -120,21 +120,21 @@ proc fieldAt(raw: ByteSeq, o: int): Answer[BfxObjectField] {.gcsafe,
     at: int = o + fieldHeadLen
     nameLen: int = 0
   if at > raw.len or raw[o + 3] != 0'u8:
-    return refuse[BfxObjectField](bfxErrInvalidObjectField)
+    return failed(bfxErrInvalidObjectField)
   if raw[o + 2] > uint8(ord(high(BfxWireType))):
-    return refuse[BfxObjectField](bfxErrInvalidWireType)
+    return failed(bfxErrInvalidWireType)
   l = lengthAt(raw, o + 4)
   if l < 2:
-    return refuse[BfxObjectField](bfxErrInvalidObjectField)
+    return failed(bfxErrInvalidObjectField)
   f.id = readU16Le(raw, o)
   nameLen = int(readU16Le(raw, at))
   if 2 + nameLen > l:
-    return refuse[BfxObjectField](bfxErrInvalidObjectField)
+    return failed(bfxErrInvalidObjectField)
   f.next = at + l
   f.name = readText(raw, at + 2, nameLen)
   f.packet = (wt: BfxWireType(raw[o + 2]), raw: raw[at + 2 + nameLen ..< f.next])
   if hashFieldId(f.name) != f.id:
-    return refuse[BfxObjectField](bfxErrInvalidObjectField)
+    return failed(bfxErrInvalidObjectField)
   result = answer(f)
 
 proc parseObject(raw: ByteSeq, depth: int): Answer[JsonNode] {.gcsafe, role: parser.} =
@@ -143,7 +143,7 @@ proc parseObject(raw: ByteSeq, depth: int): Answer[JsonNode] {.gcsafe, role: par
   var
     f: Answer[BfxObjectField] = default(Answer[BfxObjectField])
     last: tuple[id: uint16, name: string] = (0'u16, "")
-    child: Answer[JsonNode] = default(Answer[JsonNode])
+    child: JsonNode = default(JsonNode)
     node: JsonNode = newJObject()
     o: int = 2
   if raw.len < 2:
@@ -157,10 +157,8 @@ proc parseObject(raw: ByteSeq, depth: int): Answer[JsonNode] {.gcsafe, role: par
     if i > 0 and (f.value.id, f.value.name) <= last:
       return bad(bfxErrInvalidObjectField)
     last = (f.value.id, f.value.name)
-    child = valueOf(f.value.packet.wt, f.value.packet.raw, depth + 1)
-    if not child.ok:
-      return child
-    node[f.value.name] = child.value
+    child = valueOf(f.value.packet.wt, f.value.packet.raw, depth + 1).orReturn
+    node[f.value.name] = child
     o = f.value.next
   if o != raw.len:
     return bad(bfxErrInvalidObjectField)
@@ -169,7 +167,7 @@ proc parseObject(raw: ByteSeq, depth: int): Answer[JsonNode] {.gcsafe, role: par
 proc parseSeq(raw: ByteSeq, depth: int): Answer[JsonNode] {.gcsafe, role: parser.} =
   ## raw/depth: a sequence. Each item has a length and a packet.
   var
-    child: Answer[JsonNode] = default(Answer[JsonNode])
+    child: JsonNode = default(JsonNode)
     node: JsonNode = newJArray()
     l: int = 0
     o: int = 4
@@ -181,10 +179,8 @@ proc parseSeq(raw: ByteSeq, depth: int): Answer[JsonNode] {.gcsafe, role: parser
     l = lengthAt(raw, o)
     if l < 0:
       return bad(bfxErrInvalidSequenceField)
-    child = packetValue(raw[o + 4 ..< o + 4 + l], depth + 1)
-    if not child.ok:
-      return child
-    node.add(child.value)
+    child = packetValue(raw[o + 4 ..< o + 4 + l], depth + 1).orReturn
+    node.add(child)
     o = o + 4 + l
   if o != raw.len:
     return bad(bfxErrInvalidSequenceField)
@@ -241,21 +237,21 @@ proc decodeBfxEnvelope*(bs: ByteSeq): Answer[BfxEnvelope] {.gcsafe, role: parser
   var
     H: BfxHeader = default(BfxHeader)
   if bs.len == 0:
-    return refuse[BfxEnvelope](bfxErrEmptyInput)
+    return failed(bfxErrEmptyInput)
   if bs.len < bfxHeaderLen:
-    return refuse[BfxEnvelope](bfxErrHeaderTooShort)
+    return failed(bfxErrHeaderTooShort)
   if bs[0 ..< bfxMagic.len] != @bfxMagic:
-    return refuse[BfxEnvelope](bfxErrBadMagic)
+    return failed(bfxErrBadMagic)
   H = BfxHeader(magic: bfxMagic, formatVersion: readU16Le(bs, 4),
     schemaId: readU16Le(bs, 6), schemaVersion: readU16Le(bs, 8),
     flags: readU16Le(bs, 10), payloadLen: readU32Le(bs, 12),
     headerChecksum: readU32Le(bs, 16))
   if H.formatVersion != bfxFormatVersion:
-    return refuse[BfxEnvelope](bfxErrUnsupportedFormatVersion)
+    return failed(bfxErrUnsupportedFormatVersion)
   if H.payloadLen > uint32(bfxMaxEnvelopePayloadBytes):
-    return refuse[BfxEnvelope](bfxErrResourceLimit)
+    return failed(bfxErrResourceLimit)
   if int(H.payloadLen) != bs.len - bfxHeaderLen:
-    return refuse[BfxEnvelope](bfxErrPayloadLengthMismatch)
+    return failed(bfxErrPayloadLengthMismatch)
   if not checksumFits(bs, H):
-    return refuse[BfxEnvelope](bfxErrChecksumMismatch)
+    return failed(bfxErrChecksumMismatch)
   result = answer((header: H, payload: bs[bfxHeaderLen .. ^1]))

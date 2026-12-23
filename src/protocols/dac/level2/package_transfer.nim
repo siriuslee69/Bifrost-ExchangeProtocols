@@ -409,8 +409,7 @@ proc repairGroup*(S: var DacPackageReceiver,
   ## r: one repair group's parity, as the sender computed it.
   ## A refusal is never a guess: the report says why and leaves S untouched.
   if not groupChunkRange(S, r):
-    result.err = "DAC repair group is outside the package"
-    return
+    return failed("DAC repair group is outside the package")
   case r.repairMode
   of drmNone, drmTcpExact:
     result.err = "DAC repair mode carries no parity to rebuild from"
@@ -474,8 +473,7 @@ proc finishDacPackage*(S: DacPackageReceiver): DacPackageResult {.
   var
     d: array[32, uint8] = default(array[32, uint8])
   if missingChunkIds(S).len != 0:
-    result.err = "DAC package is incomplete"
-    return
+    return failed("DAC package is incomplete")
   for chunk in S.chunks:
     result.payload.add(chunk)
   if uint64(result.payload.len) != S.manifest.totalLen:

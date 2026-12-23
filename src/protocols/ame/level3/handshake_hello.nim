@@ -292,7 +292,7 @@ proc presharedHelloError(h: var AmeClientHello,
   ## Two steps, in this order: the session-key policy, then the sealed offer
   ## opened (it fills `h.offer`). "" when both pass, else why not.
   var
-    opened: tuple[ok: bool, err: string] = (ok: true, err: "")
+    opened: Outcome = (ok: true, err: "")
   result = sessionKeyPolicyError(h, a)
   if result.len > 0:
     return
@@ -331,25 +331,21 @@ proc answerAmeHandshake*(c: AmeClientHello,
     hello: AmeClientHello = c
     local: AmeAuthentication = a
   if policyError.len > 0:
-    result.err = policyError
-    return
+    return failed(policyError)
   ## A hello naming a mode this responder does not run is refused here, before
   ## any key work. Mirroring it instead would let a client choose which of our
   ## checks runs.
   if c.mode != a.mode:
-    result.err = "client asked for an authentication mode this side does not run"
-    return
+    return failed("client asked for an authentication mode this side does not run")
   if ameModeUsesPsk(a.mode):
     policyError = presharedHelloError(hello, local)
     if policyError.len > 0:
-      result.err = policyError
-      return
+      return failed(policyError)
   policyError = clientHelloPolicyError(hello, supported)
   if policyError.len == 0:
     policyError = responderIdentityError(hello, local, descriptor, identity)
   if policyError.len > 0:
-    result.err = policyError
-    return
+    return failed(policyError)
   result.value.clientHello = hello
   result.value.authentication = local
   sealError = buildServerHello(result.value, local, identity, descriptor,

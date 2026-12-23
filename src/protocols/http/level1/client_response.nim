@@ -95,9 +95,9 @@ proc decodeChunkedBody(body: string; cap: int): Answer[string] {.
     d: ChunkedDecoder = initChunkedDecoder()
     r: ChunkedFeedResult = feedChunked(d, stringToBytes(body), int64(cap))
   if not r.ok:
-    return refuse[string]("the chunked body is broken: " & r.err)
+    return failed("the chunked body is broken: " & r.err)
   if not r.done:
-    return refuse[string]("the chunked body ends before its last chunk")
+    return failed("the chunked body ends before its last chunk")
   result = answer(bytesToString(r.data))
 
 proc bodyByLength(rest, cl: string; cap: int): Answer[string] {.role: sanitizer.} =
@@ -106,10 +106,10 @@ proc bodyByLength(rest, cl: string; cap: int): Answer[string] {.role: sanitizer.
   var
     n: int = 0
   if cl.len > 9 or not cl.allCharsInSet({'0' .. '9'}):
-    return refuse[string]("the Content-Length is not a plain number")
+    return failed("the Content-Length is not a plain number")
   n = parseInt(cl)
   if n > cap or rest.len < n:
-    return refuse[string]("the body is cut or too long: " & $rest.len &
+    return failed("the body is cut or too long: " & $rest.len &
       " bytes arrived, " & $n & " promised")
   result = answer(rest[0 ..< n])
 
@@ -126,7 +126,7 @@ proc bodyOf(R: HttpReply; rest: string; cap: int): Answer[string] {.role: parser
   if cl.len > 0:
     return bodyByLength(rest, cl, cap)
   if rest.len > cap:
-    return refuse[string]("the body is longer than " & $cap & " bytes")
+    return failed("the body is longer than " & $cap & " bytes")
   result = answer(rest)
 
 proc parseHttpClientResponse*(raw: string;

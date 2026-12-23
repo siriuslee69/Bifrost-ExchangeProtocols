@@ -192,19 +192,17 @@ proc finishAmeExchangeFrame*(S: var AmeSession, carrier: AmeCarrier,
   ## `S.lastExchangeDenial`. Either way this side may send again afterwards.
   requireAmeCarrierBuilt(carrier)
   var
-    opened: Answer[ByteSeq] = default(Answer[ByteSeq])
+    opened: ByteSeq = default(ByteSeq)
     requestId: uint32 = 0'u32
     fomkeCommit: FomkeUpgradeCommit = default(FomkeUpgradeCommit)
   if controlFrameKind(S, frame) == ampkExchangeDeny:
     finishDeniedExchange(S, frame, carrier)
     return
-  opened = openControlFrame(S, frame, ampkExchangeEnvelopes, carrier)
-  if not opened.ok:
-    raise newException(ValueError, opened.err)
+  opened = openControlFrame(S, frame, ampkExchangeEnvelopes, carrier).orRaise(ValueError)
   requestId = S.pendingExchange.offer.requestId
   finishAmeSessionExchange(S,
     decodeAmeExchangeReply(S.auth.current.layout.kems,
-      S.auth.current.tier.masks[afKem], opened.value))
+      S.auth.current.tier.masks[afKem], opened))
   ## The ratchet turns BEFORE this frame is sealed, so epoch-ready is the
   ## first message of the new epoch. That is what lets the responder tell a
   ## genuine rotation from a replayed one: it can only open this frame with a
@@ -452,12 +450,9 @@ proc answerAmeSessionIdRotation*(S: var AmeSession, frame: openArray[uint8],
   ## The answer is sealed BEFORE this side switches, so it travels under the
   ## id the requester still knows.
   var
-    opened: Answer[ByteSeq] = default(Answer[ByteSeq])
     next: uint64 = assigned
     body: ByteSeq = @[]
-  opened = openControlFrame(S, frame, ampkSessionIdRequest, carrier)
-  if not opened.ok:
-    raise newException(ValueError, opened.err)
+  discard openControlFrame(S, frame, ampkSessionIdRequest, carrier).orRaise(ValueError)
   if next == 0'u64:
     next = deriveAmeSessionIdCandidate(S)
   appendU64Le(body, next)
@@ -470,14 +465,12 @@ proc finishAmeSessionIdRotation*(S: var AmeSession, frame: openArray[uint8],
   ## S/frame/carrier: the assignment, opened and taken up. Returns the id this
   ## side now answers to.
   var
-    opened: Answer[ByteSeq] = default(Answer[ByteSeq])
+    opened: ByteSeq = default(ByteSeq)
     i: int = 0
-  opened = openControlFrame(S, frame, ampkSessionIdAssign, carrier)
-  if not opened.ok:
-    raise newException(ValueError, opened.err)
-  if opened.value.len != 8:
+  opened = openControlFrame(S, frame, ampkSessionIdAssign, carrier).orRaise(ValueError)
+  if opened.len != 8:
     raise newException(ValueError, "AME session id assignment is malformed")
   while i < 8:
-    result = result or (uint64(opened.value[i]) shl (8 * i))
+    result = result or (uint64(opened[i]) shl (8 * i))
     i = i + 1
   adoptAmeSessionId(S, result)

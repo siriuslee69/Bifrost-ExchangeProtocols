@@ -34,6 +34,6 @@ proc accountKeyFromPem*(s: string): Answer[AcmeAccountKey] {.
   ## s: the text of a key file -> the key, or why it cannot be one.
   var
     r: Answer[BigInt] = fromTuple(parseEcPrivateKeyPem(s))
-  result = refuse[AcmeAccountKey](r.err)
+  result = failed(r.err)
   if r.ok:
     result = answer(accountKeyFromScalar(r.value))

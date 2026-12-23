@@ -69,8 +69,7 @@ proc ecScalarOfPkcs8(A: openArray[byte]): Answer[seq[byte]] {.
     C: Answer[seq[DerElement]] = default(Answer[seq[DerElement]])
     inner: seq[byte] = @[]
   if not R.ok or R.element.endOffset != A.len:
-    result.err = "the private key is not one DER block"
-    return
+    return failed("the private key is not one DER block")
   result.err = requireDerShape(R.element, dcUniversal, derTagSequence, true)
   if result.err.len > 0:
     return
@@ -139,11 +138,9 @@ proc tls13ServerConfigFromPem*(certChainPem, keyPem: string,
     probe: Tls13ServerSession = default(Tls13ServerSession)
     i: int = 0
   if not chain.ok:
-    result.err = chain.err
-    return
+    return failed(chain.err)
   if chain.value.len == 0:
-    result.err = "no certificate found in the chain text"
-    return
+    return failed("no certificate found in the chain text")
   while i < chain.value.len:
     one = readPemBlock(chain.value[i], "CERTIFICATE")
     if not one.ok:

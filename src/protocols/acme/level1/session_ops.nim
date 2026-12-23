@@ -29,7 +29,7 @@ const
   acmeTries = 3
 
 type
-  AcmeStep* = tuple[ok: bool, err: string]
+  AcmeStep* = Outcome
     ## ok / err, never "" for success.
 
   AcmeSession* {.role: truthState, expectedCount: 1, lifeCycle: lcJob.} = object
@@ -112,7 +112,7 @@ proc signedPostOnce(S: var AcmeSession; url, payload, accept: string;
   ## One signed POST with the nonce at hand. An empty payload is a plain read.
   var
     step: AcmeStep = (true, "")
-    jws: Answer[string] = default(Answer[string])
+    jws: string = ""
     h: seq[HeaderField] = @[HeaderField(name: "Content-Type", value: "application/jose+json")]
     nonce: string = ""
   if S.nonce.len == 0:
@@ -121,12 +121,10 @@ proc signedPostOnce(S: var AcmeSession; url, payload, accept: string;
     return HttpReply(ok: false, err: step.err)
   nonce = S.nonce
   S.nonce = ""                                  # a nonce is used once
-  jws = jwsFlattened(S.protectedHeader(url, nonce, useJwk), payload, S.key.d)
-  if not jws.ok:
-    return HttpReply(ok: false, err: "signing: " & jws.err)
+  jws = jwsFlattened(S.protectedHeader(url, nonce, useJwk), payload, S.key.d).orReturn("signing: ")
   if accept.len > 0:
     h.add(HeaderField(name: "Accept", value: accept))
-  result = accepted(S.send("POST", url, h, jws.value))
+  result = accepted(S.send("POST", url, h, jws))
   S.noteNonce(result.headers)
 
 proc signedPost*(S: var AcmeSession; url, payload: string; accept: string = "";

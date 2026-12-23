@@ -252,8 +252,7 @@ proc finishAmeSecurePackage*(a: AmeAuthPackage, S: DacPackageReceiver,
   var
     assembled: DacPackageResult = finishDacPackage(S)
   if not assembled.ok:
-    result.err = assembled.err
-    return
+    return failed(assembled.err)
   result = restoreAmeSecurePackage(a, S.manifest.packageId,
     assembled.payload, compression)
   result.digest = S.manifest.digest

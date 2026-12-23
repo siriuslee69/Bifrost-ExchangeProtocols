@@ -158,8 +158,7 @@ proc awaitFromPeer(sock: DacSocket, wanted: openArray[AmeHandshakeExpect],
   while skipped <= ameDacHandshakeMaxStray:
     got = readHandshakeFrame(sock, timeoutMs, maxDatagramBytes)
     if not got.ok:
-      result.err = got.err
-      return
+      return failed(got.err)
     skipped = skipped + 1
     if formatDacAddress(got.remote) != formatDacAddress(remote):
       continue
@@ -245,12 +244,12 @@ proc receiveAmeHandshakeRecord(link: var AmeDacHandshakeLink,
     try:
       sendRecord(link.sock, link.remote, resend, link.maxDatagramBytes)
     except CatchableError as e:
-      return refuse[AmeHandshakeFrame]("AME handshake resend failed: " & e.msg)
+      return failed("AME handshake resend failed: " & e.msg)
     attempts = attempts + 1
     got = awaitFromPeer(link.sock, wanted, sessionId, link.timeoutMs,
       link.maxDatagramBytes, link.remote)
   if not got.ok:
-    return refuse[AmeHandshakeFrame]("AME handshake got no " &
+    return failed("AME handshake got no " &
       expectName(wanted[0]) & ": " & got.err)
   result = answer(got.value)
 

@@ -172,12 +172,10 @@ proc awaitStep[L](link: var L, wanted: openArray[AmeHandshakeExpect],
   ## link/wanted/sessionId/resend: the next awaited record, or a raise.
   mixin receiveAmeHandshakeRecord, noteAmeHandshakeRecord
   var
-    got: Answer[AmeHandshakeFrame] = receiveAmeHandshakeRecord(link, wanted,
-      sessionId, resend)
-  if not got.ok:
-    raise newException(IOError, got.err)
-  noteAmeHandshakeRecord(link, got.value.kind, got.value.record.len)
-  result = got.value
+    got: AmeHandshakeFrame = receiveAmeHandshakeRecord(link, wanted,
+      sessionId, resend).orRaise(IOError)
+  noteAmeHandshakeRecord(link, got.kind, got.record.len)
+  result = got
 
 proc answersToHello(W: AmeInitiatorWalk): seq[AmeHandshakeExpect] {.
     role: parser.} =

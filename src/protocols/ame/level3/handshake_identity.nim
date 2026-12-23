@@ -464,19 +464,15 @@ proc verifyPinnedPeerIdentity*(c: AmeIdentityCertificate,
   var
     err: string = ""
   if expected.subject.len == 0 or expected.signingKeys.len == 0:
-    result.err = "pinned peer identity is incomplete"
-    return
+    return failed("pinned peer identity is incomplete")
   if c.authority.len != 0 or c.authorityProofs.len != 0:
-    result.err = "pinned peer sent a certificate instead of a direct identity"
-    return
+    return failed("pinned peer sent a certificate instead of a direct identity")
   err = validityError(c, nowUnix)
   if err.len > 0:
-    result.err = err
-    return
+    return failed(err)
   if c.subject != expected.subject or
       not identityKeysEqual(c.signingKeys, expected.signingKeys):
-    result.err = "peer identity does not match the pinned public key"
-    return
+    return failed("peer identity does not match the pinned public key")
   result.ok = true
   result.authority = "pinned-peer"
   result.algorithms = identityAlgorithms(c.signingKeys)
@@ -507,15 +503,12 @@ proc verifyUnknownPeerIdentity*(c: AmeIdentityCertificate,
   var
     err: string = ""
   if c.signingKeys.len == 0:
-    result.err = "peer sent no public keys"
-    return
+    return failed("peer sent no public keys")
   if c.authority.len != 0 or c.authorityProofs.len != 0:
-    result.err = "peer sent a certificate instead of a direct identity"
-    return
+    return failed("peer sent a certificate instead of a direct identity")
   err = validityError(c, nowUnix)
   if err.len > 0:
-    result.err = err
-    return
+    return failed(err)
   result.ok = true
   result.authority = "open-door"
   result.algorithms = identityAlgorithms(c.signingKeys)
@@ -539,28 +532,21 @@ proc verifyAmeIdentityCertificate*(c: AmeIdentityCertificate,
     subject: ByteSeq = @[]
     i: int = 0
   if root.authority.len == 0 or root.signingKeys.len == 0:
-    result.err = "pinned authority root is incomplete"
-    return
+    return failed("pinned authority root is incomplete")
   if c.authority.len == 0 or c.authorityProofs.len == 0:
-    result.err = "certificate carries no authority proofs"
-    return
+    return failed("certificate carries no authority proofs")
   if c.authority != root.authority:
-    result.err = "certificate authority does not match the pinned root"
-    return
+    return failed("certificate authority does not match the pinned root")
   if c.authorityProofs.len != root.signingKeys.len:
-    result.err = "certificate proof count does not match the pinned root"
-    return
+    return failed("certificate proof count does not match the pinned root")
   if c.subject.len == 0 or c.signingKeys.len == 0 or c.serial == 0'u64:
-    result.err = "certificate identity is incomplete"
-    return
+    return failed("certificate identity is incomplete")
   err = validityError(c, nowUnix)
   if err.len > 0:
-    result.err = err
-    return
+    return failed(err)
   while i < revokedSerials.len:
     if c.serial == revokedSerials[i]:
-      result.err = "certificate serial is revoked"
-      return
+      return failed("certificate serial is revoked")
     i = i + 1
   subject = certificateSubject(c)
   i = 0
@@ -568,12 +554,10 @@ proc verifyAmeIdentityCertificate*(c: AmeIdentityCertificate,
     while i < root.signingKeys.len:
       if not verifyAmeMessage(root.signingKeys[i].algorithm, subject,
           c.authorityProofs[i], root.signingKeys[i].publicKey):
-        result.err = "certificate authority proof is invalid"
-        return
+        return failed("certificate authority proof is invalid")
       i = i + 1
   except CatchableError as e:
-    result.err = "certificate verification failed: " & e.msg
-    return
+    return failed("certificate verification failed: " & e.msg)
   result.ok = true
   result.authority = c.authority
   result.algorithms = identityAlgorithms(c.signingKeys)

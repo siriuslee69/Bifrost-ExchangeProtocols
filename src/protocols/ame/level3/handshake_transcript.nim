@@ -140,8 +140,7 @@ proc pskPeerTrust*(a: AmeAuthentication, peerId: string): AmePeerTrustResult {.
   ## sealed must be the name this side provisioned, so one machine holding
   ## several shared secrets cannot be talked into judging by the wrong one.
   if peerId.len == 0 or peerId != a.pskId:
-    result.err = "peer named a different shared secret"
-    return
+    return failed("peer named a different shared secret")
   result.ok = true
   result.mode = am1p
   result.authority = "shared-secret" # otter:allow a mode name, not a key

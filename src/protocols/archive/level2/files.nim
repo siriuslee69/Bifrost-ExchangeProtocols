@@ -122,7 +122,7 @@ proc openArchiveFileManifest*(fileKey, fileId, A: openArray[uint8]): tuple[
     result = (false, ArchiveFileManifest())
 
 proc archiveFileCheckShape*(M: ArchiveFileManifest,
-    chunkLens: openArray[int]): tuple[ok: bool, err: string] {.role: parser,
+    chunkLens: openArray[int]): Outcome {.role: parser,
     tag: "archive|appApi".} =
   ## M: the opened manifest. chunkLens: the plain length of each chunk that
   ## OPENED, chunk 0 first. Answers whether they are the whole file:
@@ -142,19 +142,19 @@ proc archiveFileCheckShape*(M: ArchiveFileManifest,
     total: uint64 = 0
     i: int = 0
   if uint64(chunkLens.len) != M.chunks:
-    return (false, "the file is cut: " & $chunkLens.len & " of " & $M.chunks &
+    return failed("the file is cut: " & $chunkLens.len & " of " & $M.chunks &
       " chunks arrived")
   while i < chunkLens.len:
     total = total + uint64(max(chunkLens[i], 0))
     if chunkLens[i] < 0 or uint64(chunkLens[i]) > uint64(M.chunkBytes):
-      return (false, "chunk " & $i & " is longer than the manifest allows")
+      return failed("chunk " & $i & " is longer than the manifest allows")
     if i + 1 < chunkLens.len and uint32(chunkLens[i]) != M.chunkBytes:
-      return (false, "chunk " & $i & " is short, and it is not the last")
+      return failed("chunk " & $i & " is short, and it is not the last")
     i = i + 1
   if total != M.size:
-    return (false, "the chunks add up to " & $total & " bytes, the manifest says " &
+    return failed("the chunks add up to " & $total & " bytes, the manifest says " &
       $M.size)
-  result = (true, "")
+  result = succeeded()
 
 proc openArchiveFile*(fileKey, fileId, manifest: openArray[uint8],
     chunks: openArray[ByteSeq]): Answer[ByteSeq] {.role: decryptor,
@@ -167,22 +167,19 @@ proc openArchiveFile*(fileKey, fileId, manifest: openArray[uint8],
     body: ByteSeq = @[]
     lengths: seq[int] = @[]
     hash = initBlake3Hasher()
-    shape: tuple[ok: bool, err: string] = (false, "")
   if not opened.ok:
-    return refuse[ByteSeq]("cannot open the file manifest")
+    return failed("cannot open the file manifest")
   if uint64(chunks.len) != opened.manifest.chunks:
-    return refuse[ByteSeq]("file chunk count differs from the manifest")
+    return failed("file chunk count differs from the manifest")
   for i, sealed in chunks:
     var
       chunk = openArchiveFileChunk(fileKey, fileId, uint64(i), sealed)
     if not chunk.ok or chunk.plain.len > archiveFileChunkBytes:
-      return refuse[ByteSeq]("cannot open file chunk " & $i)
+      return failed("cannot open file chunk " & $i)
     lengths.add chunk.plain.len
     hash.updateBlake3(chunk.plain)
     body.add chunk.plain
-  shape = archiveFileCheckShape(opened.manifest, lengths)
-  if not shape.ok:
-    return refuse[ByteSeq](shape.err)
+  archiveFileCheckShape(opened.manifest, lengths).orReturn
   if not constantTimeEqual(hash.finalBlake3(), opened.manifest.hash):
-    return refuse[ByteSeq]("file content differs from the manifest")
+    return failed("file content differs from the manifest")
   result = answer(move(body))

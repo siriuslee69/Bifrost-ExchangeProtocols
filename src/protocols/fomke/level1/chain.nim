@@ -321,12 +321,10 @@ proc openFomkeMessage*(S: var FomkeState, message: FomkeMessage,
     requireFomkeQuiescent(S)
     expectedLane = inboundFomkeLane(S.role)
     if message.epoch != S.epoch or message.senderLane != expectedLane:
-      result.err = "FOMKE epoch or sender lane mismatch"
-      return
+      return failed("FOMKE epoch or sender lane mismatch")
     if message.tagLen != S.tagLen or
         message.authTag.len != int(ord(S.tagLen)):
-      result.err = "FOMKE tag length does not match the agreed length"
-      return
+      return failed("FOMKE tag length does not match the agreed length")
     if fomkeGapTooWide(S, message.index, expectedLane):
       result.behind = true
       result.err = "FOMKE message gap exceeds the reorder window"

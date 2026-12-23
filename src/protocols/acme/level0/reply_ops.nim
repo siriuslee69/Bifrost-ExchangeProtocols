@@ -112,11 +112,9 @@ proc parseJsonObject*(s: string): Answer[JsonNode] {.
   ## s: a reply body -> its JSON object, or why it is not one we read.
   result = default(Answer[JsonNode])
   if s.len > acmeJsonMaxBytes:
-    result.err = "the reply is longer than " & $acmeJsonMaxBytes & " bytes"
-    return
+    return failed("the reply is longer than " & $acmeJsonMaxBytes & " bytes")
   if jsonDepth(s) > acmeJsonMaxDepth:
-    result.err = "the reply is nested deeper than " & $acmeJsonMaxDepth
-    return
+    return failed("the reply is nested deeper than " & $acmeJsonMaxDepth)
   try:
     result.value = parseJson(s)
   except CatchableError:

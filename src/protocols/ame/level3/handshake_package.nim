@@ -264,7 +264,7 @@ proc recvAmeHandshakeDac*(sock: DacSocket, remote: TransportAddress,
   while frames < 2048:
     remaining = int((deadline - epochTime()) * 1000)
     if remaining <= 0:
-      return refuse[Datagram]("AME handshake deadline expired")
+      return failed("AME handshake deadline expired")
     got = recvDacFrameBytes(sock, 65507, remaining)
     if not got.ok: return got
     frames = frames + 1
@@ -272,4 +272,4 @@ proc recvAmeHandshakeDac*(sock: DacSocket, remote: TransportAddress,
     fed = inbox.feedAmeHandshakeDatagram(got.value.payload, formatDacAddress(remote))
     if not fed.ok: return refuse[Datagram](fed.err)
     if fed.done: return answer(Datagram(payload: fed.payload, remote: got.value.remote))
-  result = refuse[Datagram]("too many AME handshake datagrams")
+  result = failed("too many AME handshake datagrams")

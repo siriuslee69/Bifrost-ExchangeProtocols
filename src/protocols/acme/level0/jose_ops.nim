@@ -85,7 +85,7 @@ proc signEs256*(d: BigInt; input: string): Answer[string] {.
   var
     s: EcdsaSignResult = ecdsaSignP256(d, input.toOpenArrayByte(0, input.high))
   if not s.ok:
-    return refuse[string](s.err)
+    return failed(s.err)
   result = answer(b64u(bigToBytesBe(s.signature.r, p256FieldBytes) &
     bigToBytesBe(s.signature.s, p256FieldBytes)))
 
@@ -107,12 +107,10 @@ proc jwsFlattened*(protectedJson, payloadJson: string; d: BigInt): Answer[string
   ## scalar -> the request body: the flattened JSON serialization.
   var
     input: string = signingInput(protectedJson, payloadJson)
-    sig: Answer[string] = signEs256(d, input)
-  if not sig.ok:
-    return refuse[string](sig.err)
+    sig: string = signEs256(d, input).orReturn
   result = answer[string]("{\"protected\":\"" & b64uText(protectedJson) &
     "\",\"payload\":\"" & b64uText(payloadJson) & "\",\"signature\":\"" &
-    sig.value & "\"}")
+    sig & "\"}")
 
 proc jsonString*(s: string): string {.role: dataWriter.} =
   ## s -> a JSON string literal with s escaped (a URL or a nonce from the

@@ -166,13 +166,11 @@ proc openLivenessBody(S: var AmeSession, frame: openArray[uint8],
         role: parser, tag: "lifecycle".} =
   ## S/frame/kind/carrier: one ping or pong opened; its probe number.
   var
-    opened: Answer[ByteSeq] = default(Answer[ByteSeq])
-  opened = openControlFrame(S, frame, kind, carrier)
-  if not opened.ok:
-    return refuse[uint32](opened.err)
-  if opened.value.len != ameLivenessBodyLen:
-    return refuse[uint32]("AME ping or pong has the wrong length")
-  result = answer(readU32Le(opened.value, 0))
+    opened: ByteSeq = default(ByteSeq)
+  opened = openControlFrame(S, frame, kind, carrier).orReturn
+  if opened.len != ameLivenessBodyLen:
+    return failed("AME ping or pong has the wrong length")
+  result = answer(readU32Le(opened, 0))
 
 proc answerAmePing*(S: var AmeSession, carrier: AmeCarrier,
     frame: openArray[uint8]): ByteSeq {.role: orchestrator,
@@ -180,11 +178,9 @@ proc answerAmePing*(S: var AmeSession, carrier: AmeCarrier,
   ## S/carrier/frame: a ping from the peer. Returns the pong to send.
   ## Raises when the ping does not open.
   var
-    opened: Answer[uint32] = default(Answer[uint32])
-  opened = openLivenessBody(S, frame, ampkPing, carrier)
-  if not opened.ok:
-    raise newException(ValueError, opened.err)
-  result = sealAmePong(S, carrier, opened.value)
+    opened: uint32 = 0
+  opened = openLivenessBody(S, frame, ampkPing, carrier).orRaise(ValueError)
+  result = sealAmePong(S, carrier, opened)
 
 proc pongAnswersAmeProbe(L: AmeLiveness, number: uint32): bool {.role: parser,
     inline.} =
@@ -192,19 +188,17 @@ proc pongAnswersAmeProbe(L: AmeLiveness, number: uint32): bool {.role: parser,
   result = number < L.nextNumber
 
 proc openAmePong*(S: var AmeSession, L: var AmeLiveness, carrier: AmeCarrier,
-    frame: openArray[uint8], nowMs: uint64): tuple[ok: bool, err: string] {.
+    frame: openArray[uint8], nowMs: uint64): Outcome {.
     role: orchestrator, tag: "appApi|lifecycle".} =
   ## S/L/carrier/frame/nowMs: a pong from the peer. On `ok` the link counts
   ## as heard. A pong for a ping never sent is refused.
   var
-    opened: Answer[uint32] = default(Answer[uint32])
-  opened = openLivenessBody(S, frame, ampkPong, carrier)
-  if not opened.ok:
-    return (false, opened.err)
-  if not pongAnswersAmeProbe(L, opened.value):
-    return (false, "AME pong answers no ping that was sent")
+    opened: uint32 = 0
+  opened = openLivenessBody(S, frame, ampkPong, carrier).orReturn
+  if not pongAnswersAmeProbe(L, opened):
+    return failed("AME pong answers no ping that was sent")
   noteAmeHeard(L, nowMs)
-  result = (true, "")
+  result = succeeded()
 
 proc livenessPacketKind(A: openArray[uint8]): AmePacketKind {.role: parser.} =
   ## A: one frame; its packet kind, or ampkUnknown when it is not AME at all.
@@ -227,7 +221,7 @@ proc heardOrRefuse(S: var AmeSession, L: var AmeLiveness, carrier: AmeCarrier,
     role: orchestrator, tag: "lifecycle".} =
   ## S/L/carrier/frame/nowMs: a pong; heard, or why it was refused.
   var
-    opened: tuple[ok: bool, err: string] = (ok: false, err: "")
+    opened: Outcome = (ok: false, err: "")
   opened = openAmePong(S, L, carrier, frame, nowMs)
   if opened.ok:
     return (alfHeard, @[], "")

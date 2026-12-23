@@ -247,7 +247,7 @@ proc serverChainError(S: Tls13ClientSession, E: seq[Tls13CertificateEntry],
   ##   pinned        the leaf alone, under the one pinned root
   ##   trust store   the leaf plus the intermediates after it, up to an anchor
   var
-    policy: tuple[ok: bool, err: string] = (ok: false, err: "")
+    policy: Outcome = (ok: false, err: "")
     parsed: X509ReadResult = X509ReadResult()
     intermediates: seq[X509Certificate] = @[]
     chain: ChainVerifyResult = ChainVerifyResult()

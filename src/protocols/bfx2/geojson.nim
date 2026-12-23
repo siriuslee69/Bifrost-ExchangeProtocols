@@ -36,92 +36,92 @@ proc typeName(n: JsonNode): tuple[ok: bool, name: string] {.gcsafe, role: helper
     return (false, "")
   result = (true, n["type"].getStr())
 
-proc validateGeometryNode(n: JsonNode): tuple[ok: bool, err: string] {.gcsafe, role: parser.}
+proc validateGeometryNode(n: JsonNode): Outcome {.gcsafe, role: parser.}
   ## validateGeometryNode: validate geometry node.
-proc validateGeoJsonNode*(n: JsonNode): tuple[ok: bool, err: string] {.gcsafe, role: parser.}
+proc validateGeoJsonNode*(n: JsonNode): Outcome {.gcsafe, role: parser.}
   ## validateGeoJsonNode: validate geo JSON node.
 
-proc validateGeometryCollection(n: JsonNode): tuple[ok: bool, err: string] {.gcsafe, role: parser.} =
+proc validateGeometryCollection(n: JsonNode): Outcome {.gcsafe, role: parser.} =
   ## validateGeometryCollection: validate geometry collection.
   var
     i: int = 0
-    child: tuple[ok: bool, err: string] = default(tuple[ok: bool, err: string])
+    child: Outcome = default(Outcome)
   if not hasArrayField(n, "geometries"):
-    return (false, bfxGeoJsonErrGeometriesInvalid)
+    return failed(bfxGeoJsonErrGeometriesInvalid)
   while i < n["geometries"].len:
     if n["geometries"][i].kind != JObject:
-      return (false, bfxGeoJsonErrInvalidNestedGeometry)
+      return failed(bfxGeoJsonErrInvalidNestedGeometry)
     child = validateGeometryNode(n["geometries"][i])
     if not child.ok:
-      return (false, bfxGeoJsonErrInvalidNestedGeometry)
+      return failed(bfxGeoJsonErrInvalidNestedGeometry)
     i.inc
-  result = (true, "")
+  result = succeeded()
 
-proc validateGeometryNode(n: JsonNode): tuple[ok: bool, err: string] {.gcsafe, role: parser.} =
+proc validateGeometryNode(n: JsonNode): Outcome {.gcsafe, role: parser.} =
   ## validateGeometryNode: validate geometry node.
   var
     tn: tuple[ok: bool, name: string] = default(tuple[ok: bool, name: string])
   tn = typeName(n)
   if not tn.ok:
-    return (false, bfxGeoJsonErrTypeMissing)
+    return failed(bfxGeoJsonErrTypeMissing)
   case tn.name
   of "Point", "MultiPoint", "LineString", "MultiLineString", "Polygon", "MultiPolygon":
     if not hasArrayField(n, "coordinates"):
-      return (false, bfxGeoJsonErrCoordinatesMissing)
-    result = (true, "")
+      return failed(bfxGeoJsonErrCoordinatesMissing)
+    result = succeeded()
   of "GeometryCollection":
     result = validateGeometryCollection(n)
   else:
-    result = (false, bfxGeoJsonErrUnsupportedType)
+    result = failed(bfxGeoJsonErrUnsupportedType)
 
-proc validateFeature(n: JsonNode): tuple[ok: bool, err: string] {.gcsafe, role: parser.} =
+proc validateFeature(n: JsonNode): Outcome {.gcsafe, role: parser.} =
   ## validateFeature: validate feature.
   var
     g: JsonNode = default(JsonNode)
-    gv: tuple[ok: bool, err: string] = default(tuple[ok: bool, err: string])
+    gv: Outcome = default(Outcome)
   if not n.hasKey("geometry"):
-    return (false, bfxGeoJsonErrFeatureGeometryInvalid)
+    return failed(bfxGeoJsonErrFeatureGeometryInvalid)
   g = n["geometry"]
   if g.kind != JNull and g.kind != JObject:
-    return (false, bfxGeoJsonErrFeatureGeometryInvalid)
+    return failed(bfxGeoJsonErrFeatureGeometryInvalid)
   if g.kind == JObject:
     gv = validateGeometryNode(g)
     if not gv.ok:
-      return (false, bfxGeoJsonErrFeatureGeometryInvalid)
+      return failed(bfxGeoJsonErrFeatureGeometryInvalid)
   if n.hasKey("properties"):
     if n["properties"].kind != JObject and n["properties"].kind != JNull:
-      return (false, bfxGeoJsonErrFeaturePropertiesInvalid)
-  result = (true, "")
+      return failed(bfxGeoJsonErrFeaturePropertiesInvalid)
+  result = succeeded()
 
-proc validateFeatureCollection(n: JsonNode): tuple[ok: bool, err: string] {.gcsafe, role: parser.} =
+proc validateFeatureCollection(n: JsonNode): Outcome {.gcsafe, role: parser.} =
   ## validateFeatureCollection: validate feature collection.
   var
     i: int = 0
-    fv: tuple[ok: bool, err: string] = default(tuple[ok: bool, err: string])
+    fv: Outcome = default(Outcome)
     tn: tuple[ok: bool, name: string] = default(tuple[ok: bool, name: string])
   if not hasArrayField(n, "features"):
-    return (false, bfxGeoJsonErrFeaturesInvalid)
+    return failed(bfxGeoJsonErrFeaturesInvalid)
   while i < n["features"].len:
     if n["features"][i].kind != JObject:
-      return (false, bfxGeoJsonErrFeaturesInvalid)
+      return failed(bfxGeoJsonErrFeaturesInvalid)
     tn = typeName(n["features"][i])
     if not tn.ok or tn.name != "Feature":
-      return (false, bfxGeoJsonErrFeaturesInvalid)
+      return failed(bfxGeoJsonErrFeaturesInvalid)
     fv = validateFeature(n["features"][i])
     if not fv.ok:
-      return (false, bfxGeoJsonErrFeaturesInvalid)
+      return failed(bfxGeoJsonErrFeaturesInvalid)
     i.inc
-  result = (true, "")
+  result = succeeded()
 
-proc validateGeoJsonNode*(n: JsonNode): tuple[ok: bool, err: string] {.gcsafe, role: parser.} =
+proc validateGeoJsonNode*(n: JsonNode): Outcome {.gcsafe, role: parser.} =
   ## Validate a GeoJSON object with minimal structural checks.
   var
     tn: tuple[ok: bool, name: string] = default(tuple[ok: bool, name: string])
   if n.kind != JObject:
-    return (false, bfxGeoJsonErrRootNotObject)
+    return failed(bfxGeoJsonErrRootNotObject)
   tn = typeName(n)
   if not tn.ok:
-    return (false, bfxGeoJsonErrTypeMissing)
+    return failed(bfxGeoJsonErrTypeMissing)
   case tn.name
   of "Feature":
     result = validateFeature(n)
@@ -130,22 +130,18 @@ proc validateGeoJsonNode*(n: JsonNode): tuple[ok: bool, err: string] {.gcsafe, r
   of "Point", "MultiPoint", "LineString", "MultiLineString", "Polygon", "MultiPolygon", "GeometryCollection":
     result = validateGeometryNode(n)
   else:
-    result = (false, bfxGeoJsonErrUnsupportedType)
+    result = failed(bfxGeoJsonErrUnsupportedType)
 
 proc encodeGeoJsonPacket*(n: JsonNode): Answer[ByteSeq] {.gcsafe, role: helper.} =
   ## Validate and encode GeoJSON as a BFX2 dynamic value packet.
-  var
-    v: tuple[ok: bool, err: string] = default(tuple[ok: bool, err: string])
-  v = validateGeoJsonNode(n)
-  if not v.ok:
-    return refuse[ByteSeq](v.err)
+  validateGeoJsonNode(n).orReturn
   result = answer(encodeJsonNodePacket(n))
 
 proc decodeGeoJsonPacket*(bs: ByteSeq): Answer[JsonNode] {.gcsafe, role: parser.} =
   ## Decode a BFX2 dynamic value packet and validate GeoJSON structure.
   var
     d: Answer[JsonNode] = default(Answer[JsonNode])
-    v: tuple[ok: bool, err: string] = default(tuple[ok: bool, err: string])
+    v: Outcome = default(Outcome)
   d = decodeJsonNodePacket(bs)
   if not d.ok:
     return Answer[JsonNode](ok: false, value: newJNull(), err: d.err)

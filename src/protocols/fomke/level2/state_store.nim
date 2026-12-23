@@ -198,7 +198,7 @@ proc requireCheckpointInputs(basePath: string, storageKey,
 
 proc saveFomkeCheckpoint*(basePath: string, S: FomkeState,
     storageKey: openArray[uint8], counter: uint64,
-    context: openArray[uint8]): tuple[ok: bool, err: string] {.
+    context: openArray[uint8]): Outcome {.
     role: orchestrator, tag: "appApi|cryptoBoundary|fomke|write".} =
   ## basePath/S/storageKey/counter/context: atomically seal one newer slot.
   ##
@@ -253,8 +253,7 @@ proc openCheckpointSlot(path: string, storageKey, context: openArray[uint8],
     aad: ByteSeq = @[]
     opened: tuple[ok: bool, payload: ByteSeq] = default(tuple[ok: bool, payload: ByteSeq])
   if not fileExists(path):
-    result.err = "checkpoint slot is missing"
-    return
+    return failed("checkpoint slot is missing")
   try:
     fileBytes = checkpointStringToBytes(readFile(path))
     decoded = decodeCheckpointEnvelope(fileBytes, ameTierNonceLen(L, t),
@@ -324,11 +323,10 @@ proc sealFomkeMessageDurable*(S: var FomkeState, basePath: string,
   ## S/checkpointCounter: advance only after the new state reaches disk.
   var
     pending: FomkeState = default(FomkeState)
-    saved: tuple[ok: bool, err: string] = default(tuple[ok: bool, err: string])
+    saved: Outcome = default(Outcome)
     nextCounter: uint64 = 0'u64
   if checkpointCounter == high(uint64):
-    result.err = "FOMKE checkpoint counter is exhausted"
-    return
+    return failed("FOMKE checkpoint counter is exhausted")
   try:
     pending = cloneFomkeState(S)
     result.value = sealFomkeMessage(pending, plaintext, aad)
@@ -356,26 +354,23 @@ proc openFomkeMessageDurable*(S: var FomkeState, basePath: string,
   var
     pending: FomkeState = default(FomkeState)
     opened: FomkeOpenResult = default(FomkeOpenResult)
-    saved: tuple[ok: bool, err: string] = default(tuple[ok: bool, err: string])
+    saved: Outcome = default(Outcome)
     nextCounter: uint64 = 0'u64
   if checkpointCounter == high(uint64):
-    result.err = "FOMKE checkpoint counter is exhausted"
-    return
+    return failed("FOMKE checkpoint counter is exhausted")
   try:
     pending = cloneFomkeState(S)
     opened = openFomkeMessage(pending, message, aad)
     if not opened.ok:
       clearFomkeState(pending)
-      result.err = opened.err
-      return
+      return failed(opened.err)
     nextCounter = checkpointCounter + 1'u64
     saved = saveFomkeCheckpoint(basePath, pending, storageKey, nextCounter,
       context)
     if not saved.ok:
       clearFomkeState(pending)
       secureClearAmeBytes(opened.payload)
-      result.err = saved.err
-      return
+      return failed(saved.err)
     clearFomkeState(S)
     S = pending
     checkpointCounter = nextCounter

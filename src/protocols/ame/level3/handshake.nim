@@ -131,14 +131,12 @@ proc openServerIdentity(S: AmeClientHandshake, h: AmeServerHello,
     clearSecretRows(rows)
     secureClearAmeBytes(material)
     secureClearAmeBytes(clear)
-    result.err = "server identity could not be opened: " & e.msg
-    return
+    return failed("server identity could not be opened: " & e.msg)
   clearSecretRows(rows)
   secureClearAmeBytes(material)
   secureClearAmeBytes(clear)
   if not opened.ok:
-    result.err = "server identity block failed authentication"
-    return
+    return failed("server identity block failed authentication")
   result.err = "server identity block is malformed"
   try:
     opened.payload = unpadAmeMessage(opened.payload, h.params.padding)
@@ -305,8 +303,7 @@ proc certificateHalfVerdict(L: AmeSuiteLayout, t: AmeMaskTier,
   try:
     requireCertificateLayout(L, C)
   except ValueError as e:
-    result.err = "peer certificate is malformed: " & e.msg
-    return
+    return failed("peer certificate is malformed: " & e.msg)
   if ameModeUsesAuthority(a.mode):
     result = verifyAmeIdentityCertificate(C, a.root, nowUnix, revokedSerials)
     result.mode = am1a
@@ -403,28 +400,22 @@ proc finishAmeHandshakeCore(S: AmeClientHandshake, h: AmeServerHello,
   var
     policyError: string = serverHelloPolicyError(S, h)
     secrets: seq[ByteSeq] = @[]
-    identityBlock: Answer[AmeIdentityBlock] = default(Answer[AmeIdentityBlock])
+    identityBlock: AmeIdentityBlock = default(AmeIdentityBlock)
     transcript: ByteSeq = @[]
     clear: ByteSeq = @[]
     finish: Answer[AmeClientFinish] = default(Answer[AmeClientFinish])
   if policyError.len > 0:
-    result.err = policyError
-    return
+    return failed(policyError)
   if h.mode != a.mode:
-    result.err = "server answered in a different authentication mode"
-    return
+    return failed("server answered in a different authentication mode")
   try:
     secrets = openAmeExchangeReply(S.hello.layout.kems, S.hello.offer,
       h.reply, S.secretKeys)
   except CatchableError as e:
-    result.err = "server hello exchange failed: " & e.msg
-    return
-  identityBlock = openServerIdentity(S, h, a, secrets)
-  if not identityBlock.ok:
-    result.err = identityBlock.err
-    return
+    return failed("server hello exchange failed: " & e.msg)
+  identityBlock = openServerIdentity(S, h, a, secrets).orReturn
   clear = serverHelloClearSubject(S.hello, h)
-  result.peerTrust = judgeServerBlock(S, a, identityBlock.value,
+  result.peerTrust = judgeServerBlock(S, a, identityBlock,
     clear, nowUnix, revokedSerials)
   secureClearAmeBytes(clear)
   if not result.peerTrust.ok:
@@ -441,7 +432,7 @@ proc finishAmeHandshakeCore(S: AmeClientHandshake, h: AmeServerHello,
     h.reply.request, secrets, transcript, S.hello.sessionId, aerInitiator,
     h.params, a)
   result.auth.localSignatureSecretKeys = copyByteStack(identity.secretKeys)
-  for key in identityBlock.value.certificate.signingKeys:
+  for key in identityBlock.certificate.signingKeys:
     result.auth.peerSignaturePublicKeys.add(key.publicKey & @[])
   result.ok = true
 
@@ -489,8 +480,7 @@ proc openClientFinish(S: AmeServerHandshake,
     a: AmeAuthentication = S.authentication
   if f.authTag.len != int(ord(S.serverHello.params.authTagLen)) or
       f.params != S.serverHello.params or f.sealed.len == 0:
-    result.err = "client finish shape is invalid"
-    return
+    return failed("client finish shape is invalid")
   full = serverHelloFullSubject(S.clientHello, S.serverHello)
   try:
     rows = secretRows(S.clientHello.layout.kems,
@@ -504,14 +494,12 @@ proc openClientFinish(S: AmeServerHandshake,
     clearSecretRows(rows)
     secureClearAmeBytes(material)
     secureClearAmeBytes(full)
-    result.err = "client finish could not be opened: " & e.msg
-    return
+    return failed("client finish could not be opened: " & e.msg)
   clearSecretRows(rows)
   secureClearAmeBytes(material)
   secureClearAmeBytes(full)
   if not opened.ok:
-    result.err = "client finish failed authentication"
-    return
+    return failed("client finish failed authentication")
   try:
     opened.payload = unpadAmeMessage(opened.payload, f.params.padding)
     result.body = readIdentityBlock(opened.payload, a, r, fromClient = true)
@@ -553,8 +541,7 @@ proc judgeCandidate(S: AmeServerHandshake, a: AmeAuthentication,
     tag: "cryptoBoundary|validation".} =
   ## S/a/O/now/revoked: the verdict on an opened finish when the peer is `a`.
   if not finishFitsSchedule(S, a):
-    result.err = "candidate does not match the handshake that was answered"
-    return
+    return failed("candidate does not match the handshake that was answered")
   result = judgeClientBlock(S, a, O.body, nowUnix, revokedSerials)
 
 proc buildAcceptance(S: AmeServerHandshake, a: AmeAuthentication,
@@ -588,8 +575,7 @@ proc acceptAmeHandshakeCore(S: AmeServerHandshake, f: AmeClientFinish,
     O: OpenedFinish = openClientFinish(S, f)
     T: AmePeerTrustResult = default(AmePeerTrustResult)
   if not O.ok:
-    result.err = O.err
-    return
+    return failed(O.err)
   T = judgeClientBlock(S, S.authentication, O.body, nowUnix, revokedSerials)
   if not T.ok:
     result.peerTrust = T

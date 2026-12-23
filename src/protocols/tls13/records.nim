@@ -10,6 +10,7 @@ import ../types
 import ./types
 import ../byte_codec
 import runePragmas
+import protocols/containers/answer
 
 type
   Tls13AeadSeal = object
@@ -128,8 +129,7 @@ proc parseInnerPlaintext(A: openArray[byte]): Tls13OpenResult {.role: parser,
   while i >= 0 and A[i] == 0'u8:
     i = i - 1
   if i < 0:
-    result.err = "TLS inner plaintext has no content type"
-    return
+    return failed("TLS inner plaintext has no content type")
   t = A[i]
   case t
   of 21'u8: result.contentType = tctAlert
@@ -183,15 +183,12 @@ proc openTls13Record*(T: var Tls13TrafficKeys,
     n, i: int = 0
   if r.contentType != tctApplicationData or
       r.legacyVersion != tls13LegacyRecordVersion:
-    result.err = "TLS encrypted record header is invalid"
-    return
+    return failed("TLS encrypted record header is invalid")
   if r.fragment.len < tls13AeadTagLen or
       r.fragment.len > tls13CiphertextLimit:
-    result.err = "TLS encrypted record length is invalid"
-    return
+    return failed("TLS encrypted record length is invalid")
   if T.sequence == uint64.high:
-    result.err = "TLS record sequence is exhausted"
-    return
+    return failed("TLS record sequence is exhausted")
   n = r.fragment.len - tls13AeadTagLen
   ciphertext = newSeq[byte](n)
   while i < n:
@@ -205,8 +202,7 @@ proc openTls13Record*(T: var Tls13TrafficKeys,
   aad = recordAad(r.fragment.len)
   opened = openTls13Aead(T.key, nonce, ciphertext, tag, aad)
   if not opened.ok:
-    result.err = "TLS record authentication failed"
-    return
+    return failed("TLS record authentication failed")
   result = parseInnerPlaintext(opened.plaintext)
   if result.ok:
     T.sequence = T.sequence + 1'u64

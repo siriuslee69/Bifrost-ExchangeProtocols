@@ -127,15 +127,13 @@ proc buildDkimHeader*(data, domain, selector, privateKeyPem: string,
     bh: string = encode(dkimSha256(relaxedBody(parts.body)))
     present: seq[string] = @[]
     v: string = ""
-    signed: Answer[string] = Answer[string]()
+    signed: string = ""
   for n in names:
     if pickHeader(parts.headers, n) >= 0:
       present.add(n.toLowerAscii())
   if "from" notin present:
-    return refuse[string]("a mail without a From header cannot be signed")
+    return failed("a mail without a From header cannot be signed")
   v = " v=1; a=rsa-sha256; c=relaxed/relaxed; d=" & domain & "; s=" & selector &
     "; t=" & $unixTime & "; h=" & present.join(":") & "; bh=" & bh & "; b="
-  signed = dkimSignRsaSha256(signingInput(parts.headers, present, v), privateKeyPem)
-  if not signed.ok:
-    return refuse[string](signed.err)
-  result = answer[string]("DKIM-Signature:" & v & encode(signed.value) & "\r\n")
+  signed = dkimSignRsaSha256(signingInput(parts.headers, present, v), privateKeyPem).orReturn
+  result = answer[string]("DKIM-Signature:" & v & encode(signed) & "\r\n")

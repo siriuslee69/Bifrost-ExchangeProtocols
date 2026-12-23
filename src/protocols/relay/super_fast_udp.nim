@@ -341,7 +341,7 @@ proc reapIdleSlots(F: var RelaySuperFastUdp, nowMs: uint64): int {.role: actor,
     i = i + 1
 
 proc addSuperFastVip*(F: var RelaySuperFastUdp,
-    client: transport_types.TransportAddress): tuple[ok: bool, err: string] {.
+    client: transport_types.TransportAddress): Outcome {.
     role: actor, tag: "appApi|relay|udp".} =
   ## F/client: name a client address VIP. ok when added (or already there),
   ## else err says why not. Port 0 means every port of that host (a phone
@@ -359,16 +359,15 @@ proc addSuperFastVip*(F: var RelaySuperFastUdp,
   var
     i: int = 0
   if client.host.len == 0:
-    return (ok: false, err: "a VIP needs an address")
+    return failed("a VIP needs an address")
   while i < F.cfg.vipSlots:
     if F.vips[i].host.len == 0:
       F.vips[i] = client
-      return (ok: true, err: "")
+      return succeeded()
     if F.vips[i] == client:
-      return (ok: true, err: "")
+      return succeeded()
     i = i + 1
-  result = (ok: false,
-    err: "the VIP list holds at most " & $F.cfg.vipSlots & " addresses")
+  result = failed("the VIP list holds at most " & $F.cfg.vipSlots & " addresses")
 
 proc clearSuperFastVips*(F: var RelaySuperFastUdp) {.role: actor,
     tag: "appApi|relay|udp".} =
@@ -489,25 +488,24 @@ proc nasIsAway(F: RelaySuperFastUdp, nowMs: uint64): bool {.role: parser,
   result = nowMs > F.nasSeenMs and nowMs - F.nasSeenMs > F.cfg.nasSilentMs
 
 proc setSuperFastRestriction*(F: var RelaySuperFastUdp, mode: RestrictionMode,
-    rules: SourceRules): tuple[ok: bool, err: string] {.role: actor,
+    rules: SourceRules): Outcome {.role: actor,
     tag: "appApi|relay|udp".} =
   ## F/mode/rules: the operator's restriction on who may send to the NAS.
   ## ok when set, else err says why not. rmGroup needs AME control frames,
   ## which this relay never opens, so it is refused here.
   if mode == rmGroup:
-    return (ok: false, err: "the super-fast relay cannot run the group mode: " &
+    return failed("the super-fast relay cannot run the group mode: " &
       "it reads no control frames")
   if not restrictionBuilt(mode):
-    return (ok: false,
-      err: "restriction mode " & $mode & " is not compiled into this relay")
+    return failed("restriction mode " & $mode & " is not compiled into this relay")
   if rules.accept.len > restrictionMaxRules or
       rules.reject.len > restrictionMaxRules or
       rules.allowed.len > restrictionMaxRules:
-    return (ok: false, err: "a list holds at most " & $restrictionMaxRules &
+    return failed("a list holds at most " & $restrictionMaxRules &
       " addresses")
   F.restriction = mode
   F.filter = rules
-  result = (ok: true, err: "")
+  result = succeeded()
 
 proc congested(F: RelaySuperFastUdp, nowMs: uint64): bool {.role: parser,
     tag: "relay|udp", inline.} =

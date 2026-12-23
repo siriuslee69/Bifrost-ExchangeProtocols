@@ -49,7 +49,7 @@ proc msLeft(deadline: MonoTime): int {.role: parser.} =
   result = int((deadline - getMonoTime()).inMilliseconds)
 
 proc takePiece(R: var TlsRun; sock: Socket; piece, request: ByteSeq;
-    cap: int): tuple[ok: bool, err: string] {.role: orchestrator, tag: "tls|transport".} =
+    cap: int): Outcome {.role: orchestrator, tag: "tls|transport".} =
   ## R/sock/piece/request/cap: bytes that arrived -> the engine's answer is
   ## sent, the request follows the handshake, what the server said is kept.
   var
@@ -57,7 +57,7 @@ proc takePiece(R: var TlsRun; sock: Socket; piece, request: ByteSeq;
   trace("read " & $piece.len & " bytes, out=" & $got.outbound.len & " connected=" &
     $got.connected & " closed=" & $got.closed & " err=" & got.err)
   if got.err.len > 0:
-    return (false, got.err)
+    return failed(got.err)
   for o in got.outbound:
     sock.send(bytesToString(o))
   R.connected = R.connected or got.connected
@@ -67,12 +67,12 @@ proc takePiece(R: var TlsRun; sock: Socket; piece, request: ByteSeq;
   for a in got.applicationData:
     R.reply.add(a)
   if R.reply.len > cap:
-    return (false, "the reply is longer than " & $cap & " bytes")
+    return failed("the reply is longer than " & $cap & " bytes")
   R.over = got.closed
-  result = (true, "")
+  result = succeeded()
 
 proc pump(R: var TlsRun; sock: Socket; request: ByteSeq; cap: int;
-    deadline: MonoTime): tuple[ok: bool, err: string] {.role: orchestrator, tag: "tls|transport".} =
+    deadline: MonoTime): Outcome {.role: orchestrator, tag: "tls|transport".} =
   ## R/sock/request/cap/deadline: read until the server closes or the time is
   ## up, or something went wrong.
   ##
@@ -91,10 +91,10 @@ proc pump(R: var TlsRun; sock: Socket; request: ByteSeq; cap: int;
     if not result.ok:
       return
   if not R.connected:
-    return (false, "the TLS handshake did not finish")
+    return failed("the TLS handshake did not finish")
   if not R.sent:
-    return (false, "timed out before the request could be sent")
-  result = (true, "")
+    return failed("timed out before the request could be sent")
+  result = succeeded()
 
 proc tlsClientExchange*(host: string; port: int; request: ByteSeq;
     roots: seq[ByteSeq]; nowUnix: int64; timeoutMs: int;
@@ -110,7 +110,7 @@ proc tlsClientExchange*(host: string; port: int; request: ByteSeq;
     deadline: MonoTime = getMonoTime() + initDuration(milliseconds = timeoutMs)
     cfg: Tls13ClientConfig = default(Tls13ClientConfig)
     R: TlsRun = default(TlsRun)
-    went: tuple[ok: bool, err: string] = (false, "")
+    went: Outcome = (false, "")
   cfg.trustedRootsDer = roots
   cfg.serverName = host
   cfg.alpn = @["http/1.1"]
@@ -129,5 +129,5 @@ proc tlsClientExchange*(host: string; port: int; request: ByteSeq;
     went = (false, "TLS client setup: " & ex.msg)
   sock.close()
   if not went.ok:
-    return refuse[ByteSeq](went.err)
+    return failed(went.err)
   result = answer(R.reply)

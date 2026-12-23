@@ -177,24 +177,18 @@ proc finalize(S: var AcmeSession; order: AcmeOrder; orderUrl: string;
   var
     q: CsrResult = buildCsrP256(names, keyD)
     r: HttpReply = HttpReply()
-    w: Answer[string] = Answer[string]()
+    w: string = ""
     o: AcmeOrder = AcmeOrder()
   result = default(Answer[string])
   if not q.ok:
-    result.err = "request: " & q.err
-    return
+    return failed("request: " & q.err)
   r = S.signedPost(order.finalize, "{\"csr\":\"" & b64u(q.der) & "\"}")
   if not r.ok:
-    result.err = "finalize: " & r.err
-    return
-  w = S.pollStatus(orderUrl, ["valid"], ["invalid"])
-  if not w.ok:
-    result.err = w.err
-    return
-  o = parseOrder(w.value, S.origin)
+    return failed("finalize: " & r.err)
+  w = S.pollStatus(orderUrl, ["valid"], ["invalid"]).orReturn
+  o = parseOrder(w, S.origin)
   if not o.ok or o.certificate.len == 0:
-    result.err = "the order is valid but names no certificate"
-    return
+    return failed("the order is valid but names no certificate")
   result = answer(o.certificate)
 
 proc downloadChain(S: var AcmeSession; certUrl: string): Answer[string] {.
@@ -204,11 +198,9 @@ proc downloadChain(S: var AcmeSession; certUrl: string): Answer[string] {.
     r: HttpReply = S.signedPost(certUrl, "", "application/pem-certificate-chain")
   result = default(Answer[string])
   if not r.ok:
-    result.err = "certificate: " & r.err
-    return
+    return failed("certificate: " & r.err)
   if r.body.len > acmeChainMaxBytes or "-----BEGIN CERTIFICATE-----" notin r.body:
-    result.err = "certificate: the reply is no certificate chain, or too long"
-    return
+    return failed("certificate: the reply is no certificate chain, or too long")
   result = answer(r.body)
 
 proc proveAll(S: var AcmeSession; order: AcmeOrder; names: seq[string];

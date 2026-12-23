@@ -19,14 +19,14 @@ import tyr/helpers/bigint
 import tyr/signatures/ecdsa_p256
 import ../http/types
 import runePragmas
+import protocols/containers/answer
 
 type
   AcmeSend* = proc (meth, url: string; headers: seq[HeaderField];
       body: string): HttpReply {.closure.}
     ## One request to the CA: method, full address, headers, body.
 
-  AcmePlace* = proc (token, keyAuthorization: string): tuple[ok: bool,
-      err: string] {.closure.}
+  AcmePlace* = proc (token, keyAuthorization: string): Outcome {.closure.}
     ## Make `keyAuthorization` readable at
     ## http://<name>/.well-known/acme-challenge/<token>. `token` holds only
     ## letters, digits, `-` and `_` (checked), so it may be a file name.

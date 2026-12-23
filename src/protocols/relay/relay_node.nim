@@ -189,7 +189,7 @@ type
   ## RelayBookSave: how the restriction book is kept. ok when saved, else err
   ## says why not. The application passes one in; the node itself touches no
   ## storage.
-  RelayBookSave* = proc (B: RestrictionBook): tuple[ok: bool, err: string] {.
+  RelayBookSave* = proc (B: RestrictionBook): Outcome {.
     closure.}
 
   ## RelayBookLoad: the saved book, read back.
@@ -589,7 +589,7 @@ proc setRestrictionAnswerMs*(R: var RelayNode, ms: uint32) {.role: actor,
   R.restrictionAnswerMs = ms
 
 proc attachRestrictionBook*(R: var RelayNode, load: RelayBookLoad,
-    save: RelayBookSave): tuple[ok: bool, err: string] {.role: actor,
+    save: RelayBookSave): Outcome {.role: actor,
     tag: "appApi".} =
   ## R/load/save: how the application keeps the book. A book saved before is
   ## read back now. ok when it is ready, else err says why not (a damaged book
@@ -604,11 +604,11 @@ proc attachRestrictionBook*(R: var RelayNode, load: RelayBookLoad,
   if load != nil:
     got = load()
   if not got.ok:
-    return (ok: false, err: got.err)
+    return failed(got.err)
   if got.found:
     R.book = got.book
   R.bookSave = save
-  result = (ok: true, err: "")
+  result = succeeded()
 
 proc setRelayGroupClaimers*(R: var RelayNode,
     identities: openArray[string]) {.role: configurator, tag: "appApi".} =
@@ -650,8 +650,8 @@ proc feedRelayRestriction(R: var RelayNode, slot: int,
   ## between two updates of one neighbour is counted by it).
   var
     u: RestrictionUpdate = RestrictionUpdate()
-    applied: tuple[ok: bool, err: string] = (ok: true, err: "")
-    saved: tuple[ok: bool, err: string] = (ok: true, err: "")
+    applied: Outcome = (ok: true, err: "")
+    saved: Outcome = (ok: true, err: "")
     prev: RestrictionBook = RestrictionBook()
   result.slot = slot
   if droppedFromEmptySlot(R, slot, result):

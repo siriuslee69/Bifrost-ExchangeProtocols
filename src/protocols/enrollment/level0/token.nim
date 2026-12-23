@@ -78,7 +78,7 @@ proc issueGroupEnrollment*(enroller: AmeAuthorityKey, group: string,
     j = j + 1
 
 proc verifyGroupEnrollment*(E: GroupEnrollment, root: AmeAuthorityRoot,
-    nowUnix: int64): tuple[ok: bool, err: string] {.role: orchestrator,
+    nowUnix: int64): Outcome {.role: orchestrator,
     tag: "enrollment|cryptoBoundary".} =
   ## E/root/nowUnix: the admission, the pinned enroller public key, and a
   ## trusted clock. ok when every enroller slot verifies and the window holds.
@@ -87,27 +87,27 @@ proc verifyGroupEnrollment*(E: GroupEnrollment, root: AmeAuthorityRoot,
     text: ByteSeq = @[]
     i: int = 0
   if root.authority.len == 0 or root.signingKeys.len == 0:
-    return (ok: false, err: "enroller root is incomplete")
+    return failed("enroller root is incomplete")
   if E.group.len == 0 or E.memberKeyId.len != enrollmentKeyIdChars:
-    return (ok: false, err: "enrollment identity is incomplete")
+    return failed("enrollment identity is incomplete")
   if E.serial == 0'u64:
-    return (ok: false, err: "enrollment serial must be positive")
+    return failed("enrollment serial must be positive")
   if E.proofs.len != root.signingKeys.len:
-    return (ok: false, err: "enrollment proof count does not match the enroller")
+    return failed("enrollment proof count does not match the enroller")
   if E.validUntilUnix <= E.validFromUnix:
-    return (ok: false, err: "enrollment validity range is invalid")
+    return failed("enrollment validity range is invalid")
   if nowUnix < E.validFromUnix or nowUnix > E.validUntilUnix:
-    return (ok: false, err: "enrollment is outside its validity period")
+    return failed("enrollment is outside its validity period")
   text = enrollmentSignedText(E)
   try:
     while i < root.signingKeys.len:
       if not verifyAmeMessage(root.signingKeys[i].algorithm, text, E.proofs[i],
           root.signingKeys[i].publicKey):
-        return (ok: false, err: "enrollment proof is invalid")
+        return failed("enrollment proof is invalid")
       i = i + 1
   except CatchableError as e:
-    return (ok: false, err: "enrollment verification failed: " & e.msg)
-  result = (ok: true, err: "")
+    return failed("enrollment verification failed: " & e.msg)
+  result = succeeded()
 
 ## ╭⟢ length-framed readers (shared with the roster codec next door)
 ##

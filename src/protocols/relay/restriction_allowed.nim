@@ -17,6 +17,7 @@
 import runePragmas
 import ./restriction_types
 import protocols/intake/address
+import protocols/containers/answer
 
 when restrictionAllowedBuilt:
   proc allowedAllows*(F: SourceRules, src: SourceAddr): bool {.role: parser.} =
@@ -31,17 +32,17 @@ when restrictionAllowedBuilt:
     result = false
 
   proc setAllowed*(B: var RestrictionBook, identity: string,
-      allowed: seq[SourceAddr]): tuple[ok: bool, err: string] {.role: actor.} =
+      allowed: seq[SourceAddr]): Outcome {.role: actor.} =
     ## B/identity/allowed: replace who may reach that connection.
     ## ok when applied, else err says why not.
     var
       i: int = 0
     if allowed.len > restrictionMaxRules:
-      return (ok: false, err: "an allowed list holds at most " &
+      return failed("an allowed list holds at most " &
         $restrictionMaxRules & " addresses")
     i = ensureReach(B, identity)
     if i < 0:
-      return (ok: false, err: "the book holds at most " &
+      return failed("the book holds at most " &
         $restrictionMaxEntries & " connections")
     B.reach[i].rules.allowed = allowed
-    result = (ok: true, err: "")
+    result = succeeded()

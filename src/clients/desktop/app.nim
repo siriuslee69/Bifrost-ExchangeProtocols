@@ -65,7 +65,7 @@ proc sendMessage(host, body: string): JsonNode {.role: orchestrator, tag: "netwo
     cleanHost: string = host.strip()
     cleanBody: string = body.strip()
     c: Socket = nil
-    frame: Answer[seq[byte]] = default(Answer[seq[byte]])
+    frame: seq[byte] = @[]
     m: LanMessage = default(LanMessage)
     ack: LanMessage = default(LanMessage)
   result = newJObject()
@@ -79,10 +79,8 @@ proc sendMessage(host, body: string): JsonNode {.role: orchestrator, tag: "netwo
     c = connectTcp(initTransportAddress(cleanHost, DesktopPort), 3500)
     sendTcpFrame(c, encodeLanMessage(m), uint32(LanMessageMaxBodyBytes))
     addEvent("out", cleanHost, cleanBody)
-    frame = recvTcpFrame(c, 3500, uint32(LanMessageMaxBodyBytes))
-    if not frame.ok:
-      raise newException(IOError, "ack failed: " & frame.err)
-    ack = decodeLanMessage(frame.value)
+    frame = recvTcpFrame(c, 3500, uint32(LanMessageMaxBodyBytes)).orRaise(IOError, "ack failed: ")
+    ack = decodeLanMessage(frame)
     if not ack.isAck or ack.protocol != lpTcp:
       raise newException(ValueError, "peer returned an invalid acknowledgement")
     addEvent("in", ack.senderName & " @ " & cleanHost, ack.body, true)
@@ -114,16 +112,14 @@ proc openListener() {.role: orchestrator, tag: "networkSurface".} =
 proc handleClient(c: Socket) {.role: orchestrator, tag: "networkSurface".} =
   ## c: accepted one-message BMSG connection.
   var
-    frame: Answer[seq[byte]] = default(Answer[seq[byte]])
+    frame: seq[byte] = @[]
     m: LanMessage = default(LanMessage)
     ack: LanMessage = default(LanMessage)
     peer: string = "peer"
   try:
     peer = c.getPeerAddr()[0]
-    frame = recvTcpFrame(c, 3000, uint32(LanMessageMaxBodyBytes))
-    if not frame.ok:
-      raise newException(IOError, frame.err)
-    m = decodeLanMessage(frame.value)
+    frame = recvTcpFrame(c, 3000, uint32(LanMessageMaxBodyBytes)).orRaise(IOError)
+    m = decodeLanMessage(frame)
     if m.protocol != lpTcp:
       raise newException(ValueError, "desktop listener accepts TCP BMSG only")
     addEvent("in", m.senderName & " @ " & peer, m.body, m.isAck)

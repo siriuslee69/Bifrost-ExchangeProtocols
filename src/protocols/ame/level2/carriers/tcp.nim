@@ -49,6 +49,5 @@ proc recvAmeTcp*(sock: Socket, S: var AmeSession, timeoutMs: int = 4000,
   ## sock/S/timeout/max: receive one framed TCP AME2 payload.
   var frame = recvTcpFrame(sock, timeoutMs, maxFrameBytes)
   if not frame.ok:
-    result.err = frame.err
-    return
+    return failed(frame.err)
   result = openAmeFrame(S, acrTcp, frame.value)
