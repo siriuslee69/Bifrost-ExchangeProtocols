@@ -84,43 +84,41 @@ proc ecScalarOfPkcs8(A: openArray[byte]): Answer[seq[byte]] {.
   result = fromTuple(parseEcPrivateKeySec1(inner))
 
 proc ecIntoConfig(ec: Answer[seq[byte]],
-    cfg: var Tls13ServerConfig): string {.role: actor,
+    cfg: var Tls13ServerConfig): Outcome {.role: actor,
     tag: "tls|config|cryptoBoundary".} =
-  ## ec/cfg: a P-256 scalar read from a key block. Answers "" or why not.
-  if not ec.ok:
-    return ec.err
-  cfg.ecdsaPrivateScalar = ec.value
-  result = ""
+  ## ec/cfg: a P-256 scalar read from a key block.
+  cfg.ecdsaPrivateScalar = ec.orReturn
+  result = succeeded()
 
-proc pkcs8IntoConfig(der: seq[byte], cfg: var Tls13ServerConfig): string {.
+proc pkcs8IntoConfig(der: seq[byte], cfg: var Tls13ServerConfig): Outcome {.
     role: actor, tag: "tls|config|cryptoBoundary".} =
   ## der/cfg: a PKCS#8 key: Ed25519, RSA or P-256, tried in that order.
   var
     ed: Ed25519Pkcs8Result = parseEd25519Pkcs8(der)
   if ed.ok:
     cfg.ed25519SecretKey = ed25519TyrKeypairFromSeed(ed.seed).secretKey
-    return ""
+    return succeeded()
   if parseRsaPkcs8PrivateKey(der).ok:
     cfg.rsaPrivateKeyDer = der
-    return ""
+    return succeeded()
   result = ecIntoConfig(ecScalarOfPkcs8(der), cfg)
 
-proc keyIntoConfig(label: string, der: seq[byte], cfg: var Tls13ServerConfig): string {.
+proc keyIntoConfig(label: string, der: seq[byte], cfg: var Tls13ServerConfig): Outcome {.
     role: actor, tag: "tls|config|cryptoBoundary".} =
   ## label/der/cfg: the key block. Puts it where the leaf's kind will look.
-  ## Answers "" when it fitted, otherwise why not.
   case label
   of "RSA PRIVATE KEY":
     cfg.rsaPrivateKeyDer = der
+    result = succeeded()
   of "EC PRIVATE KEY":
     result = ecIntoConfig(fromTuple(parseEcPrivateKeySec1(der)), cfg)
   of "ENCRYPTED PRIVATE KEY":
-    result = "the key is protected by a password: remove it first " &
-      "(openssl pkey -in key.pem -out plain.pem)"
+    result = failed("the key is protected by a password: remove it first " &
+      "(openssl pkey -in key.pem -out plain.pem)")
   of "PRIVATE KEY":
     result = pkcs8IntoConfig(der, cfg)
   else:
-    result = "the key block is a '" & label & "', not a private key"
+    result = failed("the key block is a '" & label & "', not a private key")
 
 proc tls13ServerConfigFromPem*(certChainPem, keyPem: string,
     alpn: seq[string] = @[]): Answer[Tls13ServerConfig] {.
@@ -130,38 +128,28 @@ proc tls13ServerConfigFromPem*(certChainPem, keyPem: string,
   ## alpn: the protocol names the server speaks, if any.
   ## Answers the config, tried once; or why it cannot be used.
   var
-    chain: Answer[seq[string]] = splitPemBlocks(certChainPem, "CERTIFICATE",
-      tlsMaxChainCertificates)
+    chain: seq[string] = splitPemBlocks(certChainPem, "CERTIFICATE",
+      tlsMaxChainCertificates).orReturn
     key: PemReadResult = readPemBlock(keyPem)
     one: PemReadResult = PemReadResult()
-    why: string = ""
+    cfg: Tls13ServerConfig = default(Tls13ServerConfig)
     probe: Tls13ServerSession = default(Tls13ServerSession)
-    i: int = 0
-  if not chain.ok:
-    return failed(chain.err)
-  if chain.value.len == 0:
+  if chain.len == 0:
     return failed("no certificate found in the chain text")
-  while i < chain.value.len:
-    one = readPemBlock(chain.value[i], "CERTIFICATE")
+  for i, text in chain:
+    one = readPemBlock(text, "CERTIFICATE")
     if not one.ok:
-      result.err = "certificate " & $(i + 1) & ": " & one.err
-      return
-    result.value.certificateChainDer.add(one.pemBlock.der)
-    i = i + 1
+      return failed("certificate " & $(i + 1) & ": " & one.err)
+    cfg.certificateChainDer.add(one.pemBlock.der)
   if not key.ok:
-    result.err = "private key: " & key.err
-    return
-  why = keyIntoConfig(key.pemBlock.label, key.pemBlock.der, result.value)
-  if why.len > 0:
-    result.err = why
-    return
-  result.value.alpn = alpn
+    return failed("private key: " & key.err)
+  keyIntoConfig(key.pemBlock.label, key.pemBlock.der, cfg).orReturn
+  cfg.alpn = alpn
   try:
-    probe = initTls13ServerSession(result.value)
+    probe = initTls13ServerSession(cfg)
   except CatchableError as e:
-    result.err = e.msg
-    return
-  result.ok = true
+    return failed(e.msg)
+  result = answer(cfg)
 
 const
   tlsMaxTrustBundleCertificates* = 1024

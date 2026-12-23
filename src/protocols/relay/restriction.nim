@@ -126,14 +126,14 @@ proc putU16(B: var ByteSeq, v: int) {.role: helper.} =
   B.add uint8(v and 0xFF)
   B.add uint8((v shr 8) and 0xFF)
 
-proc putText(B: var ByteSeq, s: string): string {.role: helper.} =
-  ## B/s: a u16 length, then the bytes. "" when written, else why not.
+proc putText(B: var ByteSeq, s: string): Outcome {.role: helper.} =
+  ## B/s: a u16 length, then the bytes.
   if s.len > restrictionMaxIdentity:
-    return "an identity is longer than " & $restrictionMaxIdentity & " bytes"
+    return failed("an identity is longer than " & $restrictionMaxIdentity & " bytes")
   B.putU16(s.len)
   for c in s:
     B.add uint8(ord(c))
-  result = ""
+  result = succeeded()
 
 proc putAddress(B: var ByteSeq, a: SourceAddr) {.role: helper.} =
   ## B/a: family, the address bytes for that family, then the port.
@@ -154,19 +154,16 @@ proc putAddress(B: var ByteSeq, a: SourceAddr) {.role: helper.} =
     discard
   B.putU16(int(a.port))
 
-proc putAddresses(B: var ByteSeq, A: seq[SourceAddr]): string {.role: helper.} =
-  ## B/A: a count, then every address. The error, or "".
-  var
-    i: int = 0
+proc putAddresses(B: var ByteSeq, A: seq[SourceAddr]): Outcome {.role: helper.} =
+  ## B/A: a count, then every address.
   if A.len > restrictionMaxRules:
-    return "a list holds at most " & $restrictionMaxRules & " addresses"
+    return failed("a list holds at most " & $restrictionMaxRules & " addresses")
   B.add uint8(A.len)
-  while i < A.len:
-    if A[i].family notin {0'u8, 4'u8, 6'u8}:
-      return "an address family is not 0, 4 or 6"
-    B.putAddress(A[i])
-    i = i + 1
-  result = ""
+  for a in A:
+    if a.family notin {0'u8, 4'u8, 6'u8}:
+      return failed("an address family is not 0, 4 or 6")
+    B.putAddress(a)
+  result = succeeded()
 
 proc readU8(A: openArray[uint8], o: var int, v: var int): bool {.
     role: sanitizer.} =
@@ -186,97 +183,79 @@ proc readU16(A: openArray[uint8], o: var int, v: var int): bool {.
   o = o + 2
   result = true
 
-proc readText(A: openArray[uint8], o: var int, s: var string): string {.
+proc readText(A: openArray[uint8], o: var int): Answer[string] {.
     role: sanitizer.} =
-  ## A/o/s: a u16 length and its bytes. "" when read whole.
+  ## A/o: a u16 length and its bytes.
   var
     n: int = 0
-    i: int = 0
+    s: string = ""
   if not readU16(A, o, n):
-    return "body ends inside a length"
+    return failed("body ends inside a length")
   if n > restrictionMaxIdentity or o + n > A.len:
-    return "body ends inside an identity"
+    return failed("body ends inside an identity")
   s = newString(n)
-  while i < n:
+  for i in 0 ..< n:
     s[i] = char(A[o + i])
-    i = i + 1
   o = o + n
+  result = answer(s)
 
-proc readAddress(A: openArray[uint8], o: var int, a: var SourceAddr): string {.
+proc readAddress(A: openArray[uint8], o: var int): Answer[SourceAddr] {.
     role: sanitizer.} =
-  ## A/o/a: one address. The error, or "".
+  ## A/o: one address.
   var
+    a: SourceAddr = SourceAddr(family: 0)
     v: int = 0
     p: int = 0
-    i: int = 0
   if not readU8(A, o, v):
-    return "body ends before an address"
+    return failed("body ends before an address")
   case v
   of 0:
-    a = SourceAddr(family: 0)
+    discard
   of 4:
     if o + 4 > A.len:
-      return "body ends inside an IPv4 address"
+      return failed("body ends inside an IPv4 address")
     a = SourceAddr(family: 4)
     a.v4 = (A[o], A[o + 1], A[o + 2], A[o + 3])
     o = o + 4
   of 6:
     if o + 16 > A.len:
-      return "body ends inside an IPv6 address"
+      return failed("body ends inside an IPv6 address")
     a = SourceAddr(family: 6)
-    while i < 16:
+    for i in 0 ..< 16:
       a.v6[i] = A[o + i]
-      i = i + 1
     o = o + 16
   else:
-    return "address family " & $v & " is not 0, 4 or 6"
+    return failed("address family " & $v & " is not 0, 4 or 6")
   if not readU16(A, o, p):
-    return "body ends inside a port"
+    return failed("body ends inside a port")
   a.port = uint16(p)
-  a = foldMapped(a)
+  result = answer(foldMapped(a))
 
-proc readIdentity(A: openArray[uint8], o: var int,
-    L: var seq[string]): string {.role: sanitizer.} =
-  ## A/o/L: one identity, added to L when read whole. The error, or "".
-  var
-    s: string = ""
-  result = readText(A, o, s)
-  if result.len == 0:
-    L.add s
-
-proc readMembers(A: openArray[uint8], o: var int,
-    L: var seq[string]): string {.role: sanitizer.} =
-  ## A/o/L: a count, then that many identities. The error, or "".
+proc readMembers(A: openArray[uint8], o: var int): Answer[seq[string]] {.
+    role: sanitizer.} =
+  ## A/o: a count, then that many identities.
   var
     n: int = 0
-    i: int = 0
+    L: seq[string] = @[]
   if not readU8(A, o, n):
-    return "group body has no member count"
-  while i < n:
-    result = readIdentity(A, o, L)
-    if result.len > 0:
-      return
-    i = i + 1
+    return failed("group body has no member count")
+  for i in 0 ..< n:
+    L.add readText(A, o).orReturn
+  result = answer(L)
 
-proc readAddresses(A: openArray[uint8], o: var int,
-    L: var seq[SourceAddr]): string {.role: sanitizer.} =
-  ## A/o/L: a count, then that many addresses. The error, or "".
+proc readAddresses(A: openArray[uint8], o: var int): Answer[seq[SourceAddr]] {.
+    role: sanitizer.} =
+  ## A/o: a count, then that many addresses.
   var
     n: int = 0
-    i: int = 0
-    a: SourceAddr = SourceAddr(family: 0)
-    e: string = ""
+    L: seq[SourceAddr] = @[]
   if not readU8(A, o, n):
-    return "body ends before an address count"
+    return failed("body ends before an address count")
   if n > restrictionMaxRules:
-    return "body has more than " & $restrictionMaxRules & " addresses"
-  while i < n:
-    e = readAddress(A, o, a)
-    if e.len > 0:
-      return e
-    L.add a
-    i = i + 1
-  result = ""
+    return failed("body has more than " & $restrictionMaxRules & " addresses")
+  for i in 0 ..< n:
+    L.add readAddress(A, o).orReturn
+  result = answer(L)
 
 ## ------------------------------ the frame ------------------------------
 
@@ -293,12 +272,8 @@ proc sealListedUpdate*(S: var AmeSession, carrier: AmeCarrier,
   ## Raises when a list is too long.
   var
     body: ByteSeq = @[restrictionVersion, restrictionOpListed]
-    e: string = putAddresses(body, accept)
-  if e.len > 0:
-    raise newException(ValueError, e)
-  e = putAddresses(body, reject)
-  if e.len > 0:
-    raise newException(ValueError, e)
+  putAddresses(body, accept).orRaise(ValueError)
+  putAddresses(body, reject).orRaise(ValueError)
   result = sealRestrictionFrame(S, carrier, body)
 
 proc sealAllowedUpdate*(S: var AmeSession, carrier: AmeCarrier,
@@ -307,9 +282,7 @@ proc sealAllowedUpdate*(S: var AmeSession, carrier: AmeCarrier,
   ## closes it to everyone. Raises when the list is too long.
   var
     body: ByteSeq = @[restrictionVersion, restrictionOpAllowed]
-    e: string = putAddresses(body, allowed)
-  if e.len > 0:
-    raise newException(ValueError, e)
+  putAddresses(body, allowed).orRaise(ValueError)
   result = sealRestrictionFrame(S, carrier, body)
 
 proc sealGroupUpdate*(S: var AmeSession, carrier: AmeCarrier,
@@ -319,15 +292,12 @@ proc sealGroupUpdate*(S: var AmeSession, carrier: AmeCarrier,
   var
     body: ByteSeq = @[restrictionVersion, restrictionOpGroup]
     i: int = 0
-    e: string = ""
   if members.len > restrictionMaxMembers:
     raise newException(ValueError, "a group update claims at most " &
       $restrictionMaxMembers & " members")
   body.add uint8(members.len)
   while i < members.len:
-    e = body.putText(members[i])
-    if e.len > 0:
-      raise newException(ValueError, e)
+    body.putText(members[i]).orRaise(ValueError)
     i = i + 1
   result = sealRestrictionFrame(S, carrier, body)
 
@@ -343,7 +313,6 @@ proc decodeRestrictionFrame*(A: openArray[uint8]): RestrictionUpdate {.
   var
     o: int = 0
     v: int = 0
-    e: string = ""
   if not readU8(A, o, v):
     return failed("restriction body is empty")
   if uint8(v) == restrictionAckVersion and A.len == 1:
@@ -351,29 +320,22 @@ proc decodeRestrictionFrame*(A: openArray[uint8]): RestrictionUpdate {.
     result.ok = true
     return
   if uint8(v) != restrictionVersion:
-    result.err = "restriction body has version " & $v
-    return
+    return failed("restriction body has version " & $v)
   if not readU8(A, o, v):
-    result.err = "restriction body has no op"
-    return
+    return failed("restriction body has no op")
   result.op = uint8(v)
   case result.op
   of restrictionOpListed:
-    e = readAddresses(A, o, result.rules.accept)
-    if e.len == 0:
-      e = readAddresses(A, o, result.rules.reject)
+    result.rules.accept = readAddresses(A, o).orReturn
+    result.rules.reject = readAddresses(A, o).orReturn
   of restrictionOpAllowed:
-    e = readAddresses(A, o, result.rules.allowed)
+    result.rules.allowed = readAddresses(A, o).orReturn
   of restrictionOpGroup:
-    e = readMembers(A, o, result.members)
+    result.members = readMembers(A, o).orReturn
   else:
-    e = "restriction op " & $result.op & " is not one of 1, 2, 3"
-  if e.len > 0:
-    result.err = e
-    return
+    return failed("restriction op " & $result.op & " is not one of 1, 2, 3")
   if o != A.len:
-    result.err = "restriction body has " & $(A.len - o) & " trailing bytes"
-    return
+    return failed("restriction body has " & $(A.len - o) & " trailing bytes")
   result.ok = true
 
 proc openRestrictionFrame*(S: var AmeSession, carrier: AmeCarrier,
@@ -402,127 +364,89 @@ proc openRestrictionAck*(S: var AmeSession, carrier: AmeCarrier,
 
 ## ------------------------------ persisting ------------------------------
 
-proc putRules(B: var ByteSeq, R: ReachEntry): string {.role: helper.} =
-  ## B/R: the three lists of one connection. The error, or "".
-  result = putAddresses(B, R.rules.accept)
-  if result.len == 0:
-    result = putAddresses(B, R.rules.reject)
-  if result.len == 0:
-    result = putAddresses(B, R.rules.allowed)
+proc putRules(B: var ByteSeq, R: ReachEntry): Outcome {.role: helper.} =
+  ## B/R: the three lists of one connection.
+  putAddresses(B, R.rules.accept).orReturn
+  putAddresses(B, R.rules.reject).orReturn
+  result = putAddresses(B, R.rules.allowed)
 
 proc encodeBook*(B: RestrictionBook): Answer[ByteSeq] {.
     role: truthBuilder.} =
   ## B: the whole book, for a store to keep. decodeBook reads it back.
   ## Refused only when a list is over its limit, which the setters never allow.
   var
-    i: int = 0
-    e: string = ""
-  result.value.add restrictionVersion
-  result.value.putU16(B.group.members.len)
+    body: ByteSeq = @[restrictionVersion]
+  body.putU16(B.group.members.len)
   for m in B.group.members:
-    e = result.value.putText(m)
-    if e.len > 0:
-      result.err = e
-      return
-  result.value.putU16(B.group.endpoints.len)
+    body.putText(m).orReturn
+  body.putU16(B.group.endpoints.len)
   for x in B.group.endpoints:
-    e = result.value.putText(x)
-    if e.len > 0:
-      result.err = e
-      return
-  result.value.putU16(B.group.links.len)
+    body.putText(x).orReturn
+  body.putU16(B.group.links.len)
   for l in B.group.links:
-    result.value.putU16(int(l.member))
-    result.value.putU16(int(l.endpoint))
-  result.value.putU16(B.reach.len)
-  while i < B.reach.len:
-    e = result.value.putText(B.reach[i].identity)
-    if e.len == 0:
-      e = result.value.putRules(B.reach[i])
-    if e.len > 0:
-      result.err = e
-      return
-    i = i + 1
-  result.ok = true
+    body.putU16(int(l.member))
+    body.putU16(int(l.endpoint))
+  body.putU16(B.reach.len)
+  for r in B.reach:
+    body.putText(r.identity).orReturn
+    body.putRules(r).orReturn
+  result = answer(body)
 
-proc bookCountError(n: int, what: string): string {.role: sanitizer.} =
-  ## n/what: a count read from a saved book. "" when the book may hold that
-  ## many, else why not. A saved book is a file somebody can edit, so its
-  ## counts get the same ceiling the setters keep.
+proc readCount(A: openArray[uint8], o: var int, one, many: string): Answer[int] {.
+    role: sanitizer.} =
+  ## A/o: a count read from a saved book. one/many: what is counted. A saved book
+  ## is a file somebody can edit, so its counts get the same ceiling the setters keep.
+  var
+    n: int = 0
+  if not readU16(A, o, n):
+    return failed("book ends before the " & one & " count")
   if n > restrictionMaxEntries:
-    result = "book holds more than " & $restrictionMaxEntries & " " & what
+    return failed("book holds more than " & $restrictionMaxEntries & " " & many)
+  result = answer(n)
+
+proc readLink(A: openArray[uint8], o: var int, B: RestrictionBook): Answer[GroupLink] {.
+    role: sanitizer.} =
+  ## A/o: one link. B: the book so far, whose member and endpoint it points at.
+  var
+    m: int = 0
+    x: int = 0
+  if not readU16(A, o, m) or not readU16(A, o, x):
+    return failed("book ends inside a link")
+  if m >= B.group.members.len or x >= B.group.endpoints.len:
+    return failed("book has a link to a member or endpoint it does not hold")
+  result = answer(GroupLink(member: uint16(m), endpoint: uint16(x)))
+
+proc readReach(A: openArray[uint8], o: var int): Answer[ReachEntry] {.
+    role: sanitizer.} =
+  ## A/o: one connection and its three lists.
+  var
+    r: ReachEntry = ReachEntry()
+  r.identity = readText(A, o).orReturn
+  r.rules.accept = readAddresses(A, o).orReturn
+  r.rules.reject = readAddresses(A, o).orReturn
+  r.rules.allowed = readAddresses(A, o).orReturn
+  result = answer(r)
 
 proc decodeBook*(A: openArray[uint8]): Answer[RestrictionBook] {.
     role: sanitizer.} =
   ## A: bytes written by encodeBook. Every count is checked against the bytes,
   ## and every link against the member and endpoint lists it points into.
   var
+    B: RestrictionBook = default(RestrictionBook)
     o: int = 1
-    n: int = 0
-    i: int = 0
-    e: string = ""
-    s: string = ""
-    m: int = 0
-    x: int = 0
-    link: GroupLink = GroupLink()
-    entry: ReachEntry = ReachEntry()
   if A.len < 1 or A[0] != restrictionVersion:
     return failed("book has no version 1")
-  if not readU16(A, o, n):
-    return failed("book ends before the member count")
-  e = bookCountError(n, "members")
-  while i < n and e.len == 0:
-    e = readText(A, o, s)
-    result.value.group.members.add s
-    i = i + 1
-  if e.len == 0 and not readU16(A, o, n):
-    e = "book ends before the endpoint count"
-  if e.len == 0:
-    e = bookCountError(n, "endpoints")
-  i = 0
-  while i < n and e.len == 0:
-    e = readText(A, o, s)
-    result.value.group.endpoints.add s
-    i = i + 1
-  if e.len == 0 and not readU16(A, o, n):
-    e = "book ends before the link count"
-  if e.len == 0:
-    e = bookCountError(n, "links")
-  i = 0
-  while i < n and e.len == 0:
-    if not readU16(A, o, m) or not readU16(A, o, x):
-      e = "book ends inside a link"
-    elif m >= result.value.group.members.len or
-        x >= result.value.group.endpoints.len:
-      e = "book has a link to a member or endpoint it does not hold"
-    else:
-      link = GroupLink(member: uint16(m), endpoint: uint16(x))
-      result.value.group.links.add link
-    i = i + 1
-  if e.len == 0 and not readU16(A, o, n):
-    e = "book ends before the connection count"
-  if e.len == 0:
-    e = bookCountError(n, "connections")
-  i = 0
-  while i < n and e.len == 0:
-    entry = ReachEntry()
-    e = readText(A, o, entry.identity)
-    if e.len == 0:
-      e = readAddresses(A, o, entry.rules.accept)
-    if e.len == 0:
-      e = readAddresses(A, o, entry.rules.reject)
-    if e.len == 0:
-      e = readAddresses(A, o, entry.rules.allowed)
-    if e.len == 0:
-      result.value.reach.add entry
-    i = i + 1
-  if e.len > 0:
-    result.err = e
-    return
+  for i in 0 ..< readCount(A, o, "member", "members").orReturn:
+    B.group.members.add readText(A, o).orReturn
+  for i in 0 ..< readCount(A, o, "endpoint", "endpoints").orReturn:
+    B.group.endpoints.add readText(A, o).orReturn
+  for i in 0 ..< readCount(A, o, "link", "links").orReturn:
+    B.group.links.add readLink(A, o, B).orReturn
+  for i in 0 ..< readCount(A, o, "connection", "connections").orReturn:
+    B.reach.add readReach(A, o).orReturn
   if o != A.len:
-    result.err = "book has " & $(A.len - o) & " trailing bytes"
-    return
-  result.ok = true
+    return failed("book has " & $(A.len - o) & " trailing bytes")
+  result = answer(B)
 
 proc isRestrictionFrame*(A: openArray[uint8]): bool {.role: parser.} =
   ## A: one datagram. True when its clear AME header says kind 0x17. Needs no
