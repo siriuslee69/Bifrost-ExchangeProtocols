@@ -23,12 +23,5 @@ proc sphincsAmeKeypair*(a: AmeSignatureAlgorithm,
   ## a/seed: SPHINCS+ slot, and optional fixed randomness.
   assignAmeKeypair(tyr_sphincs.sphincsTyrKeypair(sphincsVariant(a), @seed))
 
-proc sphincsAmeSign*(a: AmeSignatureAlgorithm,
-    msg, secretKey: openArray[byte]): ByteSeq {.role: encryptor.} =
-  ## a/msg/secretKey: SPHINCS+ slot, subject bytes, and our secret key.
-  result = tyr_sphincs.sphincsTyrSign(sphincsVariant(a), msg, secretKey)
-
-proc sphincsAmeVerify*(a: AmeSignatureAlgorithm,
-    msg, sig, publicKey: openArray[byte]): bool {.role: parser.} =
-  ## a/msg/sig/publicKey: SPHINCS+ slot and the claim to check.
-  result = tyr_sphincs.sphincsTyrVerify(sphincsVariant(a), msg, sig, publicKey)
+## writes sphincsAmeSign and sphincsAmeVerify (see sigCalls)
+sigCalls(sphincs, tyr_sphincs)

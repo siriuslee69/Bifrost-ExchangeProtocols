@@ -45,17 +45,5 @@ proc presetSaberTooLarge(): string {.compileTime, role: parser.} =
 when presetSaberTooLarge().len > 0:
   {.error: presetSaberTooLarge().}
 
-proc saberAmeKeypair*(a: AmeKemAlgorithm): AmeKeypair {.role: truthBuilder.} =
-  ## a: Saber slot to key independently.
-  assignAmeKeypair(tyr_saber.saberTyrKeypair(saberVariant(a)))
-
-proc saberAmeSeal*(a: AmeKemAlgorithm,
-    publicKey: openArray[byte]): AmeKemCipher {.role: encryptor.} =
-  ## a/publicKey: Saber slot and the receiver's public key.
-  assignAmeCipher(tyr_saber.saberTyrEncaps(saberVariant(a), publicKey))
-
-proc saberAmeOpen*(a: AmeKemAlgorithm, env: AmeKemCipher,
-    secretKey: openArray[byte]): ByteSeq {.role: decryptor.} =
-  ## a/env/secretKey: Saber slot, received envelope, and our secret key.
-  result = tyr_saber.saberTyrDecaps(saberVariant(a), secretKey,
-    env.envelope.ciphertext)
+## writes saberAmeKeypair, saberAmeSeal and saberAmeOpen (see kemCalls)
+kemCalls(saber, tyr_saber)

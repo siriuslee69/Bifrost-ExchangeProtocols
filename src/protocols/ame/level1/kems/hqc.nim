@@ -28,17 +28,5 @@ proc hqcVariant(a: AmeKemAlgorithm): tyr_hqc.HqcVariant {.role: parser.} =
   else:
     raise newException(ValueError, "AME KEM slot is not HQC: " & ameKemName(a))
 
-proc hqcAmeKeypair*(a: AmeKemAlgorithm): AmeKeypair {.role: truthBuilder.} =
-  ## a: HQC slot to key independently.
-  assignAmeKeypair(tyr_hqc.hqcTyrKeypair(hqcVariant(a)))
-
-proc hqcAmeSeal*(a: AmeKemAlgorithm,
-    publicKey: openArray[byte]): AmeKemCipher {.role: encryptor.} =
-  ## a/publicKey: HQC slot and the receiver's public key.
-  assignAmeCipher(tyr_hqc.hqcTyrEncaps(hqcVariant(a), publicKey))
-
-proc hqcAmeOpen*(a: AmeKemAlgorithm, env: AmeKemCipher,
-    secretKey: openArray[byte]): ByteSeq {.role: decryptor.} =
-  ## a/env/secretKey: HQC slot, received envelope, and our secret key.
-  result = tyr_hqc.hqcTyrDecaps(hqcVariant(a), secretKey,
-    env.envelope.ciphertext)
+## writes hqcAmeKeypair, hqcAmeSeal and hqcAmeOpen (see kemCalls)
+kemCalls(hqc, tyr_hqc)

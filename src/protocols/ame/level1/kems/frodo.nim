@@ -18,17 +18,5 @@ proc frodoVariant(a: AmeKemAlgorithm): tyr_frodo.FrodoVariant {.role: parser.} =
   else:
     raise newException(ValueError, "AME KEM slot is not Frodo: " & ameKemName(a))
 
-proc frodoAmeKeypair*(a: AmeKemAlgorithm): AmeKeypair {.role: truthBuilder.} =
-  ## a: Frodo slot to key independently.
-  assignAmeKeypair(tyr_frodo.frodoTyrKeypair(frodoVariant(a)))
-
-proc frodoAmeSeal*(a: AmeKemAlgorithm,
-    publicKey: openArray[byte]): AmeKemCipher {.role: encryptor.} =
-  ## a/publicKey: Frodo slot and the receiver's public key.
-  assignAmeCipher(tyr_frodo.frodoTyrEncaps(frodoVariant(a), publicKey))
-
-proc frodoAmeOpen*(a: AmeKemAlgorithm, env: AmeKemCipher,
-    secretKey: openArray[byte]): ByteSeq {.role: decryptor.} =
-  ## a/env/secretKey: Frodo slot, received envelope, and our secret key.
-  result = tyr_frodo.frodoTyrDecaps(frodoVariant(a), secretKey,
-    env.envelope.ciphertext)
+## writes frodoAmeKeypair, frodoAmeSeal and frodoAmeOpen (see kemCalls)
+kemCalls(frodo, tyr_frodo)

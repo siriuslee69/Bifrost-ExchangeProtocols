@@ -18,17 +18,5 @@ proc ntruVariant(a: AmeKemAlgorithm): tyr_ntru.NtruVariant {.role: parser.} =
   else:
     raise newException(ValueError, "AME KEM slot is not NTRU: " & ameKemName(a))
 
-proc ntruAmeKeypair*(a: AmeKemAlgorithm): AmeKeypair {.role: truthBuilder.} =
-  ## a: NTRU slot to key independently.
-  assignAmeKeypair(tyr_ntru.ntruTyrKeypair(ntruVariant(a)))
-
-proc ntruAmeSeal*(a: AmeKemAlgorithm,
-    publicKey: openArray[byte]): AmeKemCipher {.role: encryptor.} =
-  ## a/publicKey: NTRU slot and the receiver's public key.
-  assignAmeCipher(tyr_ntru.ntruTyrEncaps(ntruVariant(a), publicKey))
-
-proc ntruAmeOpen*(a: AmeKemAlgorithm, env: AmeKemCipher,
-    secretKey: openArray[byte]): ByteSeq {.role: decryptor.} =
-  ## a/env/secretKey: NTRU slot, received envelope, and our secret key.
-  result = tyr_ntru.ntruTyrDecaps(ntruVariant(a), secretKey,
-    env.envelope.ciphertext)
+## writes ntruAmeKeypair, ntruAmeSeal and ntruAmeOpen (see kemCalls)
+kemCalls(ntru, tyr_ntru)

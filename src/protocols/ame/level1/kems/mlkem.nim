@@ -17,17 +17,5 @@ proc mlkemVariant(a: AmeKemAlgorithm): tyr_mlkem.MlKemVariant {.role: parser.} =
   else:
     raise newException(ValueError, "AME KEM slot is not ML-KEM: " & ameKemName(a))
 
-proc mlkemAmeKeypair*(a: AmeKemAlgorithm): AmeKeypair {.role: truthBuilder.} =
-  ## a: ML-KEM slot to key independently.
-  assignAmeKeypair(tyr_mlkem.mlkemTyrKeypair(mlkemVariant(a)))
-
-proc mlkemAmeSeal*(a: AmeKemAlgorithm,
-    publicKey: openArray[byte]): AmeKemCipher {.role: encryptor.} =
-  ## a/publicKey: ML-KEM slot and the receiver's public key.
-  assignAmeCipher(tyr_mlkem.mlkemTyrEncaps(mlkemVariant(a), publicKey))
-
-proc mlkemAmeOpen*(a: AmeKemAlgorithm, env: AmeKemCipher,
-    secretKey: openArray[byte]): ByteSeq {.role: decryptor.} =
-  ## a/env/secretKey: ML-KEM slot, received envelope, and our secret key.
-  result = tyr_mlkem.mlkemTyrDecaps(mlkemVariant(a), secretKey,
-    env.envelope.ciphertext)
+## writes mlkemAmeKeypair, mlkemAmeSeal and mlkemAmeOpen (see kemCalls)
+kemCalls(mlkem, tyr_mlkem)

@@ -53,6 +53,30 @@ template assignAmeCipher*(call: untyped) {.role: helper.} =
   result.envelope.ciphertext = e.ciphertext
   result.sharedSecret = e.sharedSecret
 
+template kemCalls*(kem, lib: untyped) {.role: helper.} =
+  ## The three calls every KEM family has, written once. A name in backticks is put
+  ## together from its words, with `kem` filled in:
+  ##
+  ##   kemCalls(hqc, tyr_hqc)   writes   hqcAmeKeypair, hqcAmeSeal, hqcAmeOpen
+  ##                            calling  tyr_hqc.hqcTyrKeypair / Encaps / Decaps
+  ##
+  ## kem: the family's word, as in ameKemFamilyNames. lib: the Tyr module, under the
+  ## name it was imported as. The file has `<kem>Variant` before this line.
+  proc `kem AmeKeypair`*(a: AmeKemAlgorithm): AmeKeypair {.role: truthBuilder.} =
+    ## a: the slot to make a key pair for, independent of every other slot's.
+    assignAmeKeypair(lib.`kem TyrKeypair`(`kem Variant`(a)))
+
+  proc `kem AmeSeal`*(a: AmeKemAlgorithm,
+      publicKey: openArray[byte]): AmeKemCipher {.role: encryptor.} =
+    ## a/publicKey: the slot and the receiver's public key.
+    assignAmeCipher(lib.`kem TyrEncaps`(`kem Variant`(a), publicKey))
+
+  proc `kem AmeOpen`*(a: AmeKemAlgorithm, env: AmeKemCipher,
+      secretKey: openArray[byte]): ByteSeq {.role: decryptor.} =
+    ## a/env/secretKey: the slot, the received envelope, and our secret key.
+    result = lib.`kem TyrDecaps`(`kem Variant`(a), secretKey,
+      env.envelope.ciphertext)
+
 const
   ameKemFamilyNames*: array[AmeKemFamily, string] = [
     "x25519", "mlkem", "saber", "ntru", "frodo", "hqc"]

@@ -28,12 +28,5 @@ proc falconAmeKeypair*(a: AmeSignatureAlgorithm,
   else:
     assignAmeKeypair(tyr_falcon.falconTyrKeypair(falconVariant(a), seed))
 
-proc falconAmeSign*(a: AmeSignatureAlgorithm,
-    msg, secretKey: openArray[byte]): ByteSeq {.role: encryptor.} =
-  ## a/msg/secretKey: Falcon slot, subject bytes, and our secret key.
-  result = tyr_falcon.falconTyrSign(falconVariant(a), msg, secretKey)
-
-proc falconAmeVerify*(a: AmeSignatureAlgorithm,
-    msg, sig, publicKey: openArray[byte]): bool {.role: parser.} =
-  ## a/msg/sig/publicKey: Falcon slot and the claim to check.
-  result = tyr_falcon.falconTyrVerify(falconVariant(a), msg, sig, publicKey)
+## writes falconAmeSign and falconAmeVerify (see sigCalls)
+sigCalls(falcon, tyr_falcon)

@@ -26,13 +26,5 @@ proc dilithiumAmeKeypair*(a: AmeSignatureAlgorithm,
   assignAmeKeypair(tyr_dilithium.dilithiumTyrKeypair(dilithiumVariant(a),
     @seed))
 
-proc dilithiumAmeSign*(a: AmeSignatureAlgorithm,
-    msg, secretKey: openArray[byte]): ByteSeq {.role: encryptor.} =
-  ## a/msg/secretKey: Dilithium slot, subject bytes, and our secret key.
-  result = tyr_dilithium.dilithiumTyrSign(dilithiumVariant(a), msg, secretKey)
-
-proc dilithiumAmeVerify*(a: AmeSignatureAlgorithm,
-    msg, sig, publicKey: openArray[byte]): bool {.role: parser.} =
-  ## a/msg/sig/publicKey: Dilithium slot and the claim to check.
-  result = tyr_dilithium.dilithiumTyrVerify(dilithiumVariant(a), msg, sig,
-    publicKey)
+## writes dilithiumAmeSign and dilithiumAmeVerify (see sigCalls)
+sigCalls(dilithium, tyr_dilithium)

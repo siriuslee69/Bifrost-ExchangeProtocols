@@ -81,3 +81,23 @@ proc ameSigFamilies*(a: AmeSignatureAlgorithm): set[AmeSigFamily] {.
 proc parseAmeSigSlots*(s: string): set[AmeSignatureAlgorithm] {.role: parser.} =
   ## s: the value of -d:bifrostSigs. The slots it builds (algo_info.nim).
   result = parseAmeSlots(s, ameSigInfo, ameSigFamilyNames, "bifrostSigs")
+
+template sigCalls*(sig, lib: untyped) {.role: helper.} =
+  ## Signing and checking, the same in every signature family (as `kemCalls` in
+  ## ../kems/types.nim):
+  ##
+  ##   sigCalls(falcon, tyr_falcon)   writes   falconAmeSign, falconAmeVerify
+  ##                                  calling  tyr_falcon.falconTyrSign / Verify
+  ##
+  ## sig: the family's word. lib: the Tyr module, under the name it was imported as.
+  ## The file has `<sig>Variant` before this line. Key pairs stay in each file: the
+  ## families take their fixed randomness differently.
+  proc `sig AmeSign`*(a: AmeSignatureAlgorithm,
+      msg, secretKey: openArray[byte]): ByteSeq {.role: encryptor.} =
+    ## a/msg/secretKey: the slot, the bytes to sign, and our secret key.
+    result = lib.`sig TyrSign`(`sig Variant`(a), msg, secretKey)
+
+  proc `sig AmeVerify`*(a: AmeSignatureAlgorithm,
+      msg, signed, publicKey: openArray[byte]): bool {.role: parser.} =
+    ## a/msg/signed/publicKey: the slot and the claim to check.
+    result = lib.`sig TyrVerify`(`sig Variant`(a), msg, signed, publicKey)
