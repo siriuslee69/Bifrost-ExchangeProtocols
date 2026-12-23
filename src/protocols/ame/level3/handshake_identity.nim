@@ -224,91 +224,68 @@ proc verifyIdentityStack*(L: AmeSuiteLayout, t: AmeMaskTier,
 
 ## ╭⟢ building identities
 
-proc initAmeAuthorityKey*(name: string,
-    A: AmeSignatureAlgorithms): AmeAuthorityKey {.role: orchestrator.} =
-  ## name/A: authority identity and the algorithm stack it signs with.
+proc addSigningKeys[T: AmeAuthorityKey | AmeIdentityKey](S: var T,
+    A: AmeSignatureAlgorithms, seeds: openArray[ByteSeq] = []) {.role: truthBuilder.} =
+  ## S/A/seeds: one independent key pair per slot. With seeds: exactly one per slot,
+  ## none empty, so provisioned setups can never fall back to a random key unseen.
   var
     k: AmeKeypair = default(AmeKeypair)
-    i: int = 0
+  for i in 0 ..< int(A.length):
+    k = ameSigKeypair(A.algorithms[i], if seeds.len > 0: seeds[i] else: @[])
+    S.signingKeys.add(AmeIdentitySigningKey(algorithm: A.algorithms[i],
+      publicKey: k.publicKey))
+    S.secretKeys.add(k.secretKey)
+
+proc requireSeeds(A: AmeSignatureAlgorithms, seeds: openArray[ByteSeq],
+    what: string) {.role: sanitizer.} =
+  ## A/seeds/what: one seed per slot, none empty. what: whose keys they are.
+  if A.length == 0'u8 or seeds.len != int(A.length):
+    raise newException(ValueError, "AME seeded " & what &
+      " must provide one seed per signature slot")
+  for s in seeds:
+    if s.len == 0:
+      raise newException(ValueError, "AME " & what & " seed must not be empty")
+
+proc initAmeAuthorityKey*(name: string,
+    A: AmeSignatureAlgorithms = initAmeAlgorithms(defaultAmeSigSlots())):
+    AmeAuthorityKey {.role: orchestrator.} =
+  ## name/A: authority identity and the algorithm stack it signs with; Bifrost's
+  ## default hybrid stack when none is named.
   if name.len == 0:
     raise newException(ValueError, "AME authority name must not be empty")
   if A.length == 0'u8:
     raise newException(ValueError, "AME authority needs at least one slot")
   result.name = name
-  while i < int(A.length):
-    k = ameSigKeypair(A.algorithms[i])
-    result.signingKeys.add(AmeIdentitySigningKey(
-      algorithm: A.algorithms[i], publicKey: k.publicKey))
-    result.secretKeys.add(k.secretKey)
-    i = i + 1
-
-proc initAmeAuthorityKey*(name: string): AmeAuthorityKey {.
-    role: orchestrator.} =
-  ## name: authority using Bifrost's default hybrid signature stack.
-  result = initAmeAuthorityKey(name,
-    initAmeAlgorithms(defaultAmeSigSlots()))
+  result.addSigningKeys(A)
 
 proc initAmeAuthorityKey*(name: string, A: AmeSignatureAlgorithms,
     seeds: openArray[ByteSeq]): AmeAuthorityKey {.role: orchestrator.} =
   ## name/A/seeds: deterministic authority for provisioned setups, one seed
   ## per slot.
-  var
-    k: AmeKeypair = default(AmeKeypair)
-    i: int = 0
-  if name.len == 0 or seeds.len != int(A.length):
-    raise newException(ValueError,
-      "AME seeded authority must provide one seed per signature slot")
+  if name.len == 0:
+    raise newException(ValueError, "AME authority name must not be empty")
+  requireSeeds(A, seeds, "authority")
   result.name = name
-  while i < int(A.length):
-    if seeds[i].len == 0:
-      raise newException(ValueError, "AME authority seed must not be empty")
-    k = ameSigKeypair(A.algorithms[i], seeds[i])
-    result.signingKeys.add(AmeIdentitySigningKey(
-      algorithm: A.algorithms[i], publicKey: k.publicKey))
-    result.secretKeys.add(k.secretKey)
-    i = i + 1
+  result.addSigningKeys(A, seeds)
 
 proc initAmeIdentityKey*(subject: string,
-    A: AmeSignatureAlgorithms): AmeIdentityKey {.
-    role: orchestrator.} =
-  ## subject/A: peer identity with one independent keypair per ordered slot.
-  var
-    k: AmeKeypair = default(AmeKeypair)
-    i: int = 0
+    A: AmeSignatureAlgorithms = initAmeAlgorithms(defaultAmeSigSlots())):
+    AmeIdentityKey {.role: orchestrator.} =
+  ## subject/A: peer identity with one independent keypair per ordered slot;
+  ## Bifrost's default Ed25519/Falcon-512 stack when none is named.
   if subject.len == 0:
     raise newException(ValueError, "AME identity subject must not be empty")
   result.subject = subject
-  while i < int(A.length):
-    k = ameSigKeypair(A.algorithms[i])
-    result.signingKeys.add(AmeIdentitySigningKey(
-      algorithm: A.algorithms[i], publicKey: k.publicKey))
-    result.secretKeys.add(k.secretKey)
-    i = i + 1
-
-proc initAmeIdentityKey*(subject: string): AmeIdentityKey {.
-    role: orchestrator.} =
-  ## subject: peer identity using Bifrost's default Ed25519/Falcon-512 stack.
-  result = initAmeIdentityKey(subject,
-    initAmeAlgorithms(defaultAmeSigSlots()))
+  result.addSigningKeys(A)
 
 proc initAmeIdentityKey*(subject: string, A: AmeSignatureAlgorithms,
     seeds: openArray[ByteSeq]): AmeIdentityKey {.role: orchestrator.} =
   ## subject/A/seeds: deterministic key material indexed by every layout slot.
-  var
-    k: AmeKeypair = default(AmeKeypair)
-    i: int = 0
-  if subject.len == 0 or seeds.len != int(A.length):
-    raise newException(ValueError,
-      "AME seeded identity must provide one seed per signature slot")
+  if subject.len == 0:
+    raise newException(ValueError, "AME identity subject must not be empty")
+  requireSeeds(A, seeds, "identity")
   result.subject = subject
-  while i < int(A.length):
-    if seeds[i].len == 0:
-      raise newException(ValueError, "AME identity seed must not be empty")
-    k = ameSigKeypair(A.algorithms[i], seeds[i])
-    result.signingKeys.add(AmeIdentitySigningKey(
-      algorithm: A.algorithms[i], publicKey: k.publicKey))
-    result.secretKeys.add(k.secretKey)
-    i = i + 1
+  result.addSigningKeys(A, seeds)
 
 proc pinnedPeerIdentity*(subject: string, algorithm: AmeSignatureAlgorithm,
     publicKey: openArray[uint8]): AmePinnedPeerIdentity {.role: truthBuilder.} =

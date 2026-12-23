@@ -109,46 +109,11 @@ proc verifyGroupEnrollment*(E: GroupEnrollment, root: AmeAuthorityRoot,
     return failed("enrollment verification failed: " & e.msg)
   result = succeeded()
 
-## ╭⟢ length-framed readers (shared with the roster codec next door)
-##
-## Each one refuses a value that reaches past the end, so a truncated token
-## can never be read beyond what it holds.
+## ╭⟢ a text off the wire (shared with the roster codec next door)
 
-proc takeEnrollU8*(A: openArray[uint8], o: var int): uint8 {.role: parser.} =
-  ## A/o: source bytes and cursor; consume one byte.
-  if o < 0 or o > A.len - 1:
-    raise newException(ValueError, "enrollment is truncated")
-  result = A[o]
-  o = o + 1
-
-proc takeEnrollU32*(A: openArray[uint8], o: var int): uint32 {.role: parser.} =
-  ## A/o: source bytes and cursor; consume one little-endian u32.
-  if o < 0 or o > A.len - 4:
-    raise newException(ValueError, "enrollment is truncated")
-  result = readU32Le(A, o)
-  o = o + 4
-
-proc takeEnrollU64*(A: openArray[uint8], o: var int): uint64 {.role: parser.} =
-  ## A/o: source bytes and cursor; consume one little-endian u64.
-  if o < 0 or o > A.len - 8:
-    raise newException(ValueError, "enrollment is truncated")
-  result = readU64Le(A, o)
-  o = o + 8
-
-proc takeEnrollBytes*(A: openArray[uint8], o: var int): ByteSeq {.role: parser.} =
-  ## A/o: source bytes and cursor; consume a u32-length-framed byte field.
-  var
-    n: uint32 = takeEnrollU32(A, o)
-  if uint64(n) > uint64(A.len - o):
-    raise newException(ValueError, "enrollment field reaches past the end")
-  result = @(A.toOpenArray(o, o + int(n) - 1))
-  o = o + int(n)
-
-proc takeEnrollString*(A: openArray[uint8], o: var int): string {.role: parser.} =
-  ## A/o: source bytes and cursor; consume a u32-length-framed text field.
-  var
-    bs: ByteSeq = takeEnrollBytes(A, o)
-  result = bytesToString(bs)
+proc takeEnrollText*(r: var WireReader, A: openArray[uint8]): string {.role: parser.} =
+  ## r/A: a text with its u32 length in front.
+  result = bytesToString(r.takeLarge(A, high(uint32)))
 
 ## ╭⟢ the wire form
 
@@ -161,28 +126,26 @@ proc decodeGroupEnrollment*(A: openArray[uint8]): Answer[GroupEnrollment] {.
     role: parser.} =
   ## A: wire bytes. Refuses a truncated or over-sized token; never raises.
   var
-    o: int = 0
+    r: WireReader = wireReader("enrollment")
     E: GroupEnrollment = default(GroupEnrollment)
     count: uint32 = 0
-    i: int = 0
   try:
-    if takeEnrollU8(A, o) != enrollmentVersion:
-      return Answer[GroupEnrollment](ok: false, value: E, err: "enrollment version is not supported")
-    E.group = takeEnrollString(A, o)
-    E.memberKeyId = takeEnrollString(A, o)
-    E.serial = takeEnrollU64(A, o)
-    E.validFromUnix = cast[int64](takeEnrollU64(A, o))
-    E.validUntilUnix = cast[int64](takeEnrollU64(A, o))
-    count = takeEnrollU32(A, o)
+    if r.takeU8(A) != enrollmentVersion:
+      return failed("enrollment version is not supported")
+    E.group = r.takeEnrollText(A)
+    E.memberKeyId = r.takeEnrollText(A)
+    E.serial = r.takeU64(A)
+    E.validFromUnix = cast[int64](r.takeU64(A))
+    E.validUntilUnix = cast[int64](r.takeU64(A))
+    count = r.takeU32(A)
     if count > uint32(enrollmentMaxProofs):
-      return Answer[GroupEnrollment](ok: false, value: E, err: "enrollment carries too many proofs")
-    while i < int(count):
-      E.proofs.add(takeEnrollBytes(A, o))
-      i = i + 1
+      return failed("enrollment carries too many proofs")
+    for i in 0 ..< int(count):
+      E.proofs.add(r.takeLarge(A, high(uint32)))
   except ValueError as e:
-    return Answer[GroupEnrollment](ok: false, value: E, err: e.msg)
+    return failed(e.msg)
   if E.group.len > enrollmentMaxGroupBytes:
-    return Answer[GroupEnrollment](ok: false, value: E, err: "enrollment group name is too long")
+    return failed("enrollment group name is too long")
   result = answer(E)
 
 ## ╭⟢ the enroller key, for the operator's own keeping
@@ -209,36 +172,39 @@ proc encodeGroupEnroller*(e: AmeAuthorityKey): ByteSeq {.role: dataWriter,
     appendLarge(result, e.secretKeys[i])
     i = i + 1
 
+proc takeSigningAlgorithm*(r: var WireReader, A: openArray[uint8]):
+    AmeSignatureAlgorithm {.role: parser.} =
+  ## r/A: one algorithm byte; an unknown one is refused.
+  var
+    alg: uint8 = r.takeU8(A)
+  if alg < uint8(ord(low(AmeSignatureAlgorithm))) or
+      alg > uint8(ord(high(AmeSignatureAlgorithm))):
+    raise newException(ValueError, "enroller key algorithm is unknown")
+  result = AmeSignatureAlgorithm(alg)
+
+proc takeKeyCount*(r: var WireReader, A: openArray[uint8]): int {.role: parser.} =
+  ## r/A: how many signing keys follow: at least one, at most `enrollmentMaxProofs`.
+  result = int(r.takeU8(A))
+  if result == 0 or result > enrollmentMaxProofs:
+    raise newException(ValueError, "enroller signing-key count is invalid")
+
 proc decodeGroupEnroller*(A: openArray[uint8]): Answer[AmeAuthorityKey] {.
     role: parser,
     tag: "enrollment|cryptoBoundary".} =
   ## A: enroller bytes. Refuses a truncated or over-sized key; never raises.
   var
-    o: int = 0
+    r: WireReader = wireReader("enroller key")
     e: AmeAuthorityKey = default(AmeAuthorityKey)
-    keyCount: uint8 = 0
-    i: int = 0
-    alg: uint8 = 0
-    pub: ByteSeq = @[]
-    sec: ByteSeq = @[]
+    one: AmeIdentitySigningKey = default(AmeIdentitySigningKey)
   try:
-    if takeEnrollU8(A, o) != enrollmentVersion:
-      return Answer[AmeAuthorityKey](ok: false, value: e, err: "enroller version is not supported")
-    e.name = takeEnrollString(A, o)
-    keyCount = takeEnrollU8(A, o)
-    if keyCount == 0 or int(keyCount) > enrollmentMaxProofs:
-      return Answer[AmeAuthorityKey](ok: false, value: e, err: "enroller signing-key count is invalid")
-    while i < int(keyCount):
-      alg = takeEnrollU8(A, o)
-      if alg < uint8(ord(low(AmeSignatureAlgorithm))) or
-          alg > uint8(ord(high(AmeSignatureAlgorithm))):
-        return Answer[AmeAuthorityKey](ok: false, value: e, err: "enroller key algorithm is unknown")
-      pub = takeEnrollBytes(A, o)
-      sec = takeEnrollBytes(A, o)
-      e.signingKeys.add(AmeIdentitySigningKey(
-        algorithm: AmeSignatureAlgorithm(alg), publicKey: pub))
-      e.secretKeys.add(sec)
-      i = i + 1
+    if r.takeU8(A) != enrollmentVersion:
+      return failed("enroller version is not supported")
+    e.name = r.takeEnrollText(A)
+    for i in 0 ..< r.takeKeyCount(A):
+      one.algorithm = r.takeSigningAlgorithm(A)
+      one.publicKey = r.takeLarge(A, high(uint32))
+      e.signingKeys.add(one)
+      e.secretKeys.add(r.takeLarge(A, high(uint32)))
   except ValueError as exc:
-    return Answer[AmeAuthorityKey](ok: false, value: e, err: exc.msg)
+    return failed(exc.msg)
   result = answer(e)

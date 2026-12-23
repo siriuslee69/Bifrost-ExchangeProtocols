@@ -15,18 +15,11 @@ type
     requestContext*: ByteSeq
     entries*: seq[Tls13CertificateEntry]
 
-proc addU16(A: var ByteSeq, v: uint16) {.role: dataWriter,
-    tag: "tls|write".} =
-  A.add(byte(v shr 8))
-  A.add(byte(v))
-
 proc addU24(A: var ByteSeq, v: int) {.role: dataWriter,
     tag: "tls|write".} =
   if v < 0 or v > 0x00ff_ffff:
     raise newException(ValueError, "TLS uint24 value is invalid")
-  A.add(byte(v shr 16))
-  A.add(byte(v shr 8))
-  A.add(byte(v))
+  appendU24Be(A, uint32(v))
 
 proc readU16(A: openArray[byte], o: int, v: var int): bool {.role: parser,
     tag: "tls|read".} =
@@ -55,12 +48,12 @@ proc encodeTls13EncryptedExtensions*(alpn: string = ""): ByteSeq {.
     while i < alpn.len:
       list.add(byte(ord(alpn[i])))
       i = i + 1
-    addU16(value, uint16(list.len))
+    appendU16Be(value, uint16(list.len))
     value.add(list)
-    addU16(extensions, 16'u16)
-    addU16(extensions, uint16(value.len))
+    appendU16Be(extensions, 16'u16)
+    appendU16Be(extensions, uint16(value.len))
     extensions.add(value)
-  addU16(body, uint16(extensions.len))
+  appendU16Be(body, uint16(extensions.len))
   body.add(extensions)
   result = encodeTls13Handshake(Tls13Handshake(
     messageType: thtEncryptedExtensions, body: body))
@@ -119,7 +112,7 @@ proc encodeTls13Certificate*(C: Tls13CertificateMessage): ByteSeq {.
       raise newException(ValueError, "TLS certificate entry is empty")
     addU24(list, C.entries[i].certificateDer.len)
     list.add(C.entries[i].certificateDer)
-    addU16(list, 0'u16)
+    appendU16Be(list, 0'u16)
     i = i + 1
   body.add(byte(C.requestContext.len))
   body.add(C.requestContext)
@@ -181,8 +174,8 @@ proc encodeTls13CertificateVerify*(signature: openArray[byte],
     raise newException(ValueError, "TLS Ed25519 signature must be 64 bytes")
   if signature.len == 0 or signature.len > 65535:
     raise newException(ValueError, "TLS CertificateVerify signature length is invalid")
-  addU16(body, scheme)
-  addU16(body, uint16(signature.len))
+  appendU16Be(body, scheme)
+  appendU16Be(body, uint16(signature.len))
   body.add(signature)
   result = encodeTls13Handshake(Tls13Handshake(
     messageType: thtCertificateVerify, body: body))

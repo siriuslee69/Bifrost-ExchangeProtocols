@@ -83,8 +83,8 @@ proc decodeDacShard*(kind: DacShardKind, A: openArray[uint8]): DacShard {.
   result.index = r.takeU16(A)
   case kind
   of dskData: result.offset = r.takeU32(A)
-  of dskParity: result.repairMode = dacRepairModeFromId(r.takeU8(A))
-  of dskRepair: result.source = dacRepairSourceFromId(r.takeU8(A))
+  of dskParity: result.repairMode = dacFromId[DacRepairMode](r.takeU8(A))
+  of dskRepair: result.source = dacFromId[DacRepairSource](r.takeU8(A))
   result.payload = r.takeFixed(A, A.len - r.pos)
   if kind == dskParity and result.repairMode == drmNone:
     raise newException(ValueError, "DAC parity shard must declare a repair mode")

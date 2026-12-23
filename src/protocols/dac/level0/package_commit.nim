@@ -54,4 +54,4 @@ proc decodeDacPackageCommit*(A: openArray[uint8]): DacPackageCommit {.role: pars
     digest[i] = A[8 + i]
     i = i + 1
   result = initDacPackageCommit(readU64Le(A, 0), digest, readU16Le(A, 40),
-    readU16Le(A, 42), dacCommitStatusFromId(A[44]))
+    readU16Le(A, 42), dacFromId[DacCommitStatus](A[44]))

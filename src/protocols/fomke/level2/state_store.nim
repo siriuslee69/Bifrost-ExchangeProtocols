@@ -103,32 +103,6 @@ proc replaceCheckpointSlot(path: string, A: openArray[uint8]) {.
     removeFile(path)
   moveFile(temporary, path)
 
-proc readCheckpointU16(A: openArray[uint8], offset: int): uint16 {.
-    role: parser, tag: "fomke|parsing".} =
-  ## A/offset: little-endian u16 inside the fixed envelope header.
-  if offset < 0 or offset > A.len - 2:
-    raise newException(ValueError, "FOMKE checkpoint u16 is truncated")
-  result = uint16(A[offset]) or (uint16(A[offset + 1]) shl 8)
-
-proc readCheckpointU32(A: openArray[uint8], offset: int): uint32 {.
-    role: parser, tag: "fomke|parsing".} =
-  ## A/offset: little-endian u32 inside the fixed envelope header.
-  if offset < 0 or offset > A.len - 4:
-    raise newException(ValueError, "FOMKE checkpoint u32 is truncated")
-  result = uint32(A[offset]) or (uint32(A[offset + 1]) shl 8) or
-    (uint32(A[offset + 2]) shl 16) or (uint32(A[offset + 3]) shl 24)
-
-proc readCheckpointU64(A: openArray[uint8], offset: int): uint64 {.
-    role: parser, tag: "fomke|parsing".} =
-  ## A/offset: little-endian u64 inside the fixed envelope header.
-  var
-    i: int = 0
-  if offset < 0 or offset > A.len - 8:
-    raise newException(ValueError, "FOMKE checkpoint u64 is truncated")
-  while i < 8:
-    result = result or (uint64(A[offset + i]) shl (8 * i))
-    i = i + 1
-
 proc encodeCheckpointEnvelope(counter: uint64, nonce: openArray[uint8],
     sealed: AmeProtectedMessage): ByteSeq {.role: dataWriter,
     tag: "codecBoundary|cryptoBoundary|fomke|write".} =
@@ -165,10 +139,10 @@ proc decodeCheckpointEnvelope(A: openArray[uint8], nonceLen,
       A.len > fomkeCheckpointEnvelopeMaxBytes or A[0 .. 3] !=
       fomkeCheckpointMagic:
     raise newException(ValueError, "FOMKE checkpoint identity is invalid")
-  if readCheckpointU16(A, 4) != fomkeCheckpointVersion:
+  if readU16Le(A, 4) != fomkeCheckpointVersion:
     raise newException(ValueError, "FOMKE checkpoint version mismatch")
-  result.counter = readCheckpointU64(A, 6)
-  cipherLen = checkedAmeWireLen(readCheckpointU32(A, 14),
+  result.counter = readU64Le(A, 6)
+  cipherLen = checkedAmeWireLen(readU32Le(A, 14),
     fomkeMaxStateBytes, "FOMKE checkpoint ciphertext")
   if result.counter == 0'u64 or A.len != offset + nonceLen +
       tagLen + cipherLen:

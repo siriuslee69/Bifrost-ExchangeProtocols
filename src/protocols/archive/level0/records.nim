@@ -46,17 +46,6 @@ import ../../byte_codec
 import runePragmas
 import var_invariants
 
-proc readArchiveU16(A: openArray[uint8], o: int): uint16 {.role: parser,
-    inline, needs: o >= 0 and o + 2 <= A.len.} =
-  ## A/o: two bytes at o, little-endian.
-  result = uint16(A[o]) or (uint16(A[o + 1]) shl 8)
-
-proc readArchiveU32(A: openArray[uint8], o: int): uint32 {.role: parser,
-    inline, needs: o >= 0 and o + 4 <= A.len.} =
-  ## A/o: four bytes at o, little-endian.
-  result = uint32(A[o]) or (uint32(A[o + 1]) shl 8) or
-    (uint32(A[o + 2]) shl 16) or (uint32(A[o + 3]) shl 24)
-
 proc encodeArchiveSettings*(S: ArchivePasswordSettings): ByteSeq {.
     role: dataWriter, tag: "archive|wire",
     gives: result.len == archiveSettingsBytes.} =
@@ -74,8 +63,8 @@ proc decodeArchiveSettings*(A: openArray[uint8]): ArchivePasswordSettings {.
   ## A: exactly 42 bytes (Def. 1). Raises on anything else.
   if A.len != archiveSettingsBytes or A[0] != archiveRecordVersion:
     raise newException(ValueError, "archive settings are malformed")
-  result.memoryKiB = readArchiveU32(A, 1)
-  result.passes = readArchiveU32(A, 5)
+  result.memoryKiB = readU32Le(A, 1)
+  result.passes = readU32Le(A, 5)
   result.parallelism = A[9]
   result.userSalt = @(A.toOpenArray(10, 41))
 
@@ -96,7 +85,7 @@ proc archiveRecordNum*(A: openArray[uint8]): uint16 {.role: parser,
   if A.len < archiveRecordHeaderBytes + archiveRecordTagBytes or
       A[0] != archiveRecordVersion:
     raise newException(ValueError, "archive record is malformed")
-  result = readArchiveU16(A, 1)
+  result = readU16Le(A, 1)
 
 proc encodeArchivePosition*(P: ArchivePosition): ByteSeq {.role: dataWriter,
     tag: "archive|wire", gives: result.len == archivePositionBytes.} =
@@ -111,10 +100,10 @@ proc decodeArchivePosition*(A: openArray[uint8]): ArchivePosition {.
   ## A: exactly 12 bytes (Def. 4).
   if A.len != archivePositionBytes:
     raise newException(ValueError, "archive position must be 12 bytes")
-  result.lane = readArchiveU32(A, 0)
-  result.gen = readArchiveU16(A, 4)
-  result.epoch = readArchiveU32(A, 6)
-  result.index = readArchiveU16(A, 10)
+  result.lane = readU32Le(A, 0)
+  result.gen = readU16Le(A, 4)
+  result.epoch = readU32Le(A, 6)
+  result.index = readU16Le(A, 10)
 
 proc encodeArchiveLogHeader*(P: ArchivePosition,
     salt: openArray[uint8]): ByteSeq {.role: dataWriter, tag: "archive|wire",
@@ -135,10 +124,10 @@ proc decodeArchiveLogRecord*(A: openArray[uint8],
   ## The tag length is never read from the record itself.
   if A.len < archiveLogHeaderBytes + tagLen or A[0] != archiveRecordVersion:
     raise newException(ValueError, "archive log record is malformed")
-  result.position.gen = readArchiveU16(A, 1)
-  result.position.lane = readArchiveU32(A, 3)
-  result.position.epoch = readArchiveU32(A, 7)
-  result.position.index = readArchiveU16(A, 11)
+  result.position.gen = readU16Le(A, 1)
+  result.position.lane = readU32Le(A, 3)
+  result.position.epoch = readU32Le(A, 7)
+  result.position.index = readU16Le(A, 11)
   result.salt = @(A.toOpenArray(13, 28))
   result.tag = @(A.toOpenArray(29, 29 + tagLen - 1))
   result.ciphertext = @(A.toOpenArray(29 + tagLen, A.len - 1))
@@ -149,7 +138,7 @@ proc archiveLogGen*(A: openArray[uint8]): uint16 {.role: parser,
   ## can pick the space secret of that generation first.
   if A.len < archiveLogHeaderBytes or A[0] != archiveRecordVersion:
     raise newException(ValueError, "archive log record is malformed")
-  result = readArchiveU16(A, 1)
+  result = readU16Le(A, 1)
 
 proc nextArchivePosition*(P: ArchivePosition,
     epochSize: uint16): ArchivePosition {.role: math, tag: "archive",

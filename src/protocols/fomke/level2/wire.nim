@@ -67,25 +67,6 @@ proc validateFomkeUpgradeShape(c: FomkeUpgradeCommit) {.role: parser,
         "FOMKE unselected upgrade generation is present")
     i = i + 1
 
-proc readFomkeU32(A: openArray[uint8], offset: int): uint32 {.role: parser,
-    tag: "fomke|parsing".} =
-  ## A/offset: source and little-endian u32 position.
-  if offset < 0 or offset > A.len - 4:
-    raise newException(ValueError, "FOMKE u32 is truncated")
-  result = uint32(A[offset]) or (uint32(A[offset + 1]) shl 8) or
-    (uint32(A[offset + 2]) shl 16) or (uint32(A[offset + 3]) shl 24)
-
-proc readFomkeU64(A: openArray[uint8], offset: int): uint64 {.role: parser,
-    tag: "fomke|parsing".} =
-  ## A/offset: source and little-endian u64 position.
-  var
-    i: int = 0
-  if offset < 0 or offset > A.len - 8:
-    raise newException(ValueError, "FOMKE u64 is truncated")
-  while i < 8:
-    result = result or (uint64(A[offset + i]) shl (8 * i))
-    i = i + 1
-
 proc fomkeLaneFromByte(v: uint8): FomkeLane {.role: parser,
     tag: "fomke|parsing".} =
   ## v: stable lane identifier.
@@ -130,8 +111,8 @@ proc decodeFomkeMessage*(A: openArray[uint8],
     raise newException(ValueError, "FOMKE message length mismatch")
   if uint64(A.len - fomkeHeaderLen - n) > uint64(fomkeMaxCiphertextBytes):
     raise newException(ValueError, "FOMKE ciphertext length exceeds its limit")
-  result.epoch = readFomkeU32(A, 0)
-  result.index = readFomkeU64(A, 4)
+  result.epoch = readU32Le(A, 0)
+  result.index = readU64Le(A, 4)
   result.senderLane = fomkeLaneFromByte(A[12])
   result.tagLen = tagLen
   if result.epoch == 0'u32:
@@ -183,10 +164,10 @@ proc decodeFomkeUpgradeCommit*(A: openArray[uint8]): FomkeUpgradeCommit {.
     raise newException(ValueError, "FOMKE upgrade identity mismatch")
   if A[3] != fomkeUpgradeVersion:
     raise newException(ValueError, "FOMKE upgrade version mismatch")
-  result.requestId = readFomkeU32(A, 4)
-  result.baseEpoch = readFomkeU32(A, 8)
-  result.targetEpoch = readFomkeU32(A, 12)
-  result.targetTier.tierId = readFomkeU32(A, 16)
+  result.requestId = readU32Le(A, 4)
+  result.baseEpoch = readU32Le(A, 8)
+  result.targetEpoch = readU32Le(A, 12)
+  result.targetTier.tierId = readU32Le(A, 16)
   result.targetTier.masks[afKem] = A[20]
   result.targetTier.masks[afCipher] = A[21]
   result.targetTier.masks[afMac] = A[22]
@@ -194,10 +175,10 @@ proc decodeFomkeUpgradeCommit*(A: openArray[uint8]): FomkeUpgradeCommit {.
   result.targetTier.masks[afSignature] = A[24]
   result.targetTier.masks[afKdf] = A[25]
   result.exchangeMask = A[26]
-  result.lane1Index = readFomkeU64(A, 27)
-  result.lane2Index = readFomkeU64(A, 35)
+  result.lane1Index = readU64Le(A, 27)
+  result.lane2Index = readU64Le(A, 35)
   while i < ameMaxAlgorithmSlots:
-    result.generations[i] = readFomkeU32(A, offset)
+    result.generations[i] = readU32Le(A, offset)
     offset = offset + 4
     i = i + 1
   tagLen = int(A[offset])

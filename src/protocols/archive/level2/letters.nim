@@ -121,11 +121,6 @@ proc encodeArchivePrekeyPublic*(P: ArchivePrekeyPublic): ByteSeq {.
   for k in P.publicKeys:
     appendSizedArchive(result, k)
 
-proc readU32Archive(A: openArray[uint8], o: int): uint32 {.role: parser, inline.} =
-  ## A/o: four bytes at o, little-endian. The caller checked there are four.
-  result = uint32(A[o]) or (uint32(A[o + 1]) shl 8) or
-    (uint32(A[o + 2]) shl 16) or (uint32(A[o + 3]) shl 24)
-
 proc decodeArchivePrekeyPublic*(A: openArray[uint8]): ArchivePrekeyPublic {.
     role: parser, tag: "archive|wire".} =
   ## A: as encoded. Raises on anything malformed.
@@ -134,7 +129,7 @@ proc decodeArchivePrekeyPublic*(A: openArray[uint8]): ArchivePrekeyPublic {.
     i: int = 0
   if A.len < 5 or int(A[4]) != int(archiveContactKems.length):
     raise newException(ValueError, "archive prekey has the wrong shape")
-  result.id = readU32Archive(A, 0)
+  result.id = readU32Le(A, 0)
   while i < int(A[4]):
     result.publicKeys.add(takeSizedArchive(A, o))
     i = i + 1
@@ -160,7 +155,7 @@ proc decodeArchivePrekey*(A: openArray[uint8]): ArchivePrekey {.role: parser,
     k: AmeKeypair = default(AmeKeypair)
   if A.len < 5 or int(A[4]) != int(archiveContactKems.length):
     raise newException(ValueError, "archive prekey has the wrong shape")
-  result.id = readU32Archive(A, 0)
+  result.id = readU32Le(A, 0)
   while i < int(A[4]):
     k.publicKey = takeSizedArchive(A, o)
     k.secretKey = takeSizedArchive(A, o)
@@ -226,7 +221,7 @@ proc archiveLetterPrekeyId*(A: openArray[uint8]): tuple[ok: bool, id: uint32] {.
   ## A: a letter. Which prekey it needs, before anything is opened.
   if A.len < 6 or A[0] != archiveRecordVersion:
     return
-  result = (true, readU32Archive(A, 1))
+  result = (true, readU32Le(A, 1))
 
 proc readLetterEnvelopes(A: openArray[uint8], o: var int): seq[AmeKemEnvelope] {.
     role: parser.} =

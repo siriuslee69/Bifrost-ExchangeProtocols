@@ -76,5 +76,5 @@ proc decodeDacRepairHint*(A: openArray[uint8]): DacRepairHint {.role: parser.} =
   gapLen = A.len - dacRepairHintFixedLen
   result = initDacRepairHint(readU64Le(A, 0), readU32Le(A, 8),
     readU16Le(A, 12), readU16Le(A, 14), readU16Le(A, 16),
-    copySpan(A, 18, gapLen, "DAC body"), dacRepairModeFromId(A[18 + gapLen]),
-    dacRepairReasonFromId(A[19 + gapLen]))
+    copySpan(A, 18, gapLen, "DAC body"), dacFromId[DacRepairMode](A[18 + gapLen]),
+    dacFromId[DacRepairReason](A[19 + gapLen]))

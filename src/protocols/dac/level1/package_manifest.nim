@@ -110,12 +110,12 @@ proc decodeDacPackageManifest*(A: openArray[uint8]): DacPackageManifest {.role: 
     digest[i] = A[18 + i]
     i = i + 1
   result.packageId = readU64Le(A, 0)
-  result.transferClass = dacTransferClassFromId(A[8])
+  result.transferClass = dacFromId[DacTransferClass](A[8])
   result.chunkBytes = readU16Le(A, 9)
   result.dataCount = readU16Le(A, 11)
   result.parityCount = readU16Le(A, 13)
   result.groupSize = readU16Le(A, 15)
-  result.repairMode = dacRepairModeFromId(A[17])
+  result.repairMode = dacFromId[DacRepairMode](A[17])
   result.digest = digest
   result.totalLen = readU64Le(A, 50)
   result.nameLen = A[58]

@@ -11,13 +11,13 @@ const
   tls13RecordHeaderLen* = 5
   tls13HandshakeHeaderLen* = 4
 
-proc appendU16Be(A: var ByteSeq, v: uint16) {.role: dataWriter,
+proc appendU16Be*(A: var ByteSeq, v: uint16) {.role: dataWriter,
     tag: "tls|write".} =
   ## A/v: destination and big-endian integer.
   A.add(byte(v shr 8))
   A.add(byte(v))
 
-proc appendU24Be(A: var ByteSeq, v: uint32) {.role: dataWriter,
+proc appendU24Be*(A: var ByteSeq, v: uint32) {.role: dataWriter,
     tag: "tls|write".} =
   ## A/v: destination and 24-bit big-endian integer.
   A.add(byte(v shr 16))

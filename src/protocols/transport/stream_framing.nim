@@ -11,14 +11,6 @@ const
   defaultStreamFrameBytes* = 16_777_216'u32
   streamFrameHeaderLen* = 4
 
-proc readStreamU32(A: openArray[uint8], offset: int): uint32 {.role: parser.} =
-  ## A: source byte buffer.
-  ## offset: first length byte.
-  if offset < 0 or offset > A.len - streamFrameHeaderLen:
-    raise newException(ValueError, "stream frame length header is incomplete")
-  result = uint32(A[offset]) or (uint32(A[offset + 1]) shl 8) or
-    (uint32(A[offset + 2]) shl 16) or (uint32(A[offset + 3]) shl 24)
-
 proc copyStreamSpan(A: openArray[uint8], offset, count: int): ByteSeq {.role: helper.} =
   ## A: source byte buffer.
   ## offset/count: span to copy.
@@ -55,7 +47,7 @@ proc decodeProtocolStreamFrame*(A: openArray[uint8],
     result.needMore = true
     result.err = "need stream frame length"
     return
-  n = readStreamU32(A, 0)
+  n = readU32Le(A, 0)
   if n > maxFrameBytes:
     result.ok = false
     result.needMore = false

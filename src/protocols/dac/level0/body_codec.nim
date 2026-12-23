@@ -30,10 +30,11 @@ proc rangeIsZero*(A: openArray[uint8], offset, count: int): bool {.role: parser.
       return false
     i = i + 1
 
-proc dacEnumFromId[T: enum](id: uint8, what: string): T {.role: parser,
+proc dacFromId*[T: enum](id: uint8): T {.role: parser,
     inline.} =
   ## id: the raw byte off the wire.
-  ## what: the field's name, used only to word the refusal.
+  ##
+  ##   dacFromId[DacRepairMode](A[17])
   ##
   ## Every DAC enum below is uint8-backed and numbered from 0x00 upward with
   ## no gaps, so the byte IS the ordinal and no lookup table is needed:
@@ -47,25 +48,5 @@ proc dacEnumFromId[T: enum](id: uint8, what: string): T {.role: parser,
   ## own. Giving one an explicit non-contiguous value would break that, which
   ## is why the enums state every value rather than leaving them implicit.
   if id > uint8(ord(high(T))):
-    raise newException(ValueError, "DAC " & what & " id mismatch")
+    raise newException(ValueError, "DAC byte is no " & $T)
   result = T(id)
-
-proc dacTransferClassFromId*(id: uint8): DacTransferClass {.role: parser.} =
-  ## id: raw DAC transfer class byte.
-  result = dacEnumFromId[DacTransferClass](id, "transfer class")
-
-proc dacRepairModeFromId*(id: uint8): DacRepairMode {.role: parser.} =
-  ## id: raw DAC repair mode byte.
-  result = dacEnumFromId[DacRepairMode](id, "repair mode")
-
-proc dacRepairReasonFromId*(id: uint8): DacRepairReason {.role: parser.} =
-  ## id: raw DAC repair reason byte.
-  result = dacEnumFromId[DacRepairReason](id, "repair reason")
-
-proc dacRepairSourceFromId*(id: uint8): DacRepairSource {.role: parser.} =
-  ## id: raw DAC repair source byte.
-  result = dacEnumFromId[DacRepairSource](id, "repair source")
-
-proc dacCommitStatusFromId*(id: uint8): DacCommitStatus {.role: parser.} =
-  ## id: raw DAC commit status byte.
-  result = dacEnumFromId[DacCommitStatus](id, "commit status")

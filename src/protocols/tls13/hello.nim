@@ -109,21 +109,16 @@ proc addAscii(A: var ByteSeq, s: string) {.role: dataWriter,
     A.add(byte(ord(s[i])))
     i = i + 1
 
-proc addU16(A: var ByteSeq, v: uint16) {.role: dataWriter,
-    tag: "tls|write".} =
-  A.add(byte(v shr 8))
-  A.add(byte(v))
-
 proc addVector16(A: var ByteSeq, B: openArray[byte]) {.
     role: dataWriter, tag: "tls|write".} =
   if B.len > 65535:
     raise newException(ValueError, "TLS vector exceeds uint16 length")
-  addU16(A, uint16(B.len))
+  appendU16Be(A, uint16(B.len))
   A.add(B)
 
 proc addExtension(A: var ByteSeq, kind: uint16, B: openArray[byte]) {.
     role: dataWriter, tag: "tls|write".} =
-  addU16(A, kind)
+  appendU16Be(A, kind)
   addVector16(A, B)
 
 proc addAlpnExtension(E: var ByteSeq, P: openArray[string]) {.
@@ -161,7 +156,7 @@ proc addSniExtension(E: var ByteSeq, host: string) {.role: dataWriter,
     V: ByteSeq = @[]
   if not validHelloHost(host):
     raise newException(ValueError, "TLS SNI hostname is invalid")
-  addU16(N, uint16(host.len))
+  appendU16Be(N, uint16(host.len))
   addAscii(N, host.toLowerAscii())
   addVector16(V, N)
   addExtension(E, extServerName, V)
@@ -178,14 +173,14 @@ proc buildClientExtensions(H: Tls13ClientHello): ByteSeq {.
   if H.serverName.len > 0:
     addSniExtension(E, H.serverName)
   V = @[]
-  addU16(V, 2'u16)
-  addU16(V, tls13GroupX25519)
+  appendU16Be(V, 2'u16)
+  appendU16Be(V, tls13GroupX25519)
   addExtension(E, extSupportedGroups, V)
   V = @[]
-  addU16(V, uint16(2 * tls13SupportedSignatureSchemes.len))
+  appendU16Be(V, uint16(2 * tls13SupportedSignatureSchemes.len))
   i = 0
   while i < tls13SupportedSignatureSchemes.len:
-    addU16(V, tls13SupportedSignatureSchemes[i])
+    appendU16Be(V, tls13SupportedSignatureSchemes[i])
     i = i + 1
   addExtension(E, extSignatureAlgorithms, V)
   if H.alpn.len > 0:
@@ -197,7 +192,7 @@ proc buildClientExtensions(H: Tls13ClientHello): ByteSeq {.
   if H.x25519PublicKey.len != 32:
     raise newException(ValueError, "TLS X25519 ClientHello key share must be 32 bytes")
   N = @[]
-  addU16(N, tls13GroupX25519)
+  appendU16Be(N, tls13GroupX25519)
   addVector16(N, H.x25519PublicKey)
   V = @[]
   addVector16(V, N)
@@ -212,14 +207,14 @@ proc encodeTls13ClientHello*(H: Tls13ClientHello): ByteSeq {.role: dataWriter,
     i: int = 0
   if H.legacySessionId.len > 32:
     raise newException(ValueError, "TLS legacy session id exceeds 32 bytes")
-  addU16(result, tls13LegacyHelloVersion)
+  appendU16Be(result, tls13LegacyHelloVersion)
   while i < H.random.len:
     result.add(H.random[i])
     i = i + 1
   result.add(byte(H.legacySessionId.len))
   result.add(H.legacySessionId)
-  addU16(result, 2'u16)
-  addU16(result, tls13SuiteChaCha20Poly1305Sha256)
+  appendU16Be(result, 2'u16)
+  appendU16Be(result, tls13SuiteChaCha20Poly1305Sha256)
   result.add(1'u8)
   result.add(0'u8)
   addVector16(result, E)
@@ -231,7 +226,7 @@ proc buildServerExtensions(H: Tls13ServerHello): ByteSeq {.
   if H.x25519PublicKey.len != 32:
     raise newException(ValueError, "TLS X25519 ServerHello key share must be 32 bytes")
   V = @[]
-  addU16(V, tls13GroupX25519)
+  appendU16Be(V, tls13GroupX25519)
   addVector16(V, H.x25519PublicKey)
   addExtension(result, extKeyShare, V)
 
@@ -243,13 +238,13 @@ proc encodeTls13ServerHello*(H: Tls13ServerHello): ByteSeq {.role: dataWriter,
     i: int = 0
   if H.legacySessionId.len > 32:
     raise newException(ValueError, "TLS legacy session id exceeds 32 bytes")
-  addU16(result, tls13LegacyHelloVersion)
+  appendU16Be(result, tls13LegacyHelloVersion)
   while i < H.random.len:
     result.add(H.random[i])
     i = i + 1
   result.add(byte(H.legacySessionId.len))
   result.add(H.legacySessionId)
-  addU16(result, tls13SuiteChaCha20Poly1305Sha256)
+  appendU16Be(result, tls13SuiteChaCha20Poly1305Sha256)
   result.add(0'u8)
   addVector16(result, E)
 

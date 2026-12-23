@@ -205,17 +205,6 @@ proc deriveXhkdfSequentialBlock(base: openArray[uint8], blockIndex: uint64,
     round = round + 1'u32
   result = state
 
-proc readXhkdfU64(A: openArray[uint8]): uint64 {.role: parser,
-    tag: "fomke|kdf".} =
-  ## A: at least eight bytes interpreted as little-endian u64.
-  var
-    i: int = 0
-  if A.len < 8:
-    raise newException(ValueError, "XHKDF address block is too short")
-  while i < 8:
-    result = result or (uint64(A[i]) shl (8 * i))
-    i = i + 1
-
 proc xhkdfMemoryAddress(base: openArray[uint8], pass, position,
     count: uint32): int {.role: parser, tag: "fomke|kdf".} =
   ## base/pass/position/count: public-shape address schedule for memory mixing.
@@ -229,7 +218,7 @@ proc xhkdfMemoryAddress(base: openArray[uint8], pass, position,
   appendU32Le(seed, uint32(base.len))
   appendU32Le(seed, uint32(base.len))
   digest = tyr_blake3.blake3Hash(seed, 8)
-  result = int(readXhkdfU64(digest) mod uint64(count))
+  result = int(readU64Le(digest, 0) mod uint64(count))
   secureClearAmeBytes(digest)
 
 proc fillXhkdfMemory(base: openArray[uint8], count: uint32,
