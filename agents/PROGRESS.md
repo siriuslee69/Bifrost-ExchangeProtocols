@@ -1,4 +1,27 @@
-Commit Message: Handshake shards go out ten at a time, not one per millisecond
+Commit Message: AME against TLS 1.3, measured; Tyr's faster curves and HQC
+
+## 2026-12-24 AME against TLS 1.3
+
+`nimble benchVsTls` runs full handshakes and messages of AME and of OpenSSL over the same TCP
+sockets, vector code and plain code. The tables and what is not equal: docs/benchmarks.md.
+
+```text
+  vector code                             before     now      TLS 1.3
+  --------------------------------------  ---------  -------  -------
+  handshake X25519 | Ed25519              2.59 ms    0.26 ms  0.35 ms
+  handshake with HQC-5 in it              88 ms      9.0 ms   -
+  the default (Falcon-512 in it)          7.61 ms    5.4 ms   -
+```
+
+On an open connection a question of 100 bytes and its answer take 40 us with AME, 10 us with TLS.
+
+- `sendAtOnce` (transport/tcp_ops.nim): before it, every handshake waited 41 to 46 ms more, because TCP
+  held small frames back until the other side had answered (Nagle's rule).
+
+- `readExactSocket` (transport/socket_read.nim): a frame is read straight into its own memory.
+- Ciphers have an in-place form (`ameCipherXorInPlace`); a package is copied once, not four times.
+- `copySpan(A, offset, count, label)` is the one checked way to cut bytes out.
+- Checked: all 85 test files; the comparison itself in both builds.
 
 ## 2026-12-24 Handshake shards in bursts
 

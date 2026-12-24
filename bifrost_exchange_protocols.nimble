@@ -495,6 +495,18 @@ task benchmarks, "Run the committed protocol benchmark harness":
 task benchRelay, "Time how long the relays hold a datagram: relaySuperFastUDP against relayFastExtraFrame":
   runNim("c", "evaluation/benchmarks/bench_relay_forward.nim", @["-d:release", "-r"])
 
+task benchVsTls, "AME handshakes and messages against OpenSSL's TLS 1.3: vector code, then plain code":
+  delEnv("OPENSSL_ia32cap")
+  runNim("c", "evaluation/benchmarks/vs_tls/bench_vs_tls.nim", @[
+    "-d:release", "--threads:on", "-d:tyrSimd=native", "-r"
+  ])
+  # tells OpenSSL that this processor has no vector instructions
+  putEnv("OPENSSL_ia32cap", "~0xffffffffffffffff:~0xffffffffffffffff")
+  runNim("c", "evaluation/benchmarks/vs_tls/bench_vs_tls.nim", @[
+    "-d:release", "--threads:on", "-d:tyrSimd=scalar", "-d:tyrNoCpuWays", "-r"
+  ])
+  delEnv("OPENSSL_ia32cap")
+
 task benchLowMem, "Build each tiny-device profile, measure flash/heap/stack, update README":
   runNim("c", "evaluation/benchmarks/lowmem/bench_lowmem_sizes.nim", @["-r"])
 

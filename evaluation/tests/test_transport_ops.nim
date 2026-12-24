@@ -287,6 +287,55 @@ suite "transport ops":
     check recvRes.ok
     check recvRes.value == payload
 
+  # {.testKind: tkEdgeCase, covers: "readExactSocket".}
+  test "a frame that comes in pieces is put together; one that breaks off is refused":
+    var
+      listener: Socket = listenTcp(initTransportAddress("127.0.0.1", 0'u16))
+      clientSock: Socket = nil
+      serverSock: Socket = nil
+      recvRes: Answer[ByteSeq] = default(Answer[ByteSeq])
+      started: float = 0.0
+    defer:
+      listener.close()
+    clientSock = connectTcp(initTransportAddress("127.0.0.1",
+      uint16(listener.getLocalAddr()[1])), 4000)
+    serverSock = acceptTcpClient(listener)
+    defer:
+      serverSock.close()
+
+    # the length in two halves, then the body
+    clientSock.send("\x03\x00")
+    clientSock.send("\x00\x00ab")
+    clientSock.send("c")
+    recvRes = recvTcpFrame(serverSock, 4000)
+    check recvRes.ok
+    check recvRes.value == @[byte 'a', byte 'b', byte 'c']
+
+    # a frame of no bytes is a frame
+    clientSock.send("\x00\x00\x00\x00")
+    recvRes = recvTcpFrame(serverSock, 4000)
+    check recvRes.ok
+    check recvRes.value.len == 0
+
+    # one that says it is longer than allowed is refused by its length alone
+    clientSock.send("\xff\xff\xff\xff")
+    recvRes = recvTcpFrame(serverSock, 4000, 100)
+    check not recvRes.ok
+    check recvRes.err.contains("exceeds maximum")
+
+    # 100 bytes promised, 10 sent: first the time runs out, then the peer is gone
+    clientSock.send("\x64\x00\x00\x00" & repeat('x', 10))
+    started = epochTime()
+    recvRes = recvTcpFrame(serverSock, 60)
+    check not recvRes.ok
+    check recvRes.err.contains("timed out")
+    check epochTime() - started < 2.0
+    clientSock.send("\x64\x00\x00\x00" & repeat('x', 10))
+    clientSock.close()
+    recvRes = recvTcpFrame(serverSock, 4000)
+    check not recvRes.ok
+    check recvRes.err.contains("closed")
+
   # {.testKind: tkEdgeCase, covers: "acceptTcpClient", pins: "accept waited forever for a client that never came".}
   test "acceptTcpClient gives up after its timeout when nobody connects":
     var

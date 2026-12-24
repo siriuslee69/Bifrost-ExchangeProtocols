@@ -3211,6 +3211,7 @@ Each protocol folder has its own `README.md` with one line per file.
 | Run examples | `nimble examples` |
 | Run the relay examples | `nimble exampleRelayFast`, `nimble exampleRelaySlow` |
 | Run benchmarks | `nimble benchmarks` |
+| Compare AME with TLS 1.3 (OpenSSL) | `nimble benchVsTls` |
 | Soak AME+DAC over real sockets | `nimble soak` |
 | Run AVX2 server benchmarks | `nimble benchmarksServerSimd` |
 | Test native TLS | `nimble testNativeTls` |

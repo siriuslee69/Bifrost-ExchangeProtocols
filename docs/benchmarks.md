@@ -181,3 +181,76 @@ runs differ by about 20 ns):
 Reading it: while nothing is congested the list adds nothing that rises above
 the noise. While congested it adds roughly 10 to 45 ns per datagram, which is
 small beside the ~1300 ns the extra-frame relay needs.
+
+## AME against TLS 1.3 (OpenSSL)
+
+What do the extra key exchanges of AME cost, next to an ordinary `https://` connection?
+
+```sh
+nimble benchVsTls        # both builds: vector code, then plain code
+```
+
+Both sides do the same work over TCP on one machine: a new connection, one full handshake, a
+certificate checked on BOTH sides, a question of 100 bytes, an answer of 1 KiB.
+
+- Def. 1 (handshake): from "TCP is connected" to "both sides have the keys".
+- Def. 2 (first answer): the handshake, the question and the answer. A visitor waits this long.
+- Def. 3 (vector code): the program uses instructions that work on many numbers at once.
+  Plain code does without them.
+
+Middle values in milliseconds, 2026-12-24, i9-13900K, pinned to two fast cores, OpenSSL 3.5.9:
+
+```text
+  key exchange | signature                     vector code          plain code        bytes, both
+                                            handshake  answer   handshake  answer     directions
+  ----------------------------------------  ---------  ------   ---------  ------   ------------
+  X25519 | Ed25519                    TLS        0.35    0.52        0.37    0.55          2,536
+                                      AME        0.26    0.40        0.26    0.40          2,233
+  X25519 + ML-KEM-768 | Ed25519       TLS        0.44    0.61        0.47    0.64          4,800
+                                      AME        0.41    0.57        0.45    0.61          4,520
+  X25519 + ML-KEM-768 | ML-DSA-65     TLS        1.47    1.73        1.52    1.80         21,670
+                                      AME        0.77    0.99        0.94    1.21         21,340
+  P-384 + ML-KEM-1024 | ML-DSA-87     TLS        2.08    2.47        2.22    2.71         29,216
+  X25519 + ML-KEM-1024 | ML-DSA-87    AME        0.98    1.28        1.45    1.95         28,756
+```
+
+What each further key exchange adds (AME only, TLS has nothing like it):
+
+```text
+  X25519 + ML-KEM-768 | ML-DSA-65             0.77    0.99        0.94    1.21         21,340
+    … + FireSaber                             1.11    1.34        1.30    1.63         25,003
+    … + FireSaber + NTRU-821                  3.04    3.26        3.86    4.17         27,478
+    … + FireSaber + NTRU-821 + HQC-5          8.99    9.30       91.17   91.87         49,151
+  X25519 + FireSaber | Ed25519 + Falcon-512   5.36    5.64        5.21    5.49          9,468
+    (the default)
+```
+
+Most of the default's 5 ms is Falcon. Its signatures are small, which is why it is the default:
+the ML-DSA-65 row with the same number of key exchanges carries more than twice the bytes.
+
+On a connection that is already open TLS is the faster one:
+
+```text
+                                       question + answer           one way
+                                        vector     plain      vector       plain
+  ---------------------------------  ---------  --------  ----------  ----------
+  TLS  ChaCha20-Poly1305                 10 us     12 us  2,320 MB/s    696 MB/s
+  AME  ChaCha20 + Poly1305               40 us     42 us    542 MB/s    310 MB/s
+  TLS  AES-256-GCM                        9 us     24 us  2,843 MB/s    153 MB/s
+  AME  AES-CTR + Poly1305                42 us     53 us    609 MB/s    157 MB/s
+  AME  XChaCha20 + BLAKE3 (default)      44 us     47 us    764 MB/s    271 MB/s
+```
+
+AME makes a fresh key for every message and forgets the old one, so a stolen key opens no earlier
+message. That costs about 7 us per message at each end. TLS keeps one key for the connection.
+
+What is not equal, and which way it leans:
+
+- OpenSSL offers no group of X25519 with ML-KEM-1024. Its row uses P-384, which is slower: this
+  flatters AME in that row.
+- AES-256-GCM and AES-CTR + Poly1305 are two different locks on the same cipher.
+- "Plain" OpenSSL still runs hand-written assembly without vector instructions; ours is
+  compiled Nim. Its ML-KEM and ML-DSA have hardly any vector code in either build.
+- No web server is measured. The question and the answer stand in for an HTTP request.
+- There is no real network in between: a slow line adds its delay to both sides alike, and more
+  bytes cost more there.
