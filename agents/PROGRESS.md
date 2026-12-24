@@ -1,5 +1,28 @@
 Commit Message: HTTPS client: the request check and the request text are public
 
+## 2026-12-24 The cost of one frame
+
+Measured from Nebel: every AME frame cost about 110 us on each side, whatever its size.
+
+```text
+  where it went                          what it is now
+  -------------------------------------  ------------------------------------------------
+  key derivation, byte by byte           whole blocks (`appendBytes`), one purpose context;
+                                         a chain step 28 -> 14 us, a message 47 -> 25 us
+  the whole ratchet copied for each      only the chain (and, on arrival, the held keys)
+  seal and each arrival                  that the frame can change
+  the peer address looked up per send    remembered in the system's own form
+  64 KB made and wiped per arrival       one buffer per thread, only what came is copied
+  missing chunks counted after each      `DacPackageReceiver.missing`, a number
+  new threads for every file             Fylgia's crew (`threads/crew`), at most `tc` at once
+```
+
+The derived bytes are the same as before (compared before and after). New calls:
+`dacPackageManifestOf`, `dacPackageChunk`: a sender that cuts a chunk when it is asked for
+one, and makes no parity it never sends. `missingChunkCount(R)` is now `R.missing`.
+Checked: all 85 test files, testMinimalAme, testHandshakeFlags, testPresetLayout, testDacFlag,
+testDanger, testMitm, examples.
+
 ## 2026-12-24 One request, two ways to send it
 
 `requestProblem` and `encodeRequest` (http/level2/https_client.nim) are exported. Verdandi-VersionControl

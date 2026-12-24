@@ -5,14 +5,18 @@
 import tyr/helpers/secure_memory as tyr_secure_memory
 
 import ../../types
+import ../../byte_codec
 import var_invariants
 import runePragmas
 
 proc appendAmeLabel*(dst: var ByteSeq, label: string) {.role: dataWriter.} =
   ## dst: destination byte sequence.
   ## label: ASCII label bytes to append.
-  for ch in label:
-    dst.add(uint8(ord(ch)))
+  when nimvm:
+    for ch in label:
+      dst.add(uint8(ord(ch)))
+  else:
+    appendBytes(dst, label.toOpenArrayByte(0, label.len - 1))
 
 proc xorAmeInto*(dst: var ByteSeq, src: openArray[byte]) {.role: dataWriter.} =
   ## dst: destination byte sequence.

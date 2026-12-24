@@ -188,37 +188,97 @@ proc connectUdp*(a: TransportAddress, timeoutMs: int = 4000): Socket {.role: orc
     lastErr = "failed to connect UDP socket"
   raise newException(IOError, lastErr)
 
-proc sendUdpDatagram*(sock: Socket, bs: ByteSeq) {.role: orchestrator.} =
-  ## sendUdpDatagram: send UDP datagram.
-  var
-    body: string = ""
-  body = bytesToString(bs)
-  if body.len == 0:
-    return
-  writeAllSocket(sock, body)
+## ------------------------------ one datagram -----------------------------
+##
+## A server sends thousands of datagrams to the same few addresses. Two things are
+## therefore remembered per thread, and nothing else:
+##
+##   lastTarget   the address sent to last, already in the system's own form
+##   lastSource   the address heard from last, already as text
+##
+## Both are found again by comparing, so a wrong hit is not possible.
 
-proc sendUdpDatagram*(sock: Socket, a: TransportAddress, bs: ByteSeq) {.role: orchestrator.} =
-  ## sendUdpDatagram: send UDP datagram.
+type
+  UdpTarget {.role: memory, expectedCount: 1, lifeCycle: lcForever.} = object
+    ## host/port: as the caller wrote them; raw/n: the same for the system.
+    host: string
+    port: uint16
+    raw: Sockaddr_storage
+    n: SockLen
+
+  UdpSource {.role: memory, expectedCount: 1, lifeCycle: lcForever.} = object
+    raw: Sockaddr_storage
+    n: SockLen
+    remote: TransportAddress
+
+const
+  udpDatagramMax = 65_535
+    ## The longest datagram UDP can carry.
+
+var
+  lastTarget {.threadvar.}: UdpTarget
+  lastSource {.threadvar.}: UdpSource
+  inbound {.threadvar.}: array[udpDatagramMax, uint8]
+    ## Datagrams land here first; only what arrived is copied out.
+
+proc sendUdpDatagram*(sock: Socket, bs: ByteSeq) {.role: orchestrator.} =
+  ## sock/bs: one datagram on a connected socket.
+  if bs.len > 0:
+    writeAllSocket(sock, bytesToString(bs))
+
+proc sendByName(sock: Socket, a: TransportAddress, bs: ByteSeq) {.role: orchestrator.} =
+  ## sock/a/bs: a.host is a name. It is looked up, and each address tried in turn.
   var
-    body: string = ""
-    host: string = ""
-    targets: seq[HostTarget] = @[]
-    lastErr: string = ""
-  body = bytesToString(bs)
-  if body.len == 0:
-    return
-  host = normalizeHostLiteral(a.host)
-  targets = hostTargets(host, SOCK_DGRAM, IPPROTO_UDP)
-  for target in targets:
+    lastErr: string = "failed to send UDP datagram"
+  for target in hostTargets(normalizeHostLiteral(a.host), SOCK_DGRAM, IPPROTO_UDP):
     try:
-      sock.sendTo(target.host, Port(a.port), cstring(body), body.len,
+      sock.sendTo(target.host, Port(a.port), unsafeAddr bs[0], bs.len,
         target.domain)
       return
     except CatchableError as e:
       lastErr = e.msg
-  if lastErr.len == 0:
-    lastErr = "failed to send UDP datagram"
   raise newException(IOError, lastErr)
+
+proc aimAt(a: TransportAddress): bool {.role: actor.} =
+  ## a: made the `lastTarget`. False when a.host is a name, not a number.
+  var
+    host: string = ""
+  if lastTarget.n > 0.SockLen and lastTarget.port == a.port and
+      lastTarget.host == a.host:
+    return true
+  host = normalizeHostLiteral(a.host)
+  if not isIpAddress(host):
+    return false
+  toSockAddr(parseIpAddress(host), Port(a.port), lastTarget.raw, lastTarget.n)
+  lastTarget.host = a.host
+  lastTarget.port = a.port
+  result = true
+
+proc sendUdpDatagram*(sock: Socket, a: TransportAddress, bs: ByteSeq) {.role: orchestrator.} =
+  ## sock/a/bs: one datagram to one address.
+  var
+    sent: int = 0
+  if bs.len == 0:
+    return
+  if not aimAt(a):
+    sendByName(sock, a, bs)
+    return
+  sent = int(sendto(sock.getFd(), unsafeAddr bs[0], bs.len.cint, 0'i32,
+    cast[ptr SockAddr](addr lastTarget.raw), lastTarget.n))
+  if sent < 0:
+    raise newException(IOError, osErrorMsg(osLastError()))
+
+proc sourceText(raw: var Sockaddr_storage, n: SockLen): TransportAddress {.role: parser.} =
+  ## raw/n: where a datagram came from, as the system says it. An IPv4 sender on an
+  ## IPv6 socket comes back as plain "1.2.3.4": peers are looked up by this text.
+  var
+    port: uint16 = 0
+  if n == lastSource.n and equalMem(addr raw, addr lastSource.raw, int(n)):
+    return lastSource.remote
+  # the port sits at the same place in an IPv4 and an IPv6 address
+  port = nativesockets.ntohs(cast[ptr Sockaddr_in](addr raw).sin_port)
+  result = initTransportAddress(getAddrString(cast[ptr SockAddr](addr raw)), port)
+  lastSource = UdpSource(raw: raw, n: n, remote: result)
 
 proc recvUdpDatagram*(sock: Socket, maxBytes: int,
     timeoutMs: int = 4000): Answer[Datagram] {.role: orchestrator.} =
@@ -226,23 +286,18 @@ proc recvUdpDatagram*(sock: Socket, maxBytes: int,
   ## most `maxBytes` bytes (a longer one is cut there by the system).
   var
     fds: seq[SocketHandle] = @[]
-    body: string = ""
-    host: string = ""
-    port: Port = Port(0)
+    raw: Sockaddr_storage = default(Sockaddr_storage)
+    rawLen: SockLen = sizeof(Sockaddr_storage).SockLen
     n: int = 0
   if maxBytes <= 0:
     return failed("invalid max datagram size")
   fds = @[sock.getFd()]
   if waitReadable(fds, timeoutMs) <= 0:
     return failed("timed out waiting for datagram")
-  body = newString(maxBytes)
-  try:
-    # otter: door deadline waitReadable(fds, timeoutMs) answered just above: a datagram is waiting, recvFrom returns at once
-    n = sock.recvFrom(body, maxBytes, host, port)
-  except CatchableError as e:
-    return failed(e.msg)
+  # otter: door deadline waitReadable(fds, timeoutMs) answered just above: a datagram is waiting, recvfrom returns at once
+  n = int(recvfrom(sock.getFd(), addr inbound[0], cint(min(maxBytes, udpDatagramMax)),
+    0'i32, cast[ptr SockAddr](addr raw), addr rawLen))
   if n < 0:
-    return failed("failed to receive datagram")
-  body.setLen(n)
-  result = answer(Datagram(payload: stringToBytes(body),
-    remote: initTransportAddress(host, uint16(port))))
+    return failed(osErrorMsg(osLastError()))
+  result = answer(Datagram(payload: @(inbound.toOpenArray(0, n - 1)),
+    remote: sourceText(raw, rawLen)))

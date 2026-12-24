@@ -160,7 +160,7 @@ suite "intercepting a package in flight":
       opened: AmeSecurePackageResult = default(AmeSecurePackageResult)
     for chunk in plan.package.chunks:
       relay.acceptDacPackageChunk(chunk)
-    check relay.missingChunkCount == 0
+    check relay.missing == 0
     ## The interceptor has a complete, verified reassembly and still cannot
     ## read it: their own session's keys are the wrong keys.
     opened = finishAmeSecurePackage(stranger, relay, plan.compression)
@@ -213,7 +213,7 @@ suite "intercepting a package in flight":
     forged = b.package.chunks[1]
     forged.packageId = a.package.manifest.packageId
     relay.acceptDacPackageChunk(forged)
-    check relay.missingChunkCount == 0
+    check relay.missing == 0
     opened = finishAmeSecurePackage(receiver, relay, a.compression)
     check not opened.ok
 
@@ -239,7 +239,7 @@ suite "intercepting a package in flight":
     for chunk in plan.package.chunks:
       if chunk.index != 2'u16:
         relay.acceptDacPackageChunk(chunk)
-    check relay.missingChunkCount == 1
+    check relay.missing == 1
     poisoned.shards[0][0] = poisoned.shards[0][0] xor 0xFF'u8
     discard relay.repairGroup(poisoned)
     opened = finishAmeSecurePackage(receiver, relay, plan.compression)
@@ -603,9 +603,9 @@ suite "losing things, and getting them back":
       if plan.package.chunks[i].index != 5'u16:
         relay.acceptDacPackageChunk(plan.package.chunks[i])
       i = i + 1
-    check relay.missingChunkCount == 1
+    check relay.missing == 1
     check relay.repairGroup(plan.package.repairs[0]).ok
-    check relay.missingChunkCount == 0
+    check relay.missing == 0
     restored = finishAmeSecurePackage(receiver, relay, plan.compression)
     check restored.ok
     ## Byte for byte. A repair that rebuilt *something* would still fail here.
@@ -634,10 +634,10 @@ suite "losing things, and getting them back":
       if plan.package.chunks[i].index notin {5'u16, 9'u16}:
         relay.acceptDacPackageChunk(plan.package.chunks[i])
       i = i + 1
-    check relay.missingChunkCount == 2
+    check relay.missing == 2
     check not relay.repairGroup(plan.package.repairs[0]).ok
     ## Still two short. Nothing was invented to fill the hole.
-    check relay.missingChunkCount == 2
+    check relay.missing == 2
     restored = finishAmeSecurePackage(receiver, relay, plan.compression)
     check not restored.ok
 
@@ -665,12 +665,12 @@ suite "losing things, and getting them back":
         relay.acceptDacPackageChunk(plan.package.chunks[i])
       i = i + 1
     check lost == 9
-    check relay.missingChunkCount == 9
+    check relay.missing == 9
     i = 0
     while i < plan.package.repairs.len:
       check relay.repairGroup(plan.package.repairs[i]).ok
       i = i + 1
-    check relay.missingChunkCount == 0
+    check relay.missing == 0
     restored = finishAmeSecurePackage(receiver, relay, plan.compression)
     check restored.ok
     check restored.payload == plaintext
@@ -804,12 +804,12 @@ suite "losing things, and getting them back":
       if plan.package.chunks[i].index mod 4'u16 != 0'u16:
         relay.acceptDacPackageChunk(plan.package.chunks[i])
       i = i - 1
-    check relay.missingChunkCount == 9
+    check relay.missing == 9
     i = 0
     while i < plan.package.repairs.len:
       check relay.repairGroup(plan.package.repairs[i]).ok
       i = i + 1
-    check relay.missingChunkCount == 0
+    check relay.missing == 0
     restored = finishAmeSecurePackage(receiver, relay, plan.compression)
     check restored.ok
     check restored.payload == plaintext

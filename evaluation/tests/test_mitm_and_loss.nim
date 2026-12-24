@@ -453,9 +453,9 @@ suite "loss, drops, and real repair":
     for chunk in plan.package.chunks:
       if chunk.index != 2'u16:
         relay.acceptDacPackageChunk(chunk)
-    check relay.missingChunkCount == 1
+    check relay.missing == 1
     check relay.repairGroup(plan.package.repairs[0]).ok
-    check relay.missingChunkCount == 0
+    check relay.missing == 0
     ## The rebuilt bytes are the sealed bytes, so the endpoint's tag still
     ## checks out over them. That is what "parity outside the tag" buys.
     restored = finishAmeSecurePackage(receiver, relay, plan.compression)
@@ -491,7 +491,7 @@ suite "loss, drops, and real repair":
       else:
         relay.acceptDacPackageChunk(chunk)
     check dropped == 6
-    check relay.missingChunkCount == 6
+    check relay.missing == 6
     ## The parity travels as real records and is reassembled from them,
     ## rather than being handed over as an in-memory object.
     shards = groupParityShards(plan.package, 0'u32)
@@ -503,7 +503,7 @@ suite "loss, drops, and real repair":
       i = i + 1
     group = collectGroupRepair(plan.package.manifest, 0'u32, wire)
     check relay.repairGroup(group).ok
-    check relay.missingChunkCount == 0
+    check relay.missing == 0
     restored = finishAmeSecurePackage(receiver, relay, plan.compression)
     check restored.ok
     check restored.payload == plaintext
@@ -535,7 +535,7 @@ suite "loss, drops, and real repair":
     check outcome.err.len > 0
     ## Refusing left the receiver exactly as it was: seven chunks still
     ## missing, and nothing invented to fill them.
-    check relay.missingChunkCount == 7
+    check relay.missing == 7
 
   # {.testKind: tkRegression.}
   test "a damaged chunk is caught by the package digest":
@@ -560,7 +560,7 @@ suite "loss, drops, and real repair":
       if damaged.index == 1'u16:
         damaged.payload[0] = damaged.payload[0] xor 0x01'u8
       relay.acceptDacPackageChunk(damaged)
-    check relay.missingChunkCount == 0
+    check relay.missing == 0
     ## Every chunk arrived, so nothing is missing -- and the package is
     ## still wrong. The digest in the manifest is what notices.
     outcome = finishDacPackage(relay)

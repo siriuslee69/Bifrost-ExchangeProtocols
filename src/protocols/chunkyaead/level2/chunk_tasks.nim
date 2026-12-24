@@ -15,8 +15,6 @@
 ## ==================================================================
 
 import std/os
-when compileOption("threads"):
-  import std/locks
 
 import ../../byte_codec
 import ../level0/types
@@ -25,6 +23,7 @@ import ../level1/chunk_crypto_ops
 import ../level1/header_ops
 import tyr/hashes/blake3
 import tyr/ciphers/gimli_sponge
+import protocols/threads/crew
 import runePragmas
 
 const
@@ -34,20 +33,11 @@ type
   TaskWork* = proc (t: var ChunkTask) {.nimcall, gcsafe.}
     ## What is done with one task.
 
-when compileOption("threads") and (defined(gcOrc) or defined(gcArc)):
-  const chunkyThreaded = true
-    ## Chunk tasks run on worker threads only under ORC/ARC, where a task's
-    ## strings and seqs can cross threads safely.
-  type
-    TaskCtx = object
-      ## Shared by every worker of one run: the tasks, the next index to
-      ## take, the lock guarding it, and the routine that does one task.
-      ts: ptr seq[ChunkTask]
-      l: ptr Lock
-      n: ptr int
-      work: TaskWork
-else:
-  const chunkyThreaded = false
+  Chores {.role: truthState, expectedCount: 1, lifeCycle: lcJob.} = object
+    ## What the helpers of one run share: the tasks, each touched by one helper only.
+    tasks: ptr UncheckedArray[ChunkTask]
+    work: TaskWork
+
 
 ## ╭⟢ moving bytes: every read and write is all-or-error
 
@@ -291,43 +281,16 @@ proc hashChunkTask*(t: var ChunkTask) {.role: orchestrator,
 
 ## ╭⟢ running many chunks
 ##
-##   threads (ORC/ARC)   tc workers each take the next index under a lock
-##                       and run that one task, until none are left
-##   otherwise           one after the other, on this thread
+##   the crew (Fylgia, threads/crew) shares the tasks out; at most tc at once
+##   without threads: one after the other, on this thread
 
-when chunkyThreaded:
-  proc fetchTaskIndex(l: var Lock, n: var int): int {.role: actor,
-      tag: "chunkyAead".} =
-    ## l/n: the next index nobody has taken yet.
-    acquire(l)
-    result = n
-    n = n + 1
-    release(l)
 
-  proc taskWorker(ctx: ptr TaskCtx) {.thread, role: orchestrator,
-      tag: "chunkyAead".} =
-    ## ctx: take the next task until there is none left.
-    var
-      idx: int = fetchTaskIndex(ctx.l[], ctx.n[])
-    while idx < ctx.ts[].len:
-      ctx.work(ctx.ts[][idx])
-      idx = fetchTaskIndex(ctx.l[], ctx.n[])
-
-  proc runTasksThreaded(ts: var seq[ChunkTask], tc: int, work: TaskWork) {.
-      role: orchestrator, tag: "chunkyAead".} =
-    ## ts/tc/work: run every task on `tc` worker threads.
-    var
-      l: Lock = default(Lock)
-      n: int = 0
-      ctx: TaskCtx = TaskCtx(ts: addr ts, n: addr n, work: work)
-      ths: seq[Thread[ptr TaskCtx]] = newSeq[Thread[ptr TaskCtx]](tc)
-    initLock(l)
-    ctx.l = addr l
-    for th in ths.mitems:
-      createThread(th, taskWorker, addr ctx)
-    for th in ths.mitems:
-      joinThread(th)
-    deinitLock(l)
+proc runTask(p: pointer, i: int) {.nimcall, gcsafe, role: actor,
+    tag: "chunkyAead".} =
+  ## p: the list of a `Chores`. i: which task.
+  var
+    C: ptr Chores = cast[ptr Chores](p)
+  C.work(C.tasks[i])
 
 proc runTasksSerial*(ts: var seq[ChunkTask], work: TaskWork) {.
     role: orchestrator, tag: "chunkyAead".} =
@@ -337,11 +300,18 @@ proc runTasksSerial*(ts: var seq[ChunkTask], work: TaskWork) {.
 
 proc runTasks*(ts: var seq[ChunkTask], tc: int, work: TaskWork) {.
     role: orchestrator, tag: "chunkyAead".} =
-  ## ts/tc/work: every task, on threads when this build has them.
-  when chunkyThreaded:
-    runTasksThreaded(ts, tc, work)
-  else:
-    runTasksSerial(ts, work)
+  ## ts/work: every task. tc: how many at once, because each holds a chunk in memory.
+  var
+    C: Chores = Chores(work: work)
+    failures: seq[string] = @[]
+  if ts.len == 0:
+    return
+  C.tasks = cast[ptr UncheckedArray[ChunkTask]](addr ts[0])
+  failures = runIndexed(ts.len, runTask, addr C, most = tc)
+  for i, err in failures:
+    if err.len > 0:
+      ts[i].ok = false
+      ts[i].err = err
 
 proc ensureTasksOk*(ts: seq[ChunkTask]) {.role: parser,
     tag: "chunkyAead|validation".} =

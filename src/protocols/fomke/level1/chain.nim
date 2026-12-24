@@ -302,13 +302,41 @@ proc inboundFomkeLane*(r: FomkeRole): FomkeLane {.role: parser,
     return flLane2
   result = flLane1
 
+proc trialFomkeInbound(S: FomkeState, lane: FomkeLane): FomkeState {.
+    role: helper, tag: "cryptoBoundary|fomke".} =
+  ## S/lane: a copy of exactly what one arriving message may change: its lane, the
+  ## held keys, and the reorder window. The rest of the state is not copied, so a
+  ## message costs the same however much the session holds.
+  result = FomkeState(epoch: S.epoch, kdf: S.kdf, reorderWindow: S.reorderWindow,
+    reorderCeiling: S.reorderCeiling, orderedRun: S.orderedRun,
+    skipped: cloneFomkeSkipped(S.skipped))
+  if lane == flLane1:
+    result.lane1 = cloneFomkeChain(S.lane1)
+  else:
+    result.lane2 = cloneFomkeChain(S.lane2)
+
+proc keepFomkeTrial(S, T: var FomkeState, lane: FomkeLane) {.role: actor,
+    tag: "cryptoBoundary|fomke".} =
+  ## S/T/lane: the tag verified, so what the message changed becomes the state.
+  ## What it replaces is erased first.
+  if lane == flLane1:
+    clearFomkeChain(S.lane1)
+    S.lane1 = move(T.lane1)
+  else:
+    clearFomkeChain(S.lane2)
+    S.lane2 = move(T.lane2)
+  clearFomkeSkipped(S.skipped)
+  S.skipped = move(T.skipped)
+  S.reorderWindow = T.reorderWindow
+  S.orderedRun = T.orderedRun
+
 proc openFomkeMessage*(S: var FomkeState, message: FomkeMessage,
     aad: openArray[uint8] = []): FomkeOpenResult {.role: orchestrator,
     tag: "appApi|cryptoBoundary|fomke".} =
   ## S/message/aad: transactional receiver state, envelope, and binding bytes.
   ##
-  ## The whole state is copied first and only swapped in once the tag has
-  ## verified. A forged message therefore costs one derivation and changes
+  ## What the message may change is copied first and only swapped in once the
+  ## tag has verified. A forged message therefore costs one derivation and changes
   ## nothing -- it cannot burn ratchet positions or fill the skipped cache.
   var
     pending: FomkeState = default(FomkeState)
@@ -329,7 +357,7 @@ proc openFomkeMessage*(S: var FomkeState, message: FomkeMessage,
       result.behind = true
       result.err = "FOMKE message gap exceeds the reorder window"
       return
-    pending = cloneFomkeState(S)
+    pending = trialFomkeInbound(S, expectedLane)
     key = acquireFomkeInboundKey(pending, message.index, expectedLane)
     if key.len == 0:
       clearFomkeState(pending)
@@ -348,8 +376,7 @@ proc openFomkeMessage*(S: var FomkeState, message: FomkeMessage,
       clearFomkeState(pending)
       result.err = "FOMKE authentication failed"
       return
-    clearFomkeState(S)
-    S = pending
+    keepFomkeTrial(S, pending, expectedLane)
     result.ok = true
     result.payload = opened.payload
   except ValueError as exc:

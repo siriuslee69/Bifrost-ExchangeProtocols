@@ -502,6 +502,24 @@ suite "transport ops":
     check decoded.value[1] == @[7'u8]
 
   # {.testKind: tkIntegration.}
+  # {.testKind: tkRegression, covers: "recvUdpDatagram", pins: "peers are looked up by this text".}
+  test "an IPv4 sender on an IPv6 socket is named without the ::ffff: in front":
+    var
+      listener: Socket = bindUdp(initTransportAddress("::", 0'u16))
+      port: uint16 = uint16(listener.getLocalAddr()[1])
+      client: Socket = connectUdp(initTransportAddress("127.0.0.1", port))
+      got: Answer[Datagram] = default(Answer[Datagram])
+    defer:
+      listener.close()
+      client.close()
+    client.sendUdpDatagram(@[7'u8])
+    got = listener.recvUdpDatagram(100, 1000)
+    check got.ok
+    check got.value.remote.host == "127.0.0.1"
+    check got.value.remote.port == uint16(client.getLocalAddr()[1])
+    listener.sendUdpDatagram(got.value.remote, @[9'u8])
+    check client.recvUdpDatagram(100, 1000).value.payload == @[9'u8]
+
   test "send and receive udp datagram":
     var
       th: Thread[UdpServerArgs] = default(Thread[UdpServerArgs])

@@ -14,6 +14,7 @@ import tyr/hashes/blake3 as tyr_blake3
 
 import ../../types
 import ../types
+import ../../byte_codec
 import ../level0/package_commit
 import ../level1/package_manifest
 import ../level1/shard
@@ -65,6 +66,9 @@ type
     limits*: DacPackageLimits
     chunks*: seq[ByteSeq]
     received*: seq[bool]
+    missing*: int
+      ## how many data chunks have not come yet; kept beside `received`, so asking
+      ## after every chunk costs nothing
     repairCount*: uint16
     repairRounds*: uint8
 
@@ -191,34 +195,46 @@ proc groupDataCount(d: DacScenarioDefaults): uint16 {.role: helper.} =
     raise newException(ValueError, "DAC package data-shard count must be positive")
   result = d.dataShards
 
+proc dacPackageManifestOf*(packageId: uint64, A: openArray[uint8],
+    d: DacScenarioDefaults, c: DacTransferClass = dtcUserData,
+    limits: DacPackageLimits = defaultDacPackageLimits()): DacPackageManifest {.
+    role: truthBuilder.} =
+  ## packageId/A/d/c/limits: as for `planDacPackage`. The manifest alone, for a sender
+  ## that keeps the bytes in one piece and cuts a chunk when it is asked for
+  ## (`dacPackageChunk`). A 16 MB package then costs 16 MB, not three times that.
+  if packageId == 0'u64 or uint64(A.len) > uint64(limits.maxPackageBytes):
+    raise newException(ValueError, "DAC package identity or size is invalid")
+  result = initDacPackageManifest(packageId, c, d, uint64(A.len),
+    packageDigest(A))
+  if result.dataCount > limits.maxChunks:
+    raise newException(ValueError, "DAC package chunk count exceeds limit")
+
+proc dacPackageChunk*(m: DacPackageManifest, A: openArray[uint8],
+    id: int): DacShard {.role: parser.} =
+  ## m/A: a manifest and the bytes it was made from. id: which chunk.
+  var
+    offset: int = id * int(m.chunkBytes)
+  if id < 0 or id >= int(m.dataCount) or uint64(A.len) != m.totalLen:
+    raise newException(ValueError, "DAC package chunk is past the package end")
+  result = dataShard(m.packageId, uint32(id) div uint32(dacGroupDataWidth(m)),
+    uint16(id), uint32(offset), A.toOpenArray(offset,
+    min(offset + int(m.chunkBytes), A.len) - 1))
+
 proc planDacPackage*(packageId: uint64, A: openArray[uint8],
     d: DacScenarioDefaults, c: DacTransferClass = dtcUserData,
     limits: DacPackageLimits = defaultDacPackageLimits()): DacPackagePlan {.
     role: orchestrator.} =
   ## packageId/A/d/c/limits: package identity, encoded bytes, path policy, class,
-  ## and sender resource limits.
+  ## and sender resource limits. Every chunk, and the parity of every group.
   var
     offset: int = 0
     n: int = 0
     groupWidth: int = int(groupDataCount(d))
     groupId: uint32 = 0'u32
-    payload: ByteSeq = @[]
-  if packageId == 0'u64 or uint64(A.len) > uint64(limits.maxPackageBytes):
-    raise newException(ValueError, "DAC package identity or size is invalid")
-  result.manifest = initDacPackageManifest(packageId, c, d, uint64(A.len),
-    packageDigest(A))
-  if result.manifest.dataCount > limits.maxChunks:
-    raise newException(ValueError, "DAC package chunk count exceeds limit")
-  while offset < A.len:
-    n = min(int(result.manifest.chunkBytes), A.len - offset)
-    payload = @A[offset ..< offset + n]
-    result.chunks.add(dataShard(packageId, groupId,
-      uint16(result.chunks.len), uint32(offset), payload))
-    offset = offset + n
-    if result.chunks.len mod groupWidth == 0:
-      groupId = groupId + 1'u32
-  offset = 0
-  groupId = 0'u32
+  result.manifest = dacPackageManifestOf(packageId, A, d, c, limits)
+  result.chunks = newSeqOfCap[DacShard](int(result.manifest.dataCount))
+  for id in 0 ..< int(result.manifest.dataCount):
+    result.chunks.add(dacPackageChunk(result.manifest, A, id))
   while offset < result.chunks.len:
     n = min(groupWidth, result.chunks.len - offset)
     result.repairs.add(buildGroupRepair(result, offset, n, groupId))
@@ -271,10 +287,12 @@ proc initDacPackageReceiver*(m: DacPackageManifest,
   result.limits = limits
   result.chunks = newSeq[ByteSeq](int(m.dataCount))
   result.received = newSeq[bool](int(m.dataCount))
+  result.missing = int(m.dataCount)
 
 proc acceptDacPackageChunk*(S: var DacPackageReceiver,
-    c: DacShard) {.role: actor.} =
-  ## S/c: package receiver and one unordered data chunk.
+    c: sink DacShard) {.role: actor.} =
+  ## S/c: package receiver and one unordered data chunk. A second copy of a chunk
+  ## changes nothing.
   var
     i: int = int(c.index)
     expectedOffset: uint64 = uint64(i) * uint64(S.manifest.chunkBytes)
@@ -287,8 +305,11 @@ proc acceptDacPackageChunk*(S: var DacPackageReceiver,
   expectedLen = int(min(uint64(S.manifest.chunkBytes), remaining))
   if c.payload.len != expectedLen:
     raise newException(ValueError, "DAC package chunk length is invalid")
-  S.chunks[i] = c.payload & @[]
+  if S.received[i]:
+    return
+  S.chunks[i] = move(c.payload)
   S.received[i] = true
+  S.missing = S.missing - 1
 
 proc missingChunkIds*(S: DacPackageReceiver): seq[uint16] {.role: parser.} =
   ## S: receiver whose missing data-chunk identifiers are returned.
@@ -318,6 +339,8 @@ proc storeRepairedChunk(S: var DacPackageReceiver, id: int, A: ByteSeq,
   ## A: padded coding shard the codec produced.
   ## R: report collecting the restored chunk ids.
   S.chunks[id] = A[0 ..< expectedChunkLen(S, id)]
+  if not S.received[id]:
+    S.missing = S.missing - 1
   S.received[id] = true
   S.repairCount = S.repairCount + 1'u16
   R.value.add(uint16(id))
@@ -472,10 +495,11 @@ proc finishDacPackage*(S: DacPackageReceiver): DacPackageResult {.
   ## S: complete receiver state assembled and verified against the manifest.
   var
     d: array[32, uint8] = default(array[32, uint8])
-  if missingChunkIds(S).len != 0:
+  if S.missing != 0:
     return failed("DAC package is incomplete")
+  result.payload = newSeqOfCap[uint8](int(S.manifest.totalLen))
   for chunk in S.chunks:
-    result.payload.add(chunk)
+    appendBytes(result.payload, chunk)
   if uint64(result.payload.len) != S.manifest.totalLen:
     result.err = "DAC package assembled length mismatch"
     return
@@ -487,16 +511,6 @@ proc finishDacPackage*(S: DacPackageReceiver): DacPackageResult {.
     S.manifest.dataCount, S.repairCount,
     if S.repairCount == 0'u16: dcsCommitted else: dcsCommittedWithRepair)
   result.ok = true
-
-proc missingChunkCount*(S: DacPackageReceiver): int {.role: parser.} =
-  ## S: receiver whose outstanding data-chunk count is returned without
-  ## building a list, so a hot loop can ask on every frame.
-  var
-    i: int = 0
-  while i < S.received.len:
-    if not S.received[i]:
-      result = result + 1
-    i = i + 1
 
 proc dacReceiveCreditChunks*(S: DacPackageReceiver): uint16 {.role: math.} =
   ## S: receiver asked how much room it has left ON TOP of what it already holds.

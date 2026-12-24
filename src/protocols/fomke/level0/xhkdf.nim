@@ -64,6 +64,10 @@ const
     xhkdfLegacyBranches * xhkdfBranchesBuilt
     ## BLAKE3 + Gimli, or BLAKE3 alone in a build without Gimli.
 
+let
+  blake3Purpose: tyr_blake3.Blake3Context = tyr_blake3.blake3Context("BIFROST-GB3-BLAKE3-v1")
+    ## The BLAKE3 branch names its purpose with this fixed, public text. Worked in once.
+
 proc xhkdfBranchMask*(B: set[XhkdfBranch]): uint8 {.role: parser, inline.} =
   ## B: branch set -> its one-byte bit mask (bit n = branch value n).
   result = cast[uint8](B)
@@ -140,6 +144,9 @@ proc xhkdfBranchSeed(label: string, material: openArray[uint8],
     blockIndex: uint64, round: uint32): ByteSeq {.role: helper,
     tag: "fomke|kdf".} =
   ## label/material/blockIndex/round: the framed input every branch hashes.
+  ## Room for all of it is taken once: a buffer that grows leaves copies of the
+  ## secret behind in the memory it moved out of.
+  result = newSeqOfCap[uint8](label.len + 16 + material.len)
   appendAmeLabel(result, label)
   appendU64Le(result, blockIndex)
   appendU32Le(result, round)
@@ -157,7 +164,7 @@ proc deriveXhkdfBranch(b: XhkdfBranch, key, material: openArray[uint8],
   case b
   of xbBlake3:
     seed = xhkdfBranchSeed("GB3-BLAKE3-v1", material, blockIndex, round)
-    result = tyr_blake3.blake3DeriveKey("BIFROST-GB3-BLAKE3-v1", seed,
+    result = tyr_blake3.blake3DeriveKey(blake3Purpose, seed,
       xhkdfBlockBytes)
   of xbShake256:
     when aspSha3 in ameSymBuilt:
@@ -262,13 +269,8 @@ proc mixXhkdfMemoryPass(M: var seq[ByteSeq], base: openArray[uint8],
 proc appendXhkdfOutput(resultBytes: var ByteSeq, outputChunk: openArray[uint8],
     wanted: int) {.role: dataWriter, tag: "fomke|kdf".} =
   ## resultBytes/outputChunk/wanted: output, source block, and final total length.
-  var
-    i: int = 0
-    remaining: int = wanted - resultBytes.len
-    count: int = min(remaining, outputChunk.len)
-  while i < count:
-    resultBytes.add(outputChunk[i])
-    i = i + 1
+  appendBytes(resultBytes, outputChunk.toOpenArray(0,
+    min(wanted - resultBytes.len, outputChunk.len) - 1))
 
 proc validateXhkdfRequest(c: XhkdfConfig, outLen: int) {.role: parser,
     tag: "fomke|kdf|validation".} =
@@ -292,6 +294,7 @@ proc buildXhkdfInput(ikm, salt, info: openArray[uint8],
   ## ikm/salt/info/c: secret input, salt, purpose, and work policy. A branch
   ## set other than the GB3HKDF pair is bound in, so two masks can never
   ## share an output; the pair itself adds nothing and keeps its old bytes.
+  result = newSeqOfCap[uint8](96 + ikm.len + salt.len + info.len)
   appendAmeLabel(result, "BIFROST-GB3HKDF-v1")
   result.add(uint8(ord(c.mode)))
   appendU32Le(result, c.rounds)
@@ -311,6 +314,7 @@ proc deriveXhkdfSequential(base: openArray[uint8], outLen: int,
   var
     outputChunk: ByteSeq = @[]
     offset: uint64 = 0'u64
+  result = newSeqOfCap[uint8](outLen)
   while result.len < outLen:
     if high(uint64) - c.blockIndex < offset:
       raise newException(ValueError, "XHKDF block index is exhausted")

@@ -528,9 +528,9 @@ proc feedDacChunk(S: var DacLink, body: openArray[uint8], nowMs: uint32,
   if not S.incoming.active or c.packageId != S.incoming.receiver.manifest.packageId:
     R.kind = dlkIgnored
     return
-  before = missingChunkCount(S.incoming.receiver)
+  before = S.incoming.receiver.missing
   acceptDacPackageChunk(S.incoming.receiver, c)
-  if missingChunkCount(S.incoming.receiver) < before:
+  if S.incoming.receiver.missing < before:
     S.incoming.lastProgressMs = nowMs
   ## `observeDacArrival` answers false for an id the open window cannot hold,
   ## and its contract is that the caller closes the batch and offers it again.
@@ -544,7 +544,7 @@ proc feedDacChunk(S: var DacLink, body: openArray[uint8], nowMs: uint32,
   R.kind = dlkChunkAccepted
   if dacAckDue(S.incoming.ack, nowMs):
     emitDacAck(S, R.messages, nowMs)
-  if missingChunkCount(S.incoming.receiver) == 0:
+  if S.incoming.receiver.missing == 0:
     finishDacIncoming(S, R, nowMs)
 
 proc feedDacParity(S: var DacLink, body: openArray[uint8], nowMs: uint32,
@@ -557,14 +557,14 @@ proc feedDacParity(S: var DacLink, body: openArray[uint8], nowMs: uint32,
     return
   S.incoming.parity.add(p)
   R.kind = dlkParityStored
-  if missingChunkCount(S.incoming.receiver) == 0:
+  if S.incoming.receiver.missing == 0:
     finishDacIncoming(S, R, nowMs)
     return
   if not tryDacGroupRepair(S, p.groupId):
     return
   R.kind = dlkRepaired
   S.incoming.lastProgressMs = nowMs
-  if missingChunkCount(S.incoming.receiver) == 0:
+  if S.incoming.receiver.missing == 0:
     finishDacIncoming(S, R, nowMs)
 
 proc feedDacAck(S: var DacLink, body: openArray[uint8], nowMs: uint32,
@@ -632,7 +632,7 @@ proc feedDacRepairChunk(S: var DacLink, body: openArray[uint8], nowMs: uint32,
   ## twice -- once honestly as lossPpm, and once as reorder depth and jitter
   ## that the path never actually produced. The meter measures the first pass.
   R.kind = dlkRepaired
-  if missingChunkCount(S.incoming.receiver) == 0:
+  if S.incoming.receiver.missing == 0:
     finishDacIncoming(S, R, nowMs)
 
 proc feedDacPathStats(S: var DacLink, body: openArray[uint8],
@@ -834,7 +834,7 @@ proc dacReceiverRepairDue(S: DacLink, nowMs: uint32): bool {.role: parser.} =
   ## fact it owns: nothing has arrived for a while and chunks are still missing.
   if not S.incoming.active:
     return false
-  if missingChunkCount(S.incoming.receiver) == 0:
+  if S.incoming.receiver.missing == 0:
     return false
   result = (nowMs - S.incoming.lastProgressMs) >= uint32(S.defaults.repairWaitMs)
 
@@ -869,7 +869,7 @@ proc requestDacRepair(S: var DacLink, F: var seq[DacTaggedMessage]): bool {.role
   ## F: outbox the hint is appended to.
   ## Returns false when the round budget is spent, which is the caller's cue
   ## that this package will not complete on its own.
-  if not S.incoming.active or missingChunkCount(S.incoming.receiver) == 0:
+  if not S.incoming.active or S.incoming.receiver.missing == 0:
     return true
   try:
     F.add(dacMessage(dmkRepairHint,
@@ -917,7 +917,7 @@ proc tickDacLink*(S: var DacLink, nowMs: uint32): DacLinkStep {.
   ## not get: one flush when the silence says the holes are real, instead of
   ## one after every arrival because the shuffle made a hole.
   emitDacAck(S, result.messages, nowMs)
-  if repairEveryDacGroup(S) and missingChunkCount(S.incoming.receiver) == 0:
+  if repairEveryDacGroup(S) and S.incoming.receiver.missing == 0:
     finishDacIncoming(S, result, nowMs)
     return
   if requestDacRepair(S, result.messages):

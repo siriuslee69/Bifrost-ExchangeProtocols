@@ -135,14 +135,9 @@ proc buildFomkeEpochInfo(A: AmeKemAlgorithms, L: AmeSuiteLayout,
 proc sliceFomkeBytes*(A: openArray[uint8], offset, count: int): ByteSeq {.
     role: parser, tag: "cryptoBoundary|fomke".} =
   ## A/offset/count: source and bounded slice coordinates.
-  var
-    i: int = 0
   if offset < 0 or count < 0 or offset > A.len - count:
     raise newException(ValueError, "FOMKE key slice is out of bounds")
-  result.setLen(count)
-  while i < count:
-    result[i] = A[offset + i]
-    i = i + 1
+  result = @(A.toOpenArray(offset, offset + count - 1))
 
 proc validateFomkeState*(S: FomkeState) {.role: parser,
     tag: "cryptoBoundary|fomke|validation".} =
@@ -412,6 +407,23 @@ proc cloneFomkeChain*(C: FomkeChainState): FomkeChainState {.role: helper,
   ## C: chain copied without sharing secret byte storage.
   result.chainKey = copyFomkeBytes(C.chainKey)
   result.nextIndex = C.nextIndex
+
+proc cloneFomkeSendChain*(S: FomkeState): FomkeChainState {.role: helper,
+    tag: "cryptoBoundary|fomke".} =
+  ## S: the chain this side seals with, copied. Sealing changes this chain and
+  ## the send cache and nothing else, so the two are all an undo needs.
+  result = cloneFomkeChain(if outboundFomkeLane(S.role) == flLane1: S.lane1
+    else: S.lane2)
+
+proc setFomkeSendChain*(S: var FomkeState, C: var FomkeChainState) {.role: actor,
+    tag: "cryptoBoundary|fomke".} =
+  ## S/C: the chain in use is erased, then C takes its place.
+  if outboundFomkeLane(S.role) == flLane1:
+    clearFomkeChain(S.lane1)
+    S.lane1 = move(C)
+  else:
+    clearFomkeChain(S.lane2)
+    S.lane2 = move(C)
 
 proc clearFomkeSendCache*(C: var FomkeSendCache) {.role: actor,
     tag: "appApi|cryptoBoundary|fomke".} =

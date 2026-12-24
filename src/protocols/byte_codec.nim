@@ -142,9 +142,19 @@ proc atEnd*(r: WireReader, A: openArray[uint8]): bool {.role: parser,
 
 proc appendBytes*(dst: var ByteSeq, src: openArray[uint8]) {.
     role: dataWriter.} =
-  ## dst: grows by src, as it is.
-  for b in src:
-    dst.add(b)
+  ## dst: grows by src, as it is. src must not be a part of dst: growing may
+  ## move dst, and src would point at the old place.
+  ## One copy of the whole block; most frames pass through here many times.
+  var
+    n: int = dst.len
+  if src.len == 0:
+    return
+  dst.setLen(n + src.len)
+  when nimvm:
+    for i in 0 ..< src.len:
+      dst[n + i] = src[i]
+  else:
+    copyMem(addr dst[n], unsafeAddr src[0], src.len)
 
 proc appendSmall*(dst: var ByteSeq, src: openArray[uint8], maximum: uint32,
     label: string) {.role: dataWriter.} =

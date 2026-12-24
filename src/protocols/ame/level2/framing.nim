@@ -245,25 +245,24 @@ proc captureAmeSendRollback(S: AmeSession): AmeSendRollback {.role: helper.} =
   result.lastTrigger = S.lastTrigger
 
 proc restoreAmeSend(S: var AmeSession, r: AmeSendRollback,
-    fomke: var FomkeState, cache: var FomkeSendCache) {.
+    chain: var FomkeChainState, cache: var FomkeSendCache) {.
     role: actor.} =
-  ## S/r/fomke/cache: failed seal rewound to its pre-seal counters and to its
-  ## pre-seal ratchet. The advanced ratchet is erased
-  ## before the saved one replaces it.
+  ## S/r/chain/cache: failed seal rewound to its pre-seal counters and to its
+  ## pre-seal ratchet. The advanced chain is erased before the saved one
+  ## replaces it.
   S.nextAmeSequence = r.nextAmeSequence
   S.path = r.path
   S.lastTrigger = r.lastTrigger
   clearFomkeSendCache(S.fomkeSendCache)
-  clearFomkeState(S.fomke)
-  S.fomke = move(fomke)
+  setFomkeSendChain(S.fomke, chain)
   S.fomkeSendCache = move(cache)
 
-proc discardAmeSendRollback(S: AmeSession, fomke: var FomkeState,
+proc discardAmeSendRollback(chain: var FomkeChainState,
     cache: var FomkeSendCache) {.role: actor.} =
-  ## S/fomke/cache: successful seal erases the superseded FOMKE ratchet copy
+  ## chain/cache: successful seal erases the superseded FOMKE ratchet copy
   ## instead of releasing its storage unwiped.
   clearFomkeSendCache(cache)
-  clearFomkeState(fomke)
+  clearFomkeChain(chain)
 
 ## ╭⟢ sending one frame: what may be undone, and what never
 ##
@@ -310,14 +309,14 @@ template ameSealTransaction*(S: var AmeSession, body: untyped) {.
   ## half-advanced state. On success the superseded ratchet copy is erased.
   var
     rollback: AmeSendRollback = captureAmeSendRollback(S)
-    fomke: FomkeState = cloneFomkeState(S.fomke)
+    chain: FomkeChainState = cloneFomkeSendChain(S.fomke)
     cache: FomkeSendCache = cloneFomkeSendCache(S.fomkeSendCache)
   try:
     body
   except:
-    restoreAmeSend(S, rollback, fomke, cache)
+    restoreAmeSend(S, rollback, chain, cache)
     raise
-  discardAmeSendRollback(S, fomke, cache)
+  discardAmeSendRollback(chain, cache)
 
 proc keepAmeUnsentFrame*(S: var AmeSession, frame: openArray[uint8],
     payloadLen: int) {.role: actor.} =
