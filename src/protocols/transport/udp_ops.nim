@@ -14,6 +14,11 @@ import ./host_literal
 import ./wait_readable
 import runePragmas
 
+when defined(windows):
+  const
+    # winsock2.h; Nim's own Windows module does not name it
+    SO_RCVBUF: cint = 0x1002
+
 proc formatUdpAddress*(a: TransportAddress): string {.role: dataWriter.} =
   ## a: one address -> "host:port".
   result = formatHostPort(a.host, a.port)
