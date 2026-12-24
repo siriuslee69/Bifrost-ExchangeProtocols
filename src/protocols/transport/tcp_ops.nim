@@ -57,20 +57,27 @@ proc requireTcpFrameSendable*(n: int,
   if uint64(n) > uint64(maxFrameBytes):
     raise newException(ValueError, "TCP frame payload exceeds maximum")
 
+proc sendAtOnce(sock: Socket) {.role: configurator.} =
+  ## The system usually holds a small write back until the other side has confirmed the
+  ## one before it, and that side waits up to 40 ms before it confirms. A handshake is
+  ## three small messages, so it stood still for 40 ms with nothing to do.
+  sock.setSockOpt(OptNoDelay, true, cint(IPPROTO_TCP))
+
 proc sendTcpFrame*(sock: Socket, bs: ByteSeq,
     maxFrameBytes: uint32 = maxTcpFrameBytes) {.role: orchestrator.} =
   ## sock: connected TCP socket.
   ## bs: payload bytes to send as one length-prefixed frame.
   ## maxFrameBytes: maximum accepted payload length before writing.
+  ##
+  ##   | length, 4 bytes, lowest first | payload |     one write, so one packet when small
   var
-    body: string = ""
-    head: string = ""
+    data: string = ""
   requireTcpFrameSendable(bs.len, maxFrameBytes)
-  body = bytesToString(bs)
-  head = encodeLen32(uint32(bs.len))
-  writeAllSocket(sock, head)
-  if body.len > 0:
-    writeAllSocket(sock, body)
+  data = encodeLen32(uint32(bs.len))
+  data.setLen(4 + bs.len)
+  if bs.len > 0:
+    copyMem(addr data[4], unsafeAddr bs[0], bs.len)
+  writeAllSocket(sock, data)
 
 proc recvExact(sock: Socket, n, timeoutMs: int):
     Answer[string] {.role: helper.} =
@@ -142,6 +149,7 @@ proc openTcpTarget(target: HostTarget, port: uint16, timeoutMs: int,
   result = newSocket(target.domain, SOCK_STREAM, IPPROTO_TCP)
   try:
     result.connect(target.host, Port(port), timeoutMs)
+    sendAtOnce(result)
     if t.enabled:
       wrapSocketTls(result, t, trClient, host)
   except CatchableError:
@@ -198,6 +206,7 @@ proc acceptTcpClient*(sock: Socket, t: TlsConfig = defaultTlsConfig(),
   # otter: door deadline waitReadable(fds, timeoutMs) answered just above: a client is waiting, accept returns at once
   sock.accept(c)
   result = c
+  sendAtOnce(result)
   if t.enabled:
     try:
       wrapSocketTls(result, t, trServer)
