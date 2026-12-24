@@ -1,4 +1,28 @@
-Commit Message: AME FrodoKEM 512-bit-secret slots (0x19..0x1C): nbar=16 AES-256 and SHAKE256; pin Tyr
+Commit Message: AME & FOMKE: add KeccakXof512 (c=1024) hash, KDF, and XHKDF branch slots
+
+## 2026-12-24 KeccakXof512 (c = 1024) in AME and FOMKE XHKDF
+
+Wired Tyr's `c = 1024, r = 576` (`0x1f` domain) Keccak-f[1600] XOF (`keccakXof512Tyr`) into AME
+and FOMKE under the existing `sha3` primitive in `-d:bifrostSymmetric` with no wire-format bump:
+
+```text
+  surface       slot / branch      wire id / bit   compiled when
+  ------------  -----------------  --------------  ---------------------------
+  AME hash      ahaKeccakXof512    0x05            sha3 in -d:bifrostSymmetric
+  AME KDF       akfaKeccakXof512   0x05            sha3 in -d:bifrostSymmetric
+  FOMKE XHKDF   xbKeccakXof512     bit 3 (0x08)    sha3 in -d:bifrostSymmetric
+```
+
+- Preserved `xhkdfDefaultBranches` (`{xbBlake3, xbGimli}`) and GB3HKDF byte vectors; layouts
+  selecting `akfaKeccakXof512` automatically route FOMKE ratchet derivations through
+  `xbKeccakXof512` (`"XHKDF-KECCAKXOF512-v1"`).
+- Updated `evaluation/tests/test_ame_build_flags.nim`, `evaluation/tests/test_xhkdf.nim`, and
+  `evaluation/tests/test_ame_larger_kems.nim` (end-to-end `Frodo-2688-S512-AES` + `ahaKeccakXof512`
+  + `akfaKeccakXof512` AM1A handshake and bidirectional sealed frames).
+- Checked: `test_xhkdf` (full + slim without `sha3`), `test_ame_build_flags` (server + slim
+  without `sha3` + slim with `sha3`), `test_ame_larger_kems` (server + `-d:bifrostPinnedTyr`),
+  `test_ame_preset_layout`, `test_ame_exchange_paths`, `test_ame_change_requests`, `test_fomke`,
+  `nim check -d:preset=iot`, and Otter `nim-check.sh` on all modified Bifrost files.
 
 ## 2026-12-24 512-bit-secret FrodoKEM slots in AME (wire IDs 0x19..0x1C)
 

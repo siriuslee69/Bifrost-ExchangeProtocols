@@ -186,7 +186,9 @@ type
     ahaBlake3 = 0x01'u8,
     ahaSha3 = 0x02'u8,
     ahaShake256 = 0x03'u8,
-    ahaGimliXof = 0x04'u8
+    ahaGimliXof = 0x04'u8,
+    ahaKeccakXof512 = 0x05'u8
+      ## Tyr's Keccak-f[1600] XOF with c = 1024 bits (r = 72 B, 0x1f domain).
 
   ## Ed448 used to sit at 0x02. It existed only as a liboqs algorithm, so
   ## keeping it would have forced every AME build to link liboqs. The slots
@@ -208,7 +210,9 @@ type
     akfaBlake3 = 0x01'u8,
     akfaSha3Shake256 = 0x02'u8,
     akfaGimliXof = 0x03'u8,
-    akfaArgon2id = 0x04'u8
+    akfaArgon2id = 0x04'u8,
+    akfaKeccakXof512 = 0x05'u8
+      ## Tyr's Keccak-f[1600] XOF with c = 1024 bits (r = 72 B, 0x1f domain).
 
   AmeAlgorithmEnum* = AmeKemAlgorithm | AmeCipherAlgorithm | AmeMacAlgorithm |
     AmeHashAlgorithm | AmeSignatureAlgorithm | AmeKdfAlgorithm

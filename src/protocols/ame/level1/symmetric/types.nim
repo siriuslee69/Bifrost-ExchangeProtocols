@@ -6,11 +6,11 @@
 ## are built from only seven primitives, and a primitive is what costs code.
 ## One primitive often serves several families at once:
 ##
-##   primitive    cipher slot   MAC slot    hash slot     KDF slot
-##   ----------   -----------   ---------   -----------   --------------
-##   blake3       -             Blake3      Blake3        Blake3
-##   sha3         -             Sha3        Sha3, Shake   Sha3Shake256
-##   gimli        Gimli         Gimli       GimliXof      GimliXof
+##   primitive    cipher slot   MAC slot    hash slot                KDF slot
+##   ----------   -----------   ---------   ----------------------   ----------------------
+##   blake3       -             Blake3      Blake3                   Blake3
+##   sha3         -             Sha3        Sha3, Shake, KeccakXof512 Sha3Shake256, KeccakXof512
+##   gimli        Gimli         Gimli       GimliXof                 GimliXof
 ##   chacha20     XChaCha20,    -           -             -
 ##                ChaCha20
 ##   aes          AesCtr        -           -             -
@@ -61,14 +61,14 @@ proc ameHashPrimitive*(a: AmeHashAlgorithm): AmeSymPrimitive {.role: parser.} =
   ## a: hash slot mapped onto the implementation that runs it.
   case a
   of ahaBlake3: result = aspBlake3
-  of ahaSha3, ahaShake256: result = aspSha3
+  of ahaSha3, ahaShake256, ahaKeccakXof512: result = aspSha3
   of ahaGimliXof: result = aspGimli
 
 proc ameKdfPrimitive*(a: AmeKdfAlgorithm): AmeSymPrimitive {.role: parser.} =
   ## a: KDF slot mapped onto the implementation that runs it.
   case a
   of akfaBlake3: result = aspBlake3
-  of akfaSha3Shake256: result = aspSha3
+  of akfaSha3Shake256, akfaKeccakXof512: result = aspSha3
   of akfaGimliXof: result = aspGimli
   of akfaArgon2id: result = aspArgon2
 

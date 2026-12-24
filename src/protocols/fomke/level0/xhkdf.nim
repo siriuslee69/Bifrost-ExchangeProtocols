@@ -14,11 +14,12 @@
 ##
 ## Which branches run is a bit mask (`set[XhkdfBranch]`, one byte):
 ##
-##   bit  value  branch     compiled when
-##   ---  -----  ---------  ----------------------------------------
-##    0   0x01   BLAKE3     always (AME cannot run without it)
-##    1   0x02   SHAKE256   `sha3` is in -d:bifrostSymmetric
-##    2   0x04   Gimli-XOF  `gimli` is in -d:bifrostSymmetric
+##   bit  value  branch         compiled when
+##   ---  -----  -------------  ----------------------------------------
+##    0   0x01   BLAKE3         always (AME cannot run without it)
+##    1   0x02   SHAKE256       `sha3` is in -d:bifrostSymmetric
+##    2   0x04   Gimli-XOF      `gimli` is in -d:bifrostSymmetric
+##    3   0x08   KeccakXof512   `sha3` is in -d:bifrostSymmetric (c = 1024)
 ##
 ## The mask comes from the agreed layout (`xhkdfBranchesOf`), so both ends
 ## always pick the same branches. A branch this build left out is refused
@@ -50,11 +51,13 @@ when aspGimli in ameSymBuilt:
 
 const
   xhkdfBranchesBuilt*: set[XhkdfBranch] = block:
-    ## The branches this build can run: BLAKE3, plus SHAKE256 and Gimli when
-    ## -d:bifrostSymmetric keeps them.
+    ## The branches this build can run: BLAKE3, plus SHAKE256, KeccakXof512,
+    ## and Gimli when -d:bifrostSymmetric keeps them.
     var
       t: set[XhkdfBranch] = {xbBlake3}
-    if aspSha3 in ameSymBuilt: t.incl(xbShake256)
+    if aspSha3 in ameSymBuilt:
+      t.incl(xbShake256)
+      t.incl(xbKeccakXof512)
     if aspGimli in ameSymBuilt: t.incl(xbGimli)
     t
   xhkdfLegacyBranches: set[XhkdfBranch] = {xbBlake3, xbGimli}
@@ -74,7 +77,7 @@ proc xhkdfBranchMask*(B: set[XhkdfBranch]): uint8 {.role: parser, inline.} =
 
 proc xhkdfBranchesFromMask*(m: uint8): set[XhkdfBranch] {.role: parser.} =
   ## m: bit mask read from a checkpoint. Unknown bits are refused.
-  if (m and not 0x07'u8) != 0'u8 or m == 0'u8:
+  if (m and not 0x0F'u8) != 0'u8 or m == 0'u8:
     raise newException(ValueError, "XHKDF branch mask is invalid")
   result = cast[set[XhkdfBranch]](m)
 
@@ -86,6 +89,7 @@ proc xhkdfBranchOfKdf(a: AmeKdfAlgorithm): set[XhkdfBranch] {.role: parser.} =
   of akfaSha3Shake256: result = {xbShake256}
   of akfaGimliXof: result = {xbGimli}
   of akfaArgon2id: result = {}
+  of akfaKeccakXof512: result = {xbKeccakXof512}
 
 proc xhkdfBranchesOf*(L: AmeSuiteLayout, t: AmeMaskTier): set[XhkdfBranch] {.
     role: parser, tag: "fomke|kdf".} =
@@ -173,6 +177,13 @@ proc deriveXhkdfBranch(b: XhkdfBranch, key, material: openArray[uint8],
       result = shake256AmeHash(seed, xhkdfBlockBytes)
     else:
       raise newException(ValueError, "XHKDF SHAKE256 branch is not built")
+  of xbKeccakXof512:
+    when aspSha3 in ameSymBuilt:
+      seed = xhkdfBranchSeed("XHKDF-KECCAKXOF512-v1", material, blockIndex, round)
+      appendXhkdfField(seed, key)
+      result = keccakXof512AmeHash(seed, xhkdfBlockBytes)
+    else:
+      raise newException(ValueError, "XHKDF KeccakXof512 branch is not built")
   of xbGimli:
     when aspGimli in ameSymBuilt:
       seed = xhkdfBranchSeed("GB3-GIMLI-v1", material, blockIndex, round)

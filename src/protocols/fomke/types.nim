@@ -160,9 +160,10 @@ type
     ## The output stays secret while ANY ONE selected branch stays unbroken.
     ## A `set[XhkdfBranch]` is stored as one byte, bit n = the value n below,
     ## so it doubles as the wire / checkpoint bit mask.
-    xbBlake3 = 0,   ## bit 0 (0x01), always compiled
-    xbShake256 = 1, ## bit 1 (0x02), needs `sha3` in -d:bifrostSymmetric
-    xbGimli = 2     ## bit 2 (0x04), needs `gimli` in -d:bifrostSymmetric
+    xbBlake3 = 0,        ## bit 0 (0x01), always compiled
+    xbShake256 = 1,      ## bit 1 (0x02), needs `sha3` in -d:bifrostSymmetric
+    xbGimli = 2,         ## bit 2 (0x04), needs `gimli` in -d:bifrostSymmetric
+    xbKeccakXof512 = 3   ## bit 3 (0x08), needs `sha3` in -d:bifrostSymmetric
 
   XhkdfConfig* {.role: configurator, tag: "fomke|kdf|types".} = object
     rounds*: uint32

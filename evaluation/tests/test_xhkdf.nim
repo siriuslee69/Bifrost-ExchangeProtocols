@@ -56,9 +56,13 @@ suite "XHKDF":
     check sizeof(set[XhkdfBranch]) == 1
     check xhkdfBranchMask({xbBlake3}) == 0x01'u8
     check xhkdfBranchMask({xbBlake3, xbGimli}) == 0x05'u8
+    check xhkdfBranchMask({xbKeccakXof512}) == 0x08'u8
     check xhkdfBranchesFromMask(0x07'u8) == {xbBlake3, xbShake256, xbGimli}
+    check xhkdfBranchesFromMask(0x08'u8) == {xbKeccakXof512}
+    check xhkdfBranchesFromMask(0x0F'u8) ==
+      {xbBlake3, xbShake256, xbGimli, xbKeccakXof512}
     expect ValueError:
-      discard xhkdfBranchesFromMask(0x08'u8)
+      discard xhkdfBranchesFromMask(0x10'u8)
     expect ValueError:
       discard xhkdfBranchesFromMask(0x00'u8)
 
@@ -75,6 +79,9 @@ suite "XHKDF":
     when xbGimli in xhkdfBranchesBuilt:
       A.add(derive({xbGimli}))
       A.add(derive({xbBlake3, xbGimli}))
+    when xbKeccakXof512 in xhkdfBranchesBuilt:
+      A.add(derive({xbKeccakXof512}))
+      A.add(derive({xbBlake3, xbKeccakXof512}))
     while i < A.len:
       j = i + 1
       while j < A.len:
@@ -89,9 +96,17 @@ suite "XHKDF":
     when xbGimli notin xhkdfBranchesBuilt:
       expect ValueError:
         discard initXhkdfConfig(branches = {xbGimli})
+    when xbKeccakXof512 notin xhkdfBranchesBuilt:
+      expect ValueError:
+        discard initXhkdfConfig(branches = {xbKeccakXof512})
 
   # {.testKind: tkUnit, covers: "xhkdfBranchesOf".}
   test "the layout's active KDF slots choose the branches":
     var
       L: AmeSuiteLayout = defaultAmeLayout([akaX25519])
     check xhkdfBranchesOf(L, fullAmeMaskTier(L)) == xhkdfDefaultBranches
+    when xbKeccakXof512 in xhkdfBranchesBuilt:
+      var
+        LK: AmeSuiteLayout = L
+      LK.kdfs = initAmeAlgorithms([akfaKeccakXof512])
+      check xhkdfBranchesOf(LK, fullAmeMaskTier(LK)) == {xbKeccakXof512}

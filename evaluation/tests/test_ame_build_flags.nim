@@ -77,6 +77,8 @@ suite "AME build flags":
     check ord(akaFrodo5376S512Aes) == 0x1A
     check ord(akaFrodo2688S512Shake) == 0x1B
     check ord(akaFrodo5376S512Shake) == 0x1C
+    check ord(ahaKeccakXof512) == 0x05
+    check ord(akfaKeccakXof512) == 0x05
     check ameKemName(akaHqc1) == "HQC-1"
     check ameKemName(akaFrodo5376Aes) == "FrodoKEM-5376-AES"
     check ameKemName(akaFrodo5376S512Aes) == "FrodoKEM-5376-S512-AES"
@@ -204,8 +206,19 @@ suite "AME build flags":
     check ameCipherBuilt(acaXChaCha20) == (aspChaCha20 in ameSymBuilt)
     check ameMacBuilt(amaPoly1305) == (aspPoly1305 in ameSymBuilt)
     check ameHashBuilt(ahaShake256) == (aspSha3 in ameSymBuilt)
+    check ameHashBuilt(ahaKeccakXof512) == (aspSha3 in ameSymBuilt)
+    check ameKdfBuilt(akfaKeccakXof512) == (aspSha3 in ameSymBuilt)
     check ameKdfBuilt(akfaArgon2id) == (aspArgon2 in ameSymBuilt)
     check ameHashPrimitive(ahaSha3) == ameHashPrimitive(ahaShake256)
+    check ameHashPrimitive(ahaKeccakXof512) == aspSha3
+    check ameKdfPrimitive(akfaKeccakXof512) == aspSha3
+    when aspSha3 in ameSymBuilt:
+      check ameHashBytes(ahaKeccakXof512, @[byte 1, 2, 3], 64).len == 64
+      check ameHashBytes(ahaKeccakXof512, @[byte 1, 2, 3], 64) !=
+        ameHashBytes(ahaShake256, @[byte 1, 2, 3], 64)
+      check ameKdfBytes(akfaKeccakXof512, @[byte 1, 2, 3], 64).len == 64
+      check ameKdfBytes(akfaKeccakXof512, @[byte 1, 2, 3], 64) !=
+        ameKdfBytes(akfaSha3Shake256, @[byte 1, 2, 3], 64)
 
   # {.testKind: tkUnit.}
   test "BLAKE3 is always compiled because AME needs it internally":

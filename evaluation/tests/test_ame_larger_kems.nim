@@ -68,11 +68,10 @@ proc initActors(tag: string): HandshakeActors {.role: configurator.} =
     result.serverKey, 22'u64, validFrom, validUntil)
   result.auth = initAmeCertificateAuthentication(result.root)
 
-proc runFullHandshake(actors: HandshakeActors, kems: AmeKemAlgorithms,
+proc runFullHandshakeLayout(actors: HandshakeActors, L: AmeSuiteLayout,
     sessionId: uint64) {.role: orchestrator.} =
-  ## Complete one AM1A handshake and exchange sealed frames in both directions.
+  ## Complete one AM1A handshake over `L` and exchange sealed frames both ways.
   var
-    L: AmeSuiteLayout = defaultAmeLayout(kems)
     tier: AmeMaskTier = fullAmeMaskTier(L)
     client: AmeClientHandshake = beginAmeHandshake(sessionId, L, tier)
     server = answerAmeHandshake(client.hello, [initAmeTierPath(L, [tier])],
@@ -101,6 +100,11 @@ proc runFullHandshake(actors: HandshakeActors, kems: AmeKemAlgorithms,
   frame = sealAmeFrame(serverSession, acrTcp, s2cMsg)
   opened = openAmeFrame(clientSession, acrTcp, frame)
   check opened.ok and opened.value.payload == s2cMsg
+
+proc runFullHandshake(actors: HandshakeActors, kems: AmeKemAlgorithms,
+    sessionId: uint64) {.role: orchestrator.} =
+  ## Complete one AM1A handshake and exchange sealed frames in both directions.
+  runFullHandshakeLayout(actors, defaultAmeLayout(kems), sessionId)
 
 proc reassembleThroughDac(A: openArray[uint8], cookie: openArray[uint8],
     secret: AmeCookieSecret, requireCookie: bool): ByteSeq {.role: orchestrator.} =
@@ -201,3 +205,17 @@ suite "AME larger KEM slots (0x10..0x1C)":
     check serverDone.ok
     check clientDone.auth.current.transcriptSalt ==
       serverDone.auth.current.transcriptSalt
+
+  # {.testKind: tkIntegration, covers: "hashAmeTier|deriveAmeKey|beginAmeHandshake".}
+  test "Frodo-S512 pairs with ahaKeccakXof512 and akfaKeccakXof512 end to end":
+    var
+      actors: HandshakeActors = initActors("larger-keccak512")
+      base: AmeSuiteLayout = defaultAmeLayout([akaX25519, akaFrodo2688S512Aes])
+      L: AmeSuiteLayout = initAmeSuiteLayout(
+        base.kems, base.ciphers, base.macs,
+        initAmeAlgorithms([ahaKeccakXof512]),
+        base.signatures,
+        initAmeAlgorithms([akfaKeccakXof512]))
+      raw: ByteSeq = encodeAmeSuiteLayout(L)
+    check layoutsEquivalent(decodeAmeSuiteLayout(raw), L)
+    runFullHandshakeLayout(actors, L, 900'u64)

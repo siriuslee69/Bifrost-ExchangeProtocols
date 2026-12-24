@@ -227,6 +227,9 @@ proc ameHashBytes*(a: AmeHashAlgorithm, data: openArray[byte],
   of ahaShake256:
     when aspSha3 in ameSymBuilt: result = shake256AmeHash(data, outLen)
     else: raiseExcludedSym(aspSha3, "hash", $a)
+  of ahaKeccakXof512:
+    when aspSha3 in ameSymBuilt: result = keccakXof512AmeHash(data, outLen)
+    else: raiseExcludedSym(aspSha3, "hash", $a)
   of ahaGimliXof:
     when aspGimli in ameSymBuilt: result = gimliAmeXof(data, outLen)
     else: raiseExcludedSym(aspGimli, "hash", $a)
@@ -239,6 +242,7 @@ proc ameHashBytes*(a: static AmeHashAlgorithm, data: openArray[byte],
   elif a == ahaBlake3: result = blake3AmeHash(data, outLen)
   elif a == ahaSha3: result = sha3AmeHash(data, outLen)
   elif a == ahaShake256: result = shake256AmeHash(data, outLen)
+  elif a == ahaKeccakXof512: result = keccakXof512AmeHash(data, outLen)
   else: result = gimliAmeXof(data, outLen)
 
 ## ╭⟢ KDFs
@@ -250,6 +254,9 @@ proc ameKdfBytes*(a: AmeKdfAlgorithm, seed: openArray[byte],
   of akfaBlake3: result = blake3AmeHash(seed, outLen)
   of akfaSha3Shake256:
     when aspSha3 in ameSymBuilt: result = shake256AmeHash(seed, outLen)
+    else: raiseExcludedSym(aspSha3, "KDF", $a)
+  of akfaKeccakXof512:
+    when aspSha3 in ameSymBuilt: result = keccakXof512AmeHash(seed, outLen)
     else: raiseExcludedSym(aspSha3, "KDF", $a)
   of akfaGimliXof:
     when aspGimli in ameSymBuilt: result = gimliAmeXof(seed, outLen)
@@ -266,5 +273,6 @@ proc ameKdfBytes*(a: static AmeKdfAlgorithm, seed: openArray[byte],
     {.error: excludedSymMessage(ameKdfPrimitive(a), "KDF", $a).}
   elif a == akfaBlake3: result = blake3AmeHash(seed, outLen)
   elif a == akfaSha3Shake256: result = shake256AmeHash(seed, outLen)
+  elif a == akfaKeccakXof512: result = keccakXof512AmeHash(seed, outLen)
   elif a == akfaGimliXof: result = gimliAmeXof(seed, outLen)
   else: result = argon2AmeKdf(seed, blake3AmeHash(seed, 16), outLen)

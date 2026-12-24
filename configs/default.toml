@@ -125,8 +125,8 @@ bifrostSigs = ""
 #    aes       cipher AES-CTR
 #    gimli     cipher Gimli, MAC Gimli, hash GimliXof, KDF GimliXof,
 #              XHKDF's Gimli branch
-#    sha3      MAC SHA3, hash SHA3, hash SHAKE256, KDF SHAKE256,
-#              XHKDF's SHAKE256 branch
+#    sha3      MAC SHA3, hash SHA3, hash SHAKE256, hash KeccakXof512 (c=1024),
+#              KDF SHAKE256, KDF KeccakXof512 (c=1024), XHKDF SHAKE256/KeccakXof512
 #    poly1305  MAC Poly1305
 #    argon2    KDF Argon2id
 bifrostSymmetric = ""
