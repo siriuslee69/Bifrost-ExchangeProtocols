@@ -91,6 +91,7 @@ proc encodeFomkeMessage*(m: FomkeMessage): ByteSeq {.role: dataWriter,
   if m.epoch == 0'u32 or m.authTag.len != int(ord(m.tagLen)) or
       uint64(m.ciphertext.len) > uint64(fomkeMaxCiphertextBytes):
     raise newException(ValueError, "FOMKE message is invalid")
+  result = newSeqOfCap[uint8](fomkeHeaderLen + m.authTag.len + m.ciphertext.len)
   appendU32Le(result, m.epoch)
   appendU64Le(result, m.index)
   result.add(uint8(ord(m.senderLane)))
@@ -119,7 +120,7 @@ proc decodeFomkeMessage*(A: openArray[uint8],
     raise newException(ValueError, "FOMKE message epoch must be positive")
   result.authTag = @A[offset ..< offset + n]
   offset = offset + n
-  result.ciphertext = @A[offset ..< A.len]
+  result.ciphertext = copySpan(A, offset, A.len - offset, "FOMKE ciphertext")
 
 proc encodeFomkeUpgradeCommit*(c: FomkeUpgradeCommit): ByteSeq {.
     role: dataWriter,

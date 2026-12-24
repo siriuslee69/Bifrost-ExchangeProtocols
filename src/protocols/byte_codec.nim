@@ -115,7 +115,7 @@ proc takeFixed*(r: var WireReader, A: openArray[uint8], n: int): ByteSeq {.
   need(r, A, n)
   result = @[]
   if n > 0:
-    result = @A[r.pos ..< r.pos + n]
+    result = @(A.toOpenArray(r.pos, r.pos + n - 1))
   r.pos = r.pos + n
 
 proc takeCounted(r: var WireReader, A: openArray[uint8], n: uint64,
@@ -149,11 +149,13 @@ proc appendBytes*(dst: var ByteSeq, src: openArray[uint8]) {.
     n: int = dst.len
   if src.len == 0:
     return
-  dst.setLen(n + src.len)
   when nimvm:
+    dst.setLen(n + src.len)
     for i in 0 ..< src.len:
       dst[n + i] = src[i]
   else:
+    # room without zeros: every new byte is written on the next line
+    dst.setLenUninit(n + src.len)
     copyMem(addr dst[n], unsafeAddr src[0], src.len)
 
 proc appendSmall*(dst: var ByteSeq, src: openArray[uint8], maximum: uint32,
@@ -179,4 +181,4 @@ proc copySpan*(A: openArray[uint8], offset, count: int,
     raise newException(ValueError, label & " is out of bounds")
   result = @[]
   if count > 0:
-    result = @A[offset ..< offset + count]
+    result = @(A.toOpenArray(offset, offset + count - 1))

@@ -10,6 +10,7 @@ import ../types
 import ../byte_codec
 import ./types
 import ./tls_ops
+import ./socket_read
 import ./socket_write
 import ./host_literal
 import ./wait_readable
@@ -21,23 +22,6 @@ const
   tcpAcceptTimeoutMs* = 30_000
     ## The longest `acceptTcpClient` waits for a client before it raises a
     ## TimeoutError. A caller that wants another time passes its own.
-
-proc encodeLen32*(v: uint32): string {.role: helper.} =
-  ## encodeLen32: encode len 32.
-  result = newString(4)
-  result[0] = char(int(v and 0xFF'u32))
-  result[1] = char(int((v shr 8) and 0xFF'u32))
-  result[2] = char(int((v shr 16) and 0xFF'u32))
-  result[3] = char(int((v shr 24) and 0xFF'u32))
-
-proc decodeLen32*(s: string): uint32 {.role: parser.} =
-  ## decodeLen32: decode len 32.
-  if s.len != 4:
-    return 0'u32
-  result = uint32(uint8(s[0])) or
-    (uint32(uint8(s[1])) shl 8) or
-    (uint32(uint8(s[2])) shl 16) or
-    (uint32(uint8(s[3])) shl 24)
 
 proc formatTcpAddress*(a: TransportAddress): string {.role: truthBuilder.} =
   ## formatTcpAddress: format TCP address.
@@ -71,76 +55,29 @@ proc sendTcpFrame*(sock: Socket, bs: ByteSeq,
   ##
   ##   | length, 4 bytes, lowest first | payload |     one write, so one packet when small
   var
-    data: string = ""
+    data: ByteSeq = @[]
   requireTcpFrameSendable(bs.len, maxFrameBytes)
-  data = encodeLen32(uint32(bs.len))
-  data.setLen(4 + bs.len)
-  if bs.len > 0:
-    copyMem(addr data[4], unsafeAddr bs[0], bs.len)
+  data = newSeqOfCap[uint8](4 + bs.len)
+  appendU32Le(data, uint32(bs.len))
+  appendBytes(data, bs)
   writeAllSocket(sock, data)
-
-proc recvExact(sock: Socket, n, timeoutMs: int):
-    Answer[string] {.role: helper.} =
-  ## sock: connected TCP socket.
-  ## n: exact number of bytes to read.
-  ## timeoutMs: per-read timeout.
-  var
-    chunk: string = ""
-  result.value = ""
-  while result.value.len < n:
-    try:
-      chunk = sock.recv(n - result.value.len, timeoutMs)
-    except CatchableError as e:
-      result.ok = false
-      result.err = e.msg
-      return
-    if chunk.len == 0:
-      result.ok = false
-      result.err = ""
-      return
-    result.value.add(chunk)
-  result.ok = true
-  result.err = ""
 
 proc recvTcpFrame*(sock: Socket, timeoutMs: int,
     maxFrameBytes: uint32 = maxTcpFrameBytes): Answer[ByteSeq] {.role: orchestrator.} =
-  ## recvTcpFrame: receive TCP frame.
+  ## sock/timeoutMs: connected socket; the most the length, and then the payload, may take.
+  ## maxFrameBytes: a frame that says it is longer is refused before room is made for it.
   var
-    head: string = ""
-    body: string = ""
+    head: array[4, uint8] = default(array[4, uint8])
     n: uint32 = 0'u32
-    exact: Answer[string] =
-      default(Answer[string])
-  exact = recvExact(sock, 4, timeoutMs)
-  if not exact.ok:
-    result.ok = false
-    if exact.err.len > 0:
-      result.err = exact.err
-    else:
-      result.err = "failed to read frame length"
-    return
-  head = exact.value
-  n = decodeLen32(head)
+    body: ByteSeq = @[]
+  readExactSocket(sock, head, timeoutMs).orReturn("frame length: ")
+  n = readU32Le(head, 0)
   if n > maxFrameBytes:
-    result.ok = false
     return failed("frame length exceeds maximum")
-  if n == 0'u32:
-    result.ok = true
-    result.value = @[]
-    result.err = ""
-    return
-  exact = recvExact(sock, int(n), timeoutMs)
-  if not exact.ok:
-    result.ok = false
-    if exact.err.len > 0:
-      result.err = exact.err
-    else:
-      result.err = "failed to read full frame payload"
-    return
-  body = exact.value
+  body = newSeqUninit[uint8](int(n))
+  readExactSocket(sock, body, timeoutMs).orReturn("frame payload: ")
+  result.value = move(body)
   result.ok = true
-  result.value = stringToBytes(body)
-  result.err = ""
 
 proc openTcpTarget(target: HostTarget, port: uint16, timeoutMs: int,
     t: TlsConfig, host: string): Socket {.role: orchestrator.} =

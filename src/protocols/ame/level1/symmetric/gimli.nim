@@ -11,11 +11,14 @@ import tyr/macs/hmac as tyr_hmac
 import ../../../types
 import runePragmas
 
-proc gimliAmeXor*(key, nonce, msg: openArray[byte]): ByteSeq {.
-    role: encryptor.} =
-  ## key/nonce/msg: stream-cipher inputs. XOR is its own inverse, so this
-  ## seals and opens with the same call.
-  result = tyr_gimli.gimliStreamXor(key, nonce, msg)
+proc gimliAmeXorInPlace*(key, nonce: openArray[byte],
+    buf: var openArray[byte]) {.role: encryptor.} =
+  ## key/nonce/buf: stream-cipher inputs; buf is changed where it stands. XOR is
+  ## its own inverse, so this seals and opens with the same call.
+  var
+    changed: ByteSeq = tyr_gimli.gimliStreamXor(key, nonce, buf)
+  if buf.len > 0:
+    copyMem(addr buf[0], addr changed[0], buf.len)
 
 proc gimliAmeMac*(key, data: openArray[byte], outLen: int): ByteSeq {.
     role: helper.} =

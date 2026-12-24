@@ -8,16 +8,16 @@
 import tyr/ciphers/chacha20 as tyr_chacha
 import tyr/ciphers/xchacha20 as tyr_xchacha
 
-import ../../../types
 import ../../types
 import runePragmas
 
-proc chachaAmeXor*(a: AmeCipherAlgorithm,
-    key, nonce, msg: openArray[byte]): ByteSeq {.role: encryptor.} =
-  ## a/key/nonce/msg: which of the two slots, plus stream-cipher inputs.
-  ## XOR is its own inverse, so this seals and opens with the same call.
+proc chachaAmeXorInPlace*(a: AmeCipherAlgorithm, key, nonce: openArray[byte],
+    buf: var openArray[byte]) {.role: encryptor.} =
+  ## a/key/nonce: which of the two slots, plus stream-cipher inputs. buf: the
+  ## bytes, changed where they stand. XOR is its own inverse, so this seals
+  ## and opens with the same call.
   case a
-  of acaXChaCha20: result = tyr_xchacha.xchacha20Xor(key, nonce, msg)
-  of acaChaCha20: result = tyr_chacha.chacha20Xor(key, nonce, msg)
+  of acaXChaCha20: tyr_xchacha.xchacha20XorInPlace(key, nonce, 0'u32, buf)
+  of acaChaCha20: tyr_chacha.chacha20XorInPlace(key, nonce, 0'u32, buf)
   else:
     raise newException(ValueError, "AME cipher slot is not ChaCha20")

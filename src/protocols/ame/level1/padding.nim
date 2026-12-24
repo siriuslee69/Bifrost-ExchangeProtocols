@@ -115,4 +115,4 @@ proc unpadAmeMessage*(A: openArray[uint8], p: AmePaddingPolicy): ByteSeq {.
     if A[i] != 0'u8:
       raise newException(ValueError, "AME padding filler is not zero")
     i = i + 1
-  result = @A[0 ..< A.len - filler]
+  result = @(A.toOpenArray(0, A.len - filler - 1))

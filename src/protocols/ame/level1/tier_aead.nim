@@ -139,6 +139,7 @@ proc ameTierAuthInput*(L: AmeSuiteLayout, t: AmeMaskTier, tagLen: AmeAuthTagLen,
   ## a weaker slot selection. The tag length is inside, so it cannot be
   ## shortened. Every variable field carries its length in front, so two
   ## different field splits can never produce the same bytes.
+  result = newSeqOfCap[uint8](256 + aad.len + nonce.len + cipher.len)
   appendAmeLabel(result, "AME-TIER-AEAD-v1")
   appendBytes(result, encodeAmeSuiteLayout(L))
   appendBytes(result, encodeAmeMaskTier(t))
@@ -155,7 +156,8 @@ proc ameTierCrypt*(L: AmeSuiteLayout, t: AmeMaskTier,
     tag: "cryptoBoundary".} =
   ## L/t/material/msg: tier selection, one message's derived key block, and
   ## the bytes to transform. Running it twice on the same material returns
-  ## the original, because every step is an XOR.
+  ## the original, because every step is an XOR. One copy of `msg` is made,
+  ## and every cipher changes that copy in place.
   var
     nonceOffset: int = 0
     keyOffset: int = 0
@@ -173,7 +175,7 @@ proc ameTierCrypt*(L: AmeSuiteLayout, t: AmeMaskTier,
       n = ameCipherNonceLen(L.ciphers.algorithms[i])
       nonce = keySlice(material, nonceOffset, n)
       key = keySlice(material, keyOffset, ameProtectionKeyLen)
-      result = ameCipherXor(L.ciphers.algorithms[i], key, nonce, result)
+      ameCipherXorInPlace(L.ciphers.algorithms[i], key, nonce, result)
       secureClearAmeBytes(key)
       secureClearAmeBytes(nonce)
       nonceOffset = nonceOffset + n
@@ -219,6 +221,14 @@ proc ameTierNonce*(L: AmeSuiteLayout, t: AmeMaskTier,
   ## the same ratchet step, so both already hold it.
   result = keySlice(material, 0, ameTierNonceLen(L, t))
 
+proc clearAuthInput(A: var ByteSeq, cipherLen: int) {.role: actor,
+    tag: "cryptoBoundary".} =
+  ## A/cipherLen: the tag input, erased up to the ciphertext at its end. The
+  ## nonce in front never leaves the machine; the ciphertext does, so wiping
+  ## that part again would only cost time.
+  secureClearAmeRange(A, 0, A.len - cipherLen)
+  A.setLen(0)
+
 proc sealAmeTier*(L: AmeSuiteLayout, t: AmeMaskTier, material,
     msg, aad: openArray[byte], tagLen: AmeAuthTagLen): tuple[
     ciphertext: ByteSeq, authTag: ByteSeq] {.role: encryptor,
@@ -232,7 +242,7 @@ proc sealAmeTier*(L: AmeSuiteLayout, t: AmeMaskTier, material,
   authInput = ameTierAuthInput(L, t, tagLen, nonce, aad, result.ciphertext)
   result.authTag = ameTierTag(L, t, material, authInput, tagLen)
   secureClearAmeBytes(nonce)
-  secureClearAmeBytes(authInput)
+  clearAuthInput(authInput, result.ciphertext.len)
 
 proc openAmeTier*(L: AmeSuiteLayout, t: AmeMaskTier, material,
     ciphertext, authTag, aad: openArray[byte], tagLen: AmeAuthTagLen): tuple[
@@ -251,7 +261,7 @@ proc openAmeTier*(L: AmeSuiteLayout, t: AmeMaskTier, material,
   nonce = ameTierNonce(L, t, material)
   authInput = ameTierAuthInput(L, t, tagLen, nonce, aad, ciphertext)
   expected = ameTierTag(L, t, material, authInput, tagLen)
-  secureClearAmeBytes(authInput)
+  clearAuthInput(authInput, ciphertext.len)
   if not constantTimeEqual(expected, authTag):
     secureClearAmeBytes(nonce)
     secureClearAmeBytes(expected)

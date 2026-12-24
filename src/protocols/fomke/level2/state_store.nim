@@ -151,7 +151,7 @@ proc decodeCheckpointEnvelope(A: openArray[uint8], nonceLen,
   offset = offset + nonceLen
   result.sealed.authTag = @A[offset ..< offset + tagLen]
   offset = offset + tagLen
-  result.sealed.payload = @A[offset ..< offset + cipherLen]
+  result.sealed.payload = copySpan(A, offset, cipherLen, "FOMKE sealed state")
 
 proc checkpointSlotPath(basePath: string, slot: int): string {.role: helper,
     tag: "fomke|write".} =

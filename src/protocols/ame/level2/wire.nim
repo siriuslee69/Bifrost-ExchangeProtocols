@@ -151,7 +151,8 @@ proc encodeAmeFrame*(h: AmeFrameHeader,
     payload: openArray[uint8]): ByteSeq {.role: dataWriter.} =
   ## h/payload: header and exact payload bytes.
   requireAmeU32Len(payload.len, "frame payload")
-  result = encodeAmeFrameHeader(h)
+  result = newSeqOfCap[uint8](ameFrameHeaderLen + payload.len)
+  appendBytes(result, encodeAmeFrameHeader(h))
   appendBytes(result, payload)
 
 proc encodeAmeFrame*(kind: AmePacketKind, messageClass: AmeMessageClass,
@@ -170,13 +171,9 @@ proc decodeAmeFrame*(A: openArray[uint8]): AmeDecodedFrame {.role: parser.} =
   ## everything past the header -- there is no length field to disagree with
   ## the bytes that actually arrived.
   var
-    i: int = 0
     n: int = 0
   result.header = decodeAmeFrameHeader(A)
   n = A.len - ameFrameHeaderLen
   if n > defaultAmeMaxFrameBytes - ameFrameHeaderLen:
     raise newException(ValueError, "AME frame payload exceeds maximum")
-  result.payload = newSeq[uint8](n)
-  while i < n:
-    result.payload[i] = A[ameFrameHeaderLen + i]
-    i = i + 1
+  result.payload = copySpan(A, ameFrameHeaderLen, n, "AME frame payload")

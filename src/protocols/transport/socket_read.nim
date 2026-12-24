@@ -12,6 +12,11 @@
 ##
 ## That stalled every TLS handshake in `tls13/socket_server.nim`.
 ##
+## Two routines, one for each question:
+##
+##   "what has come?"          readAvailableSocket   a chunk of any size
+##   "give me these n bytes"   readExactSocket       a frame of known length
+##
 ## `readAvailableSocket` hands back what is there:
 ##
 ##   1. bytes the Socket already holds in its own buffer come first. After
@@ -19,12 +24,13 @@
 ##      already sit there; reading the OS socket directly would skip them.
 ##   2. otherwise it waits until the OS socket is readable, then reads once.
 
-import std/[net, nativesockets]
+import std/[monotimes, nativesockets, net, os, times]
 when defined(windows):
   import std/winlean
 else:
   import std/posix
 import runePragmas
+import protocols/containers/answer
 import ./wait_readable
 
 type
@@ -80,3 +86,77 @@ proc readAvailableSocket*(sock: Socket, maxBytes: int,
     return
   result.data = readOnce(sock, maxBytes)
   result.ok = result.data.len > 0
+
+## ╭⟢ exactly n bytes
+##
+## Nim's own `recv(sock, n, timeout)` could do this too, but it goes through a
+## buffer of 4000 bytes and asks the system twice for each of them, so a frame
+## of 16 KiB cost ten calls. It also waits with `select`, which cannot be used
+## on a socket whose number is above 1023 (see wait_readable.nim).
+##
+##   ask for all that is missing ──> some bytes  ──> ask for the rest
+##            │ nothing there yet
+##            └──> wait until something comes, or the time is up ──> ask again
+
+when not defined(windows):
+  var
+    dontWait {.importc: "MSG_DONTWAIT", header: "<sys/socket.h>".}: cint
+
+proc askSystem(sock: Socket, p: pointer, n, msLeft: int): int {.
+    role: dataFetcher.} =
+  ## sock/p/n/msLeft: one read of at most n bytes. -1: nothing came in time.
+  ## 0: the peer closed. Raises OSError on a broken connection.
+  var
+    fds: seq[SocketHandle] = @[]
+    e: OSErrorCode = OSErrorCode(0)
+  when not defined(windows):
+    ## Bytes that are already there need no waiting at all.
+    result = int(posix.recv(sock.getFd(), p, n, dontWait))
+    if result >= 0:
+      return
+    e = osLastError()
+    if e.int32 notin [EAGAIN, EWOULDBLOCK, EINTR]:
+      raiseOSError(e, "socket read failed")
+  fds = @[sock.getFd()]
+  if msLeft == 0 or waitReadable(fds, msLeft) <= 0:
+    return -1
+  when defined(windows):
+    result = int(winlean.recv(sock.getFd(), p, cint(n), 0))
+  else:
+    # otter: door deadline waitReadable(fds, msLeft) answered just above: bytes are there, and dontWait never waits
+    result = int(posix.recv(sock.getFd(), p, n, dontWait))
+  if result < 0:
+    raiseOSError(osLastError(), "socket read failed")
+
+proc timeLeft(ends: MonoTime, timeoutMs: int): int {.role: helper.} =
+  ## ends/timeoutMs: the milliseconds still allowed; -1 (no limit) stays -1.
+  if timeoutMs < 0:
+    return -1
+  result = int(max(0, (ends - getMonoTime()).inMilliseconds))
+
+proc readExactSocket*(sock: Socket, A: var openArray[uint8],
+    timeoutMs: int): Outcome {.role: dataFetcher.} =
+  ## sock: connected socket   A: filled to its last byte, or refused.
+  ## timeoutMs: the most ALL of it may take; a negative time waits for ever.
+  var
+    ends: MonoTime = getMonoTime() + initDuration(milliseconds = max(0, timeoutMs))
+    done: int = 0
+    n: int = 0
+  try:
+    if A.len > 0 and sock.isSsl():
+      done = sock.recv(addr A[0], A.len, timeoutMs)
+    while done < A.len and not sock.isSsl():
+      if sock.hasDataBuffered():
+        n = sock.recv(addr A[done], 1)
+      else:
+        n = askSystem(sock, addr A[done], A.len - done, timeLeft(ends, timeoutMs))
+      if n < 0 and timeLeft(ends, timeoutMs) == 0:
+        return failed("the read timed out")
+      if n == 0:
+        break
+      done = done + max(n, 0)
+  except CatchableError as e:
+    return failed(e.msg)
+  if done < A.len:
+    return failed("the peer closed the connection")
+  result = succeeded()

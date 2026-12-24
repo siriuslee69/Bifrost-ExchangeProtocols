@@ -51,6 +51,11 @@ proc secureClearAmeBytes*(A: var ByteSeq) {.role: actor.} =
   tyr_secure_memory.secureClearBytes(A)
   A.setLen(0)
 
+proc secureClearAmeRange*(A: var ByteSeq, offset, count: int) {.role: actor.} =
+  ## A/offset/count: a secret stretch inside a longer list, overwritten.
+  if count > 0:
+    tyr_secure_memory.secureClearBytes(A.toOpenArray(offset, offset + count - 1))
+
 proc clearSecretRows*(S: var seq[ByteSeq]) {.role: actor,
     gives: S.len == 0.} =
   ## S: secret rows (keys, shared secrets, memory blocks). Every row is

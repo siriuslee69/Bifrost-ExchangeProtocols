@@ -111,7 +111,7 @@ proc decodeSecurePackage(A: openArray[uint8]): tuple[epochId: uint32,
   offset = offset + nonceLen
   result.message.authTag = @A[offset ..< offset + tagLen]
   offset = offset + tagLen
-  result.message.payload = @A[offset ..< A.len]
+  result.message.payload = copySpan(A, offset, A.len - offset, "AME package payload")
 
 proc planAmeSecurePackage*(a: AmeAuthPackage, packageId: uint64,
     plaintext: openArray[uint8], d: DacScenarioDefaults,

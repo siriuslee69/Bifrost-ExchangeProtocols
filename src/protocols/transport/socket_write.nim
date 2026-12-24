@@ -31,7 +31,7 @@ proc writeInterrupted(e: OSErrorCode): bool {.role: parser.} =
   else:
     result = e.int32 == EINTR
 
-proc writeAllSocket*(sock: Socket, data: string) {.role: dataWriter.} =
+proc writeAllSocket*(sock: Socket, data: string | seq[uint8]) {.role: dataWriter.} =
   ## sock/data: every byte of `data` written in order, or OSError.
   var
     written: int = 0

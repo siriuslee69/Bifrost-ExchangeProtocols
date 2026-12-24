@@ -155,28 +155,37 @@ proc defaultAmeKdfSlots*(): seq[AmeKdfAlgorithm] {.role: configurator.} =
 
 ## ╭⟢ ciphers
 
-proc ameCipherXor*(a: AmeCipherAlgorithm,
-    key, nonce, msg: openArray[byte]): ByteSeq {.role: encryptor.} =
-  ## a/key/nonce/msg: slot named at run time and stream-cipher inputs.
+proc ameCipherXorInPlace*(a: AmeCipherAlgorithm, key, nonce: openArray[byte],
+    buf: var openArray[byte]) {.role: encryptor.} =
+  ## a/key/nonce/buf: slot named at run time, stream-cipher inputs, and the
+  ## bytes to change where they stand.
   case a
   of acaXChaCha20, acaChaCha20:
-    when aspChaCha20 in ameSymBuilt: result = chachaAmeXor(a, key, nonce, msg)
+    when aspChaCha20 in ameSymBuilt: chachaAmeXorInPlace(a, key, nonce, buf)
     else: raiseExcludedSym(aspChaCha20, "cipher", $a)
   of acaGimli:
-    when aspGimli in ameSymBuilt: result = gimliAmeXor(key, nonce, msg)
+    when aspGimli in ameSymBuilt: gimliAmeXorInPlace(key, nonce, buf)
     else: raiseExcludedSym(aspGimli, "cipher", $a)
   of acaAesCtr:
-    when aspAes in ameSymBuilt: result = aesAmeXor(key, nonce, msg)
+    when aspAes in ameSymBuilt: aesAmeXorInPlace(key, nonce, buf)
     else: raiseExcludedSym(aspAes, "cipher", $a)
+
+proc ameCipherXor*(a: AmeCipherAlgorithm,
+    key, nonce, msg: openArray[byte]): ByteSeq {.role: encryptor.} =
+  ## a/key/nonce/msg: the same on a copy of msg.
+  result = @msg
+  ameCipherXorInPlace(a, key, nonce, result)
 
 proc ameCipherXor*(a: static AmeCipherAlgorithm,
     key, nonce, msg: openArray[byte]): ByteSeq {.role: encryptor.} =
   ## a/key/nonce/msg: slot named by a constant, settled while compiling.
   when not ameCipherBuilt(a):
     {.error: excludedSymMessage(ameCipherPrimitive(a), "cipher", $a).}
-  elif a in {acaXChaCha20, acaChaCha20}: result = chachaAmeXor(a, key, nonce, msg)
-  elif a == acaGimli: result = gimliAmeXor(key, nonce, msg)
-  else: result = aesAmeXor(key, nonce, msg)
+  else:
+    result = @msg
+    when a in {acaXChaCha20, acaChaCha20}: chachaAmeXorInPlace(a, key, nonce, result)
+    elif a == acaGimli: gimliAmeXorInPlace(key, nonce, result)
+    else: aesAmeXorInPlace(key, nonce, result)
 
 ## ╭⟢ MACs
 

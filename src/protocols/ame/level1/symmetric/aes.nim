@@ -4,11 +4,13 @@
 
 import tyr/ciphers/aes_ctr as tyr_aes
 
-import ../../../types
 import runePragmas
 
-proc aesAmeXor*(key, nonce, msg: openArray[byte]): ByteSeq {.
-    role: encryptor.} =
-  ## key/nonce/msg: counter-mode inputs. XOR is its own inverse, so this
-  ## seals and opens with the same call.
-  result = tyr_aes.aesCtrXor(key, nonce, msg, tyr_aes.acbAuto)
+proc aesAmeXorInPlace*(key, nonce: openArray[byte],
+    buf: var openArray[byte]) {.role: encryptor.} =
+  ## key/nonce/buf: counter-mode inputs; buf is changed where it stands. XOR is
+  ## its own inverse, so this seals and opens with the same call.
+  var
+    s: AesCtrState = initAesCtrState(key, nonce)
+  aesCtrXorInPlace(s, buf)
+  s.clear()
