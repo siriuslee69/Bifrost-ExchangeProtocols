@@ -141,20 +141,23 @@ proc serveOne(l: var Link) {.role: orchestrator.} =
     discard bulkGot.fetchAdd(n)
     n = l.get(B, chunkBytes)
 
+proc serveNext() {.role: orchestrator.} =
+  ## The next connection, if one comes within 200 ms.
+  var l: Link = Link()
+  try:
+    l = openLink(ends.plan.kind, acceptTcpClient(listener, timeoutMs = 200), true)
+    serveOne(l)
+    shut(l)
+  except TimeoutError:
+    discard
+  except CatchableError as e:
+    stderr.writeLine("server: ", e.msg.splitLines()[0])
+
 proc serve() {.thread, role: orchestrator.} =
   ## Connection after connection, until `stop`.
   {.cast(gcsafe).}:
-    var l: Link = Link()
     while not stop.load():
-      try:
-        l = openLink(ends.plan.kind, acceptTcpClient(listener, timeoutMs = 200), true)
-        serveOne(l)
-        shut(l)
-      except TimeoutError:
-        discard
-      except CatchableError as e:
-        if not stop.load():
-          stderr.writeLine("server: ", e.msg.splitLines()[0])
+      serveNext()
 
 ## -------------------------------- client -------------------------------
 

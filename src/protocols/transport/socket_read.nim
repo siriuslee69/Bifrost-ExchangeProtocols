@@ -111,6 +111,7 @@ proc askSystem(sock: Socket, p: pointer, n, msLeft: int): int {.
     e: OSErrorCode = OSErrorCode(0)
   when not defined(windows):
     ## Bytes that are already there need no waiting at all.
+    # otter: door deadline dontWait: this read comes back at once, with or without bytes
     result = int(posix.recv(sock.getFd(), p, n, dontWait))
     if result >= 0:
       return
@@ -134,29 +135,41 @@ proc timeLeft(ends: MonoTime, timeoutMs: int): int {.role: helper.} =
     return -1
   result = int(max(0, (ends - getMonoTime()).inMilliseconds))
 
-proc readExactSocket*(sock: Socket, A: var openArray[uint8],
-    timeoutMs: int): Outcome {.role: dataFetcher.} =
-  ## sock: connected socket   A: filled to its last byte, or refused.
-  ## timeoutMs: the most ALL of it may take; a negative time waits for ever.
+proc readSome(sock: Socket, p: pointer, n, msLeft: int): int {.role: dataFetcher.} =
+  ## sock/p/n/msLeft: at most n bytes. What the Socket holds in its own buffer (left there by
+  ## a line read) comes first, one byte at a time; else see askSystem.
+  if sock.hasDataBuffered():
+    return sock.recv(p, 1)
+  result = askSystem(sock, p, n, msLeft)
+
+proc fillFrom(sock: Socket, A: var openArray[uint8], timeoutMs: int): Outcome {.
+    role: dataFetcher.} =
+  ## sock/A/timeoutMs: see readExactSocket. Raises OSError on a broken connection.
   var
     ends: MonoTime = getMonoTime() + initDuration(milliseconds = max(0, timeoutMs))
     done: int = 0
     n: int = 0
-  try:
-    if A.len > 0 and sock.isSsl():
-      done = sock.recv(addr A[0], A.len, timeoutMs)
-    while done < A.len and not sock.isSsl():
-      if sock.hasDataBuffered():
-        n = sock.recv(addr A[done], 1)
-      else:
-        n = askSystem(sock, addr A[done], A.len - done, timeLeft(ends, timeoutMs))
-      if n < 0 and timeLeft(ends, timeoutMs) == 0:
-        return failed("the read timed out")
-      if n == 0:
-        break
-      done = done + max(n, 0)
-  except CatchableError as e:
-    return failed(e.msg)
-  if done < A.len:
-    return failed("the peer closed the connection")
+  while done < A.len:
+    n = readSome(sock, addr A[done], A.len - done, timeLeft(ends, timeoutMs))
+    if n == 0:
+      return failed("the peer closed the connection")
+    if n < 0 and timeLeft(ends, timeoutMs) == 0:
+      return failed("the read timed out")
+    done = done + max(n, 0)
   result = succeeded()
+
+proc readExactSocket*(sock: Socket, A: var openArray[uint8],
+    timeoutMs: int): Outcome {.role: dataFetcher.} =
+  ## sock: connected socket   A: filled to its last byte, or refused.
+  ## timeoutMs: the most ALL of it may take; a negative time waits for ever.
+  if A.len == 0:
+    return succeeded()
+  try:
+    if not sock.isSsl():
+      result = fillFrom(sock, A, timeoutMs)
+    elif sock.recv(addr A[0], A.len, timeoutMs) == A.len:
+      result = succeeded()
+    else:
+      result = failed("the peer closed the connection")
+  except CatchableError as e:
+    result = failed(e.msg)
