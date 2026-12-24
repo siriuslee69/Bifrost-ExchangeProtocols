@@ -81,8 +81,8 @@ type
 var
   ends: Ends = Ends()
   listener: Socket = nil
-  stop: Atomic[bool]
-  bulkGot: Atomic[int]
+  stop: Atomic[bool] = default(Atomic[bool])
+  bulkGot: Atomic[int] = default(Atomic[int])
 
 ## -------------------------------- links --------------------------------
 

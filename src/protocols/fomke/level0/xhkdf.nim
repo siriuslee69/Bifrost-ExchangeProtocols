@@ -64,7 +64,7 @@ const
     xhkdfLegacyBranches * xhkdfBranchesBuilt
     ## BLAKE3 + Gimli, or BLAKE3 alone in a build without Gimli.
 
-let
+const
   blake3Purpose: tyr_blake3.Blake3Context = tyr_blake3.blake3Context("BIFROST-GB3-BLAKE3-v1")
     ## The BLAKE3 branch names its purpose with this fixed, public text. Worked in once.
 
