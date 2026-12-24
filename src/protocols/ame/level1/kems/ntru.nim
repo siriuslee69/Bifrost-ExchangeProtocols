@@ -15,6 +15,7 @@ proc ntruVariant(a: AmeKemAlgorithm): tyr_ntru.NtruVariant {.role: parser.} =
   of akaNtruHps4096821: result = tyr_ntru.ntruHps4096821
   of akaNtruHps2048677: result = tyr_ntru.ntruHps2048677
   of akaNtruHps2048509: result = tyr_ntru.ntruHps2048509
+  of akaNtruHps40961229: result = tyr_ntru.ntruHps40961229
   else:
     raise newException(ValueError, "AME KEM slot is not NTRU: " & ameKemName(a))
 

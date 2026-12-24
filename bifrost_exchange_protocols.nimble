@@ -531,6 +531,7 @@ task test, "Run bifrost_exchange_protocols tests":
     runNim("c", "evaluation/tests/test_public_surface.nim", @["-r"])
     runNim("c", "evaluation/tests/test_ame_exchange_paths.nim", @["-r"])
     runNim("c", "evaluation/tests/test_ame_build_flags.nim", @["-r"])
+    runNim("c", "evaluation/tests/test_ame_larger_kems.nim", @["-d:release", "-r"])
     runNim("c", "evaluation/tests/test_chunkyaead.nim", @["--threads:on", "-r"])
     runNim("c", "evaluation/tests/test_chunkyaead_cut.nim", @["--threads:on", "-r"])
     runNim("c", "evaluation/tests/test_chunkyaead_threads.nim", @["--threads:on", "-d:release", "-r"])

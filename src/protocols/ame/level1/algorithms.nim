@@ -105,11 +105,12 @@ when akfHqc in ameKemsBuilt:
   export ame_hqc
 
 proc raiseExcludedKem(a: AmeKemAlgorithm) {.role: helper, noreturn.} =
-  ## a: slot this build cannot run -- left out of -d:bifrostKems, or (Saber
-  ## only) larger than an explicitly given -d:saberMaxRank.
+  ## a: slot this build cannot run -- left out of -d:bifrostKems, or larger
+  ## than an explicitly given -d:saberMaxRank / -d:mlkemMaxK.
   if a in ameKemSlotsBuilt:
+    var flagName: string = (if ameKemFamily(a) == akfMlKem: "-d:mlkemMaxK" else: "-d:saberMaxRank")
     raise newException(ValueError, "AME KEM " & ameKemName(a) &
-      " is larger than this build's -d:saberMaxRank; raise it or omit it")
+      " is larger than this build's " & flagName & "; raise it or omit it")
   raise newException(ValueError, "AME KEM " & ameKemName(a) &
     " is not in this build; add '" & ameKemToken(a) & "' (or its family '" &
     ameKemFamilyNames[ameKemFamily(a)] & "') to -d:bifrostKems, or omit " &
@@ -122,6 +123,9 @@ proc ameKemBuilt*(a: AmeKemAlgorithm): bool {.role: parser.} =
   when akfSaber in ameKemsBuilt:
     if result and ameKemFamily(a) == akfSaber:
       result = saberSlotBuilt(a)
+  when akfMlKem in ameKemsBuilt:
+    if result and ameKemFamily(a) == akfMlKem:
+      result = mlkemSlotBuilt(a)
 
 proc requireAmeKemBuilt*(a: AmeKemAlgorithm) {.role: parser.} =
   ## a: exact KEM slot rejected unless this build may run it.

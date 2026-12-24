@@ -96,41 +96,86 @@ else:
     "not found; configs/*.toml are ignored. Update the submodule."
 applyPreset()
 
-## Tyr's Saber arrays are sized for the largest Saber slot the build may
-## run (-d:saberMaxRank). That follows from the chosen slots, so it is
-## worked out here rather than set by hand:
+## Tyr's Saber and ML-KEM arrays are sized for the largest slot the build
+## may run (-d:saberMaxRank, -d:mlkemMaxK). That follows from the chosen
+## slots, so it is worked out here rather than set by hand:
 ##
-##   -d:bifrostKems=...          pinned layout      -> saberMaxRank
-##   lightsaber,x25519           (none)                2   (2 KB matrices)
+##   -d:bifrostKems=...          pinned layout      -> saberMaxRank / mlkemMaxK
+##   lightsaber,x25519           (none)                2 (2 KB matrices)
 ##   saber3                      LightSaber            3
-##   saber  (the whole family)   anything              4   (8 KB matrices)
-##   ""     (every slot)         anything              4
+##   firesaber                   anything              4 (8 KB matrices)
+##   saber8                      anything              8
+##   saber / saber16 / ""        anything             16 (default; heap above 4)
+##   mlkem768 / mlkem1024        anything              mlkemMaxK = 4
+##   mlkem2048                   anything              mlkemMaxK = 8
+##   mlkem / mlkem4096 / ""      anything              mlkemMaxK = 16
 ##
-## An explicit -d:saberMaxRank on the command line or in a preset wins.
+## An explicit -d:saberMaxRank or -d:mlkemMaxK on the command line or in a
+## preset wins.
+proc hasExplicitDefine(name: string): bool =
+  ## name: define key -> true when set in a preset or on the command line.
+  var i: int = 1
+  if presetValue("define", name, "").len > 0:
+    return true
+  while i <= paramCount():
+    if paramStr(i).startsWith("-d:" & name & "=") or
+        paramStr(i).startsWith("--define:" & name & "="):
+      return true
+    i = i + 1
+
 proc bifrostWordsRank(words: string): int =
   ## words: the -d:bifrostKems value -> largest Saber rank it selects.
   if words.strip().len == 0:
-    return 4
+    return 16
   for w in words.split(','):
     case w.strip().toLowerAscii()
-    of "saber", "firesaber": result = max(result, 4)
+    of "saber", "saber16": result = max(result, 16)
+    of "saber8": result = max(result, 8)
+    of "firesaber": result = max(result, 4)
     of "saber3": result = max(result, 3)
     of "lightsaber": result = max(result, 2)
     else: discard
 
 proc bifrostLayoutRank(hex: string): int =
   ## hex: a pinned ameLayoutHex -> largest Saber rank among its KEM ids
-  ## (byte 1 = how many, then one id each: 0x01 FireSaber, 0x06 Saber,
-  ## 0x0B LightSaber).
+  ## (0x01 FireSaber, 0x06 Saber, 0x0B LightSaber, 0x13 Saber-8, 0x14 Saber-16).
   var
     i: int = 0
   if hex.len < 4:
     return 0
   while i < parseHexInt(hex[2 .. 3]) and hex.len >= 6 + 2 * i:
     case parseHexInt(hex[4 + 2 * i .. 5 + 2 * i])
+    of 0x14: result = max(result, 16)
+    of 0x13: result = max(result, 8)
     of 0x01: result = max(result, 4)
     of 0x06: result = max(result, 3)
     of 0x0B: result = max(result, 2)
+    else: discard
+    i = i + 1
+
+proc bifrostWordsMlKemRank(words: string): int =
+  ## words: the -d:bifrostKems value -> largest ML-KEM rank it selects.
+  if words.strip().len == 0:
+    return 16
+  for w in words.split(','):
+    case w.strip().toLowerAscii()
+    of "mlkem", "mlkem4096": result = max(result, 16)
+    of "mlkem2048": result = max(result, 8)
+    of "mlkem1024", "mlkem768": result = max(result, 4)
+    else: discard
+
+proc bifrostLayoutMlKemRank(hex: string): int =
+  ## hex: a pinned ameLayoutHex -> largest ML-KEM rank among its KEM ids
+  ## (0x03 ML-KEM-1024, 0x08 ML-KEM-768, 0x11 ML-KEM-2048, 0x12 ML-KEM-4096).
+  var
+    i: int = 0
+  if hex.len < 4:
+    return 0
+  while i < parseHexInt(hex[2 .. 3]) and hex.len >= 6 + 2 * i:
+    case parseHexInt(hex[4 + 2 * i .. 5 + 2 * i])
+    of 0x12: result = max(result, 16)
+    of 0x11: result = max(result, 8)
+    of 0x03, 0x08: result = max(result, 4)
     else: discard
     i = i + 1
 
@@ -145,15 +190,21 @@ proc bifrostKemsWords(): string =
       result = paramStr(i).split('=', maxsplit = 1)[1]
     i = i + 1
 
-proc applySaberRank() =
-  ## Sets -d:saberMaxRank to what the chosen slots need, unless given.
+proc applyKemRanks() =
+  ## Sets -d:saberMaxRank and -d:mlkemMaxK to what the chosen slots need,
+  ## unless explicitly given on the command line or in a preset.
   var
-    rank: int = max(bifrostWordsRank(bifrostKemsWords()),
-      bifrostLayoutRank(presetValue("runtime.ame", "ameLayoutHex", "")))
-  if rank in 2 .. 3 and presetValue("define", "saberMaxRank", "").len == 0:
-    switch("define", "saberMaxRank=" & $rank)
+    words: string = bifrostKemsWords()
+    layoutHex: string = presetValue("runtime.ame", "ameLayoutHex", "")
+    saberRank: int = max(bifrostWordsRank(words), bifrostLayoutRank(layoutHex))
+    mlkemRank: int = max(bifrostWordsMlKemRank(words),
+      bifrostLayoutMlKemRank(layoutHex))
+  if saberRank in 2 .. 8 and not hasExplicitDefine("saberMaxRank"):
+    switch("define", "saberMaxRank=" & $saberRank)
+  if mlkemRank in 4 .. 8 and not hasExplicitDefine("mlkemMaxK"):
+    switch("define", "mlkemMaxK=" & $mlkemRank)
 
-applySaberRank()
+applyKemRanks()
 
 ## CPU vector code (SIMD) for Tyr and SIMD-Nexus: one flag, read by Tyr's own
 ## `tyr_simd.nims`, so it means the same here as inside Tyr:

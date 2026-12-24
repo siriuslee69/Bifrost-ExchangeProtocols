@@ -1,4 +1,39 @@
-Commit Message: Larger keys by default: ML-DSA-87 signatures, ML-KEM-1024 letters
+Commit Message: AME larger KEM slots (0x10..0x18): 2x and 4x NTRU, ML-KEM, Saber, Frodo; pin Tyr
+
+## 2026-12-24 Larger lattice KEM slots in AME (wire IDs 0x10..0x18)
+
+Added all nine larger KEM sets from Tyr (`626744f`) to AME. KEM layout IDs were already one full
+byte each (`encodeAmeKemAlgorithms`), so no wire-format version bump or extra byte was needed.
+
+```text
+  wire id  slot                 token           family   origin
+  -------  -------------------  --------------  -------  -------------------------
+  0x10     akaNtruHps40961229   ntru1229        ntru     official NIST Round 3
+  0x11     akaMlKem2048         mlkem2048       mlkem    Tyr 2x (k=8, eta=1, du=11)
+  0x12     akaMlKem4096         mlkem4096       mlkem    Tyr 4x (k=16, eta=1, du=12)
+  0x13     akaSaber8            saber8          saber    Tyr 2x (l=8, mu=2, eP=10)
+  0x14     akaSaber16           saber16         saber    Tyr 4x (l=16, mu=4, eP=11)
+  0x15     akaFrodo2688Aes      frodo2688       frodo    Tyr 2x (n=2688, sigma=1.20)
+  0x16     akaFrodo5376Aes      frodo5376       frodo    Tyr 4x (n=5376, sigma=1.00)
+  0x17     akaFrodo2688Shake    frodo2688shake  frodo    Tyr 2x SHAKE matrix
+  0x18     akaFrodo5376Shake    frodo5376shake  frodo    Tyr 4x SHAKE matrix
+```
+
+- Default KEM slots on a full build remain `[akaFireSaber, akaX25519]` (standard sets stay first in
+  `ameKemSlotsStrongestFirst`, with larger sets right behind them so slim builds naming only a
+  larger slot still derive a runnable default).
+- `config.nims` now sizes both `-d:saberMaxRank` (2/3/4/8/16) and `-d:mlkemMaxK` (4/8/16) from
+  `-d:bifrostKems` and pinned `ameLayoutHex`; `kems/mlkem.nim` mirrors `kems/saber.nim`'s
+  `mlkemSlotBuilt` and compile-time `presetMlKemTooLarge` check.
+- `submodules/Tyr-Crypto` pinned to `626744f` (local `nightly`, unpushed).
+- New test: `evaluation/tests/test_ame_larger_kems.nim` (wire IDs `0x10..0x18` + `0x19` refusal,
+  full AM1A handshakes + sealed frames for all 9 slots, and a ~100 KB combined 4x hybrid handshake
+  sharded and reassembled through DAC handshake packages with address cookies).
+- Checked: `test_ame_build_flags` (plain scalar, `-d:preset=server`, and three slim builds including
+  `lightsaber,mlkem768,x25519`, `saber8,mlkem2048,x25519`, `frodo5376,x25519`),
+  `test_ame_larger_kems` (server preset, scalar release, and `-d:bifrostPinnedTyr`),
+  `test_ame_preset_layout`, `test_ame_exchange_paths`, `test_ame_change_requests`,
+  `test_ame_handshake_package`, `test_ame_dac_handshake`, and `nim check -d:preset=iot`.
 
 ## 2026-12-24 Larger keys by default
 

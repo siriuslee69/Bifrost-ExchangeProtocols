@@ -64,7 +64,17 @@ suite "AME build flags":
     ## HQC must still agree with a full node on what byte 0x0E means.
     check ord(akaMlKem768) == 0x08
     check ord(akaHqc1) == 0x0E
+    check ord(akaNtruHps40961229) == 0x10
+    check ord(akaMlKem2048) == 0x11
+    check ord(akaMlKem4096) == 0x12
+    check ord(akaSaber8) == 0x13
+    check ord(akaSaber16) == 0x14
+    check ord(akaFrodo2688Aes) == 0x15
+    check ord(akaFrodo5376Aes) == 0x16
+    check ord(akaFrodo2688Shake) == 0x17
+    check ord(akaFrodo5376Shake) == 0x18
     check ameKemName(akaHqc1) == "HQC-1"
+    check ameKemName(akaFrodo5376Aes) == "FrodoKEM-5376-AES"
 
   # {.testKind: tkUnit.}
   test "a constant and a value reach the same code":
@@ -321,11 +331,14 @@ suite "AME runtime parameters":
 suite "AME build flags: one slot at a time":
   # {.testKind: tkUnit, covers: "parseAmeKemSlots".}
   test "a family word takes every slot, a slot word exactly one":
-    check parseAmeKemSlots("saber") == {akaFireSaber, akaSaber, akaLightSaber}
+    check parseAmeKemSlots("saber") == {akaFireSaber, akaSaber, akaLightSaber,
+      akaSaber8, akaSaber16}
     check parseAmeKemSlots("lightsaber,x25519") == {akaLightSaber, akaX25519}
     check parseAmeKemSlots("saber3") == {akaSaber}
+    check parseAmeKemSlots("saber16,mlkem4096,ntru1229,frodo5376,frodo5376shake") ==
+      {akaSaber16, akaMlKem4096, akaNtruHps40961229, akaFrodo5376Aes, akaFrodo5376Shake}
     check parseAmeKemSlots("hqc1") == {akaHqc1}
-    check parseAmeKemSlots("").len == 15
+    check parseAmeKemSlots("").len == 24
     expect ValueError:
       discard parseAmeKemSlots("hqc9")
 

@@ -15,6 +15,10 @@ proc frodoVariant(a: AmeKemAlgorithm): tyr_frodo.FrodoVariant {.role: parser.} =
   of akaFrodo1344Aes: result = tyr_frodo.frodo1344aes
   of akaFrodo976Aes: result = tyr_frodo.frodo976aes
   of akaFrodo640Aes: result = tyr_frodo.frodo640aes
+  of akaFrodo2688Aes: result = tyr_frodo.frodo2688aes
+  of akaFrodo5376Aes: result = tyr_frodo.frodo5376aes
+  of akaFrodo2688Shake: result = tyr_frodo.frodo2688shake
+  of akaFrodo5376Shake: result = tyr_frodo.frodo5376shake
   else:
     raise newException(ValueError, "AME KEM slot is not Frodo: " & ameKemName(a))
 

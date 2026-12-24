@@ -16,6 +16,8 @@ proc saberVariant(a: AmeKemAlgorithm): tyr_saber.SaberVariant {.role: parser.} =
   of akaFireSaber: result = tyr_saber.fireSaber
   of akaSaber: result = tyr_saber.saber
   of akaLightSaber: result = tyr_saber.lightSaber
+  of akaSaber8: result = tyr_saber.saber8
+  of akaSaber16: result = tyr_saber.saber16
   else:
     raise newException(ValueError, "AME KEM slot is not Saber: " & ameKemName(a))
 
@@ -23,11 +25,13 @@ proc saberSlotBuilt*(a: AmeKemAlgorithm): bool {.role: parser.} =
   ## a: Saber slot. Tyr's `-d:saberMaxRank` can leave the larger parameter
   ## sets out, so the family being built does not mean every slot is:
   ##
-  ##   -d:saberMaxRank   LightSaber   Saber   FireSaber
-  ##   ---------------   ----------   -----   ---------
-  ##   4 (default)       yes          yes     yes
-  ##   3                 yes          yes     no
-  ##   2                 yes          no      no
+  ##   -d:saberMaxRank   Light  Saber  Fire   Saber-8  Saber-16
+  ##   ---------------   -----  -----  -----  -------  --------
+  ##   16 (default)      yes    yes    yes    yes      yes
+  ##   8                 yes    yes    yes    yes      no
+  ##   4                 yes    yes    yes    no       no
+  ##   3                 yes    yes    no     no       no
+  ##   2                 yes    no     no     no       no
   result = tyr_saber.saberVariantBuilt(saberVariant(a))
 
 proc presetSaberTooLarge(): string {.compileTime, role: parser.} =

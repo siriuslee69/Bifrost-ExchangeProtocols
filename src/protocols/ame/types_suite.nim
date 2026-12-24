@@ -152,7 +152,18 @@ type
     akaNtruHps2048509 = 0x0C'u8,
     akaFrodo640Aes = 0x0D'u8,
     akaHqc1 = 0x0E'u8,
-    akaX25519 = 0x0F'u8
+    akaX25519 = 0x0F'u8,
+    ## Larger lattice sets (2026-12-24): 0x10 is official NIST Round-3;
+    ## 0x11..0x18 are Tyr's own 2x and 4x sets (see Tyr docs/research/larger_kems.md).
+    akaNtruHps40961229 = 0x10'u8,
+    akaMlKem2048 = 0x11'u8,
+    akaMlKem4096 = 0x12'u8,
+    akaSaber8 = 0x13'u8,
+    akaSaber16 = 0x14'u8,
+    akaFrodo2688Aes = 0x15'u8,
+    akaFrodo5376Aes = 0x16'u8,
+    akaFrodo2688Shake = 0x17'u8,
+    akaFrodo5376Shake = 0x18'u8
 
   AmeCipherAlgorithm* = enum
     acaXChaCha20 = 0x01'u8,
