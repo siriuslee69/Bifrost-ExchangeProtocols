@@ -3703,6 +3703,14 @@ they could be cut short without notice and cannot be told apart from whole files
   opportunistic mail works and not a flaw of the engine; `needTls` on the SMTP
   client refuses to go on without it.
 
+- **Both ends need the same HQC version.** Since 2026-12-24 the HQC slots follow the
+  specification of 2026-10-12 (reference v5.1.1). The slot numbers and the sizes of
+  the public key and the ciphertext did not change, so a build from before that day
+  looks compatible, but its HQC slot arrives at another secret and the handshake or
+  rotation fails. Nothing weaker is accepted; it only does not connect. Update both
+  ends, or leave the HQC slots out of the tier until both are updated. An HQC secret
+  key stored by an older build cannot be read any more (it is 32 bytes now).
+
 **Replay and counters (does a datagram change state before it is proven genuine?)**
 
 Five questions from the 2026 WireGuard, Noise and age advisories, answered for this code:

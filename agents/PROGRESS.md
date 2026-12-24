@@ -1,4 +1,25 @@
-Commit Message: One way to read a record: WireReader and le_bytes; kemCalls and sigCalls; orReturn
+Commit Message: Private P-256 keys are P256Scalar; Tyr with constant-time P-256, blinded RSA, HQC 2026-10-12
+
+## 2026-12-24 The TLS server key no longer leaks through time
+
+Tyr's pin moves to f6fa38e. What that changes here:
+
+```text
+  what                                   before                       now
+  -------------------------------------  ---------------------------  ----------------------------------------
+  TLS 1.3 server signature, P-256        time showed the nonce        same time for every nonce, 4 times faster
+  TLS 1.3 server signature, RSA          no blinding                  blinded base and exponent
+  ACME account key, request key          a bigint                     P256Scalar: 32 bytes, checked once
+  HQC slots (akaHqc1, 3, 5)              specification of 2025-08-22  specification of 2026-10-12 (v5.1.1)
+```
+
+For importers: `AcmeAccountKey.d`, `accountKeyFromScalar`, `signEs256`, `jwsFlattened` and
+`signTls13CertificateVerifyEcdsaP256` take `P256Scalar`; `p256ScalarFromBytes` makes one from 32 bytes. The key
+files (PEM) are the same as before. An HQC peer or stored HQC key from an older build does not work with this one
+(README, issue playbook).
+New test: every built KEM slot runs a round trip through AME; before, only ML-KEM-768 and X25519 did.
+Checked: all 85 test files, sibling Tyr; the 19 TLS, ACME, AME and SMTP-TLS files again with
+-d:bifrostPinnedTyr; testNativeTlsInterop (OpenSSL); testMinimalAme.
 
 ## 2026-12-23 Slimmer, same bytes on the wire
 

@@ -5,7 +5,6 @@
 import tyr/hashes/sha256
 import tyr/signatures/ed25519
 import tyr/certs/rsa
-import tyr/helpers/bigint
 import tyr/signatures/ecdsa_p256
 
 import ../types
@@ -99,7 +98,7 @@ proc verifyTls13CertificateVerifyRsaPss*(key: RsaPublicKey,
   result = rsaVerifyPssSha256(key, tls13CertificateVerifyInput(server,
     transcriptHash), signature)
 
-proc signTls13CertificateVerifyEcdsaP256*(scalar: BigInt, server: bool,
+proc signTls13CertificateVerifyEcdsaP256*(scalar: P256Scalar, server: bool,
     transcriptHash: openArray[byte]): ByteSeq {.role: actor,
     tag: "tls|cryptoBoundary".} =
   ## scalar/server/transcriptHash: P-256 private scalar and signature context.

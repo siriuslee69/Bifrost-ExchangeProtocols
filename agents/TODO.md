@@ -24,10 +24,3 @@ An item that is done is removed here and named in PROGRESS.md.
   done when: a clean recursive build and workspace build both pass the same protocol and soak checks.
   needs: permission before publishing local pins
   plan: include the dependency revisions in build reports and test both layouts.
-
-- [ ] The TLS 1.3 server signs every handshake with Tyr's P-256 signer, which leaks the nonce length through timing (found 2026-12-24).
-  why: `signTls13CertificateVerifyEcdsaP256` (tls13/transcript.nim:107, called from server_session.nim:344) hands the certificate key to `ecdsaSignP256`. A stranger who opens a few thousand handshakes and keeps the fastest ones can recover that key (Minerva class). ACME JWS signing (acme/level0/jose_ops.nim) uses the same signer with the account key.
-  start: in ../Tyr-Crypto: nim c -r -d:release evaluation/benchmarks/evaluate_p256_ladder_leakage.nim
-  done when: Tyr's item "P-256 signing and ECDH leak the bit length" is done and its pin is moved here; tls13 suites pass.
-  needs: nobody
-  plan: the fix lives in Tyr (bottom first). Nothing to change here but the pin, unless a stop-gap is wanted before then: Open question in the 2026-12-24 report.

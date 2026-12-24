@@ -15,7 +15,6 @@
 
 import ../http/level1/client_response
 import ../http/level2/https_client
-import tyr/helpers/bigint
 import tyr/signatures/ecdsa_p256
 import ../http/types
 import runePragmas
@@ -52,7 +51,7 @@ type
 
   AcmeAccountKey* {.role: truthState, expectedCount: [0, 16],
     lifeCycle: lcSession.} = object
-    d*: BigInt
+    d*: P256Scalar
     pub*: P256AffinePoint
 
   AcmeResult* {.role: truthState.} = object

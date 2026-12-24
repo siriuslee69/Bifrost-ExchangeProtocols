@@ -73,7 +73,7 @@ type
     keyKind: Tls13ServerKeyKind
     ed25519SecretKey: ByteSeq
     rsaKey: RsaPrivateKey
-    ecdsaScalar: BigInt
+    ecdsaScalar: P256Scalar
 
   Tls13ServerSession* {.role: memory,
       tag: "tls|transport|cryptoBoundary".} = object
@@ -101,7 +101,7 @@ proc readyIdentity(C: Tls13ServerIdentity): Tls13ReadyIdentity {.
     rsaParsed: RsaPrivateKeyResult = default(RsaPrivateKeyResult)
     ecParsed: P256PublicKeyResult = default(P256PublicKeyResult)
     derived: P256AffinePoint = default(P256AffinePoint)
-    scalar: BigInt = default(BigInt)
+    scalar: tuple[ok: bool, d: P256Scalar] = (ok: false, d: default(P256Scalar))
   if C.certificateChainDer.len == 0:
     raise newException(ValueError, "TLS server certificate chain is empty")
   while i < C.names.len:
@@ -149,19 +149,19 @@ proc readyIdentity(C: Tls13ServerIdentity): Tls13ReadyIdentity {.
     result.rsaKey = rsaParsed.key
     result.keyKind = tskRsa
   of oidEcPublicKey:
-    if C.ecdsaPrivateScalar.len != 32:
-      raise newException(ValueError, "TLS EC leaf needs a 32-byte P-256 scalar")
+    scalar = p256ScalarFromBytes(C.ecdsaPrivateScalar)
+    if not scalar.ok:
+      raise newException(ValueError, "TLS EC leaf needs a 32-byte P-256 scalar in 1 .. n-1")
     ecParsed = parseP256Spki(leaf.publicKeySpki)
     if not ecParsed.ok:
       raise newException(ValueError,
         "TLS EC leaf certificate key is invalid: " & ecParsed.err)
-    scalar = bigFromBytesBe(C.ecdsaPrivateScalar)
-    derived = p256PublicFromScalar(scalar)
+    derived = p256PublicFromScalar(scalar.d)
     if bigCmp(derived.x, ecParsed.point.x) != 0 or
         bigCmp(derived.y, ecParsed.point.y) != 0:
       raise newException(ValueError,
         "TLS P-256 private key does not match the leaf certificate")
-    result.ecdsaScalar = scalar
+    result.ecdsaScalar = scalar.d
     result.keyKind = tskEcdsaP256
   else:
     raise newException(ValueError,

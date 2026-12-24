@@ -68,7 +68,7 @@ suite "the signed envelope":
   # {.testKind: tkIntegration, covers: "signEs256".}
   test "a signature made here verifies against the RFC's own private key, and is 64 bytes":
     var
-      d: BigInt = bigFromBytesBe(b64uDecode(rfcD).bytes)
+      d: P256Scalar = p256ScalarFromBytes(b64uDecode(rfcD).bytes).d
       input: string = rfcProtected & "." & rfcPayload
       s: Answer[string] = signEs256(d, input)
     check bigCmp(p256PublicFromScalar(d).x, rfcKey().x) == 0
@@ -76,12 +76,12 @@ suite "the signed envelope":
     check s.ok
     check b64uDecode(s.value).bytes.len == 64
     check verifyEs256(rfcKey(), input, s.value)
-    check not signEs256(bigZero(), input).ok
+    check not signEs256(default(P256Scalar), input).ok
 
   # {.testKind: tkUnit, covers: "jwsFlattened|jsonString".}
   test "the request body is the flattened JSON form, and says what was signed":
     var
-      d: BigInt = bigFromBytesBe(b64uDecode(rfcD).bytes)
+      d: P256Scalar = p256ScalarFromBytes(b64uDecode(rfcD).bytes).d
       protectedJson: string = "{\"alg\":\"ES256\",\"kid\":" & jsonString("https://ca.example/acct/1") &
         ",\"nonce\":\"abc\",\"url\":\"https://ca.example/new-order\"}"
       j: Answer[string] = jwsFlattened(protectedJson, "{\"a\":1}", d)

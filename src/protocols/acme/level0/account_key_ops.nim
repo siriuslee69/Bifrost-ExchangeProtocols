@@ -11,13 +11,12 @@
 ##   account.pem      ──▶  accountKeyFromPem(text) ──▶  the same key, next run
 
 import tyr/certs/ec_private_key
-import tyr/helpers/bigint
 import tyr/signatures/ecdsa_p256
 import ../types
 import runePragmas
 import protocols/containers/answer
 
-proc accountKeyFromScalar*(d: BigInt): AcmeAccountKey {.role: truthBuilder.} =
+proc accountKeyFromScalar*(d: P256Scalar): AcmeAccountKey {.role: truthBuilder.} =
   ## d: a private scalar in 1 .. n-1 -> the key with its public half.
   result = AcmeAccountKey(d: d, pub: p256PublicFromScalar(d))
 
@@ -33,7 +32,7 @@ proc accountKeyFromPem*(s: string): Answer[AcmeAccountKey] {.
     role: parser.} =
   ## s: the text of a key file -> the key, or why it cannot be one.
   var
-    r: Answer[BigInt] = fromTuple(parseEcPrivateKeyPem(s))
+    r: Answer[P256Scalar] = fromTuple(parseEcPrivateKeyPem(s))
   result = failed(r.err)
   if r.ok:
     result = answer(accountKeyFromScalar(r.value))

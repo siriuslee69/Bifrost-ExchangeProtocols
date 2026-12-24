@@ -89,6 +89,20 @@ suite "AME build flags":
     check sealed.envelope.ciphertext.len > 0
     check shared == sealed.sharedSecret
 
+  # {.testKind: tkIntegration, covers: "ameKemKeypair|sealAmeKem|openAmeKem".}
+  test "every built KEM slot gives both sides one secret, and a damaged ciphertext does not":
+    var
+      kp: AmeKeypair = default(AmeKeypair)
+      sealed: AmeKemCipher = default(AmeKemCipher)
+    for a in ameKemSlotsBuilt:
+      checkpoint(ameKemName(a))
+      kp = ameKemKeypair(a)
+      sealed = sealAmeKem(a, kp.publicKey)
+      check openAmeKem(a, sealed, kp.secretKey) == sealed.sharedSecret
+      if a != akaX25519:
+        sealed.envelope.ciphertext[3] = sealed.envelope.ciphertext[3] xor 1'u8
+        check openAmeKem(a, sealed, kp.secretKey) != sealed.sharedSecret
+
   # {.testKind: tkEdgeCase.}
   test "a layout of built families is accepted":
     var L: AmeSuiteLayout = minimalLayout()

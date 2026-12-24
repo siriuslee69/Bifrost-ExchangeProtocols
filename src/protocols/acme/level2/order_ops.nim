@@ -20,7 +20,6 @@
 
 import std/strutils
 import tyr/certs/[csr, ec_private_key]
-import tyr/helpers/bigint
 import ../../tls13/[server_config_pem, server_session]
 import ../level0/[jose_ops, reply_ops]
 import ../level1/session_ops
@@ -170,7 +169,7 @@ proc newOrder(S: var AcmeSession; names: seq[string]): tuple[ok: bool, url: stri
   result.ok = true
 
 proc finalize(S: var AcmeSession; order: AcmeOrder; orderUrl: string;
-    names: seq[string]; keyD: BigInt): Answer[string] {.
+    names: seq[string]; keyD: P256Scalar): Answer[string] {.
     role: orchestrator.} =
   ## S/order/orderUrl/names/keyD: send the certificate request for the new key,
   ## wait for the CA to sign, -> the address of the certificate.
@@ -230,7 +229,7 @@ proc obtainCertificate*(cfg: AcmeConfig; key: AcmeAccountKey; names: seq[string]
     w: Answer[string] = Answer[string]()
     fin: Answer[string] = default(Answer[string])
     dl: Answer[string] = default(Answer[string])
-    keyD: BigInt = p256RandomScalar()
+    keyD: P256Scalar = p256RandomScalar()
     keyPem: string = encodeEcPrivateKeyPem(keyD)
     loaded: Answer[Tls13ServerConfig] = default(Answer[Tls13ServerConfig])
   if problem.len > 0:

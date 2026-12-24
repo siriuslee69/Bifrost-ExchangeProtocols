@@ -78,7 +78,7 @@ proc signingInput*(protectedJson, payloadJson: string): string {.
   ## -> the text that is signed: b64u(protected) "." b64u(payload).
   result = b64uText(protectedJson) & "." & b64uText(payloadJson)
 
-proc signEs256*(d: BigInt; input: string): Answer[string] {.
+proc signEs256*(d: P256Scalar; input: string): Answer[string] {.
     role: math.} =
   ## d/input: the account's private scalar and the signing input -> the
   ## signature as b64u of r || s (32 + 32 bytes), as JWS wants it (not DER).
@@ -101,7 +101,7 @@ proc verifyEs256*(pub: P256AffinePoint; input, sig: string): bool {.role: math.}
     EcdsaSignature(r: bigFromBytesBe(raw.bytes[0 ..< 32]),
       s: bigFromBytesBe(raw.bytes[32 ..< 64])))
 
-proc jwsFlattened*(protectedJson, payloadJson: string; d: BigInt): Answer[string] {.
+proc jwsFlattened*(protectedJson, payloadJson: string; d: P256Scalar): Answer[string] {.
     role: dataWriter.} =
   ## protectedJson/payloadJson/d: the header, the request and the private
   ## scalar -> the request body: the flattened JSON serialization.
