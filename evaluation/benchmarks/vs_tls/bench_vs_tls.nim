@@ -346,7 +346,7 @@ proc main() {.role: metaOrchestrator.} =
         akaNtruHps4096821], [asaDilithium65]),
       ame("… + FireSaber + NTRU-821 + HQC-5 | ML-DSA-65", [akaX25519, akaMlKem1024,
         akaFireSaber, akaNtruHps4096821, akaHqc5], [asaDilithium65]),
-      ame("X25519 + FireSaber | Ed25519+Falcon-512 (default)", [akaX25519, akaFireSaber],
+      ame("X25519 + FireSaber | Ed25519+ML-DSA-87 (default)", [akaX25519, akaFireSaber],
         defaultAmeSigSlots(), defaultAmeCipherSlot(), defaultAmeMacSlot())]:
     runRow(p, false, forMs)
   echo "\nOn an open connection".alignLeft(59), " ask µs  MB/s one way"

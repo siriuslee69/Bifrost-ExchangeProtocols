@@ -221,12 +221,16 @@ What each further key exchange adds (AME only, TLS has nothing like it):
     … + FireSaber                             1.11    1.34        1.30    1.63         25,003
     … + FireSaber + NTRU-821                  3.04    3.26        3.86    4.17         27,478
     … + FireSaber + NTRU-821 + HQC-5          8.99    9.30       91.17   91.87         49,151
-  X25519 + FireSaber | Ed25519 + Falcon-512   5.36    5.64        5.21    5.49          9,468
+  X25519 + FireSaber | Ed25519 + ML-DSA-87    1.33    1.74        1.61    2.19         28,750
     (the default)
+  X25519 + FireSaber | Ed25519 + Falcon-512   5.28    5.55        5.23    5.53          9,475
+    (the default until 2026-12-24)
+  X25519 + FireSaber | Ed25519 + Falcon-1024 10.62   10.98       10.66   11.01         13,718
 ```
 
-Most of the default's 5 ms is Falcon. Its signatures are small, which is why it is the default:
-the ML-DSA-65 row with the same number of key exchanges carries more than twice the bytes.
+The default signs with ML-DSA-87, the largest set (level 5; Falcon-512 is level 1). It takes a
+quarter of the time and three times the bytes. A link that counts every byte can choose Falcon by
+name; the small devices (`configs/iot.toml`) sign with Ed25519 alone.
 
 On a connection that is already open TLS is the faster one:
 

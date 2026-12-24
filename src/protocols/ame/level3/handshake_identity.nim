@@ -272,7 +272,7 @@ proc initAmeIdentityKey*(subject: string,
     A: AmeSignatureAlgorithms = initAmeAlgorithms(defaultAmeSigSlots())):
     AmeIdentityKey {.role: orchestrator.} =
   ## subject/A: peer identity with one independent keypair per ordered slot;
-  ## Bifrost's default Ed25519/Falcon-512 stack when none is named.
+  ## Bifrost's default Ed25519/ML-DSA-87 stack when none is named.
   if subject.len == 0:
     raise newException(ValueError, "AME identity subject must not be empty")
   result.subject = subject

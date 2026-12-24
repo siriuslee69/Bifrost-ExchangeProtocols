@@ -136,8 +136,13 @@ suite "AME build flags":
       check ameKemBuilt(c.ameLayout.kems[i])
     validateAmeTier(c.ameLayout, c.ameInitialTier)
 
+  # {.testKind: tkUnit, covers: "defaultAmeSigSlots".}
+  test "a full build signs with the largest set, not the smallest":
+    when ameSigsBuilt == {asfEd25519, asfDilithium, asfFalcon, asfSphincs}:
+      check defaultAmeSigSlots() == @[asaEd25519, asaDilithium87]
+
   # {.testKind: tkUnit.}
-  test "a full build keeps the defaults it has always had":
+  test "a full build keeps the KEM defaults it has always had":
     when ameKemsBuilt == {akfX25519, akfMlKem, akfSaber, akfNtru, akfFrodo,
         akfHqc}:
       check defaultAmeKemSlots() == @[akaFireSaber, akaX25519]

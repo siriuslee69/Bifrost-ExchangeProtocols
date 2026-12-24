@@ -10,7 +10,7 @@
 ##   "file chunks"        moved or swapped chunks do not open; manifest; a cut-off file
 ##   "login"              the auth hash and the decoy settings
 
-import std/[strutils, unittest]
+import std/[os, strutils, unittest]
 import tyr/hashes/blake3
 
 import ../../src/protocols/types
@@ -52,6 +52,31 @@ suite "letters":
       got = openArchiveLetter(p, "alice", "bob", sent.letter)
     check deriveArchiveSpaceSecret(sent.state, id, 1) ==
       deriveArchiveSpaceSecret(got.state, id, 1)
+
+  # {.testKind: tkRegression, covers: "openArchiveLetter|sealArchiveLetter", pins: "letters sealed before ML-KEM-1024 must stay readable".}
+  test "a letter from before the larger keys still opens, and its key still receives":
+    var
+      L = readFile(currentSourcePath().parentDir() / "fixtures" / "letter_mlkem768.txt").splitLines()
+      p = decodeArchivePrekey(cast[ByteSeq](parseHexStr(L[0])))
+      got = openArchiveLetter(p, "alice", "bob", cast[ByteSeq](parseHexStr(L[1])))
+      sent = sealArchiveLetter(p.publicOf(), "alice", "bob", b("new"))
+    check got.ok and got.body == b("hi!")
+    check openArchiveLetter(p, "alice", "bob", sent.letter).body == b("new")
+
+  # {.testKind: tkUnit, covers: "newArchivePrekey".}
+  test "a new prekey holds the larger ML-KEM key":
+    var sizes: seq[int] = @[]
+    for k in newArchivePrekey(1).publicOf().publicKeys:
+      sizes.add(k.len)
+    check 1568 in sizes and 1184 notin sizes
+
+  # {.testKind: tkRegression, covers: "openArchiveLetter", pins: "a changed default must not change a letter's key".}
+  test "a letter kept since 2026-12-24 opens, whatever the defaults are now":
+    var
+      L = readFile(currentSourcePath().parentDir() / "fixtures" / "letter_mlkem1024.txt").splitLines()
+      p = decodeArchivePrekey(cast[ByteSeq](parseHexStr(L[0])))
+      got = openArchiveLetter(p, "alice", "bob", cast[ByteSeq](parseHexStr(L[1])))
+    check got.ok and got.body == b("hi!")
 
   # {.testKind: tkEdgeCase, covers: "openArchiveLetter".}
   test "another prekey, another name or another id opens nothing":

@@ -1,4 +1,22 @@
-Commit Message: AME against TLS 1.3, measured; Tyr's faster curves and HQC
+Commit Message: Larger keys by default: ML-DSA-87 signatures, ML-KEM-1024 letters
+
+## 2026-12-24 Larger keys by default
+
+```text
+  where                    before               now                  iot presets
+  -----------------------  -------------------  -------------------  -----------
+  default signature        Ed25519 + Falcon-512 Ed25519 + ML-DSA-87  unchanged
+  sealed letters           X25519 + ML-KEM-768  X25519 + ML-KEM-1024 -
+  default handshake        5.3 ms, 9,475 B      1.3 ms, 28,750 B     unchanged
+```
+
+- Both ends of a link that uses the default must be updated together, and an identity made with the
+  old default has no ML-DSA-87 key: make a new one, or name its algorithms.
+- Letters: a prekey from before still opens and receives (archive/level2/letters.nim, Def. 4).
+- Problem found on the way: a letter's key took the DEFAULT signature slot in, so a new default made
+  every waiting letter unreadable. Letters now name their slots; two kept letters in
+  `evaluation/tests/fixtures/` hold both formats down.
+- Checked: all 85 test files; the layouts of the presets default, server, iot and iot-min printed.
 
 ## 2026-12-24 AME against TLS 1.3
 

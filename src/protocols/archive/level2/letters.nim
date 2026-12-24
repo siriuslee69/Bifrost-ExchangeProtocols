@@ -16,7 +16,7 @@
 ##   openArchiveLetter ◀──────── letter
 ##
 ## Both ends now hold the same FOMKE state, built from one KEM secret per slot
-## (X25519 and ML-KEM-768 side by side: breaking one is not enough). A space
+## (X25519 and ML-KEM-1024 side by side: breaking one is not enough). A space
 ## secret can be derived from it (`deriveArchiveSpaceSecret`). The letter itself
 ## is sealed under a child of that state.
 ##
@@ -36,6 +36,14 @@
 ##   later steals its secret half opens all of them; a one-time prekey is
 ##   deleted after use and does not have that problem.
 ##
+## Def. 4 (older key): a prekey made before 2026-12-24 holds ML-KEM-768. It is known
+##   by the length of its public key, and letters to it still seal and open. New
+##   prekeys are always ML-KEM-1024.
+##
+##   public key     prekey made        slots
+##   1568 bytes     now                X25519 + ML-KEM-1024
+##   1184 bytes     before that day    X25519 + ML-KEM-768
+##
 ## Who wrote a letter is NOT proven by this file: anyone can seal to a public
 ## key. A letter that must say who wrote it carries a signature inside its body
 ## (level2/members.nim).
@@ -46,6 +54,8 @@ import ../../ame/level0/bytes
 import ../../ame/level1/exchange_paths
 import ../../ame/level1/suites
 import ../../ame/level1/algorithms
+import ../../ame/level1/signatures
+import ../../ame/level1/symmetric
 import ../../fomke/types
 import ../../fomke/level3/ops
 import ../types
@@ -56,7 +66,16 @@ import ../../byte_codec
 import runePragmas
 
 const
-  archiveContactKems*: AmeKemAlgorithms = [akaX25519, akaMlKem768]
+  archiveContactKems*: AmeKemAlgorithms = [akaX25519, akaMlKem1024]
+    ## what every new prekey holds
+  archiveOlderKems: AmeKemAlgorithms = [akaX25519, akaMlKem768]
+    ## Def. 4
+  olderMlKemKeyBytes = 1184
+  letterSigs: array[2, AmeSignatureAlgorithm] = [asaEd25519, asaDilithium87]
+  olderLetterSigs: array[2, AmeSignatureAlgorithm] = [asaEd25519, asaFalcon512]
+    ## A letter is not signed, but its layout is worked into its key. So the
+    ## layout is written out here and does not follow `defaultAmeSigSlots`: a new
+    ## default there would make every waiting letter unreadable.
   archiveHybridMask = 0b11000000'u8
   archiveLetterLabel = "ARCHIVE-LETTER-v1"
 
@@ -83,14 +102,33 @@ type
     letter*: ByteSeq
     state*: FomkeState
 
-proc contactLayout(): AmeSuiteLayout {.role: configurator.} =
-  ## The slots both sides agree on.
-  result = defaultAmeLayout(archiveContactKems)
+proc letterKems(P: seq[ByteSeq]): AmeKemAlgorithms {.role: parser.} =
+  ## P: a prekey's public keys -> the slots they belong to (Def. 4). A key of any
+  ## other length is refused by the KEM itself.
+  result = archiveContactKems
+  for k in P:
+    if k.len == olderMlKemKeyBytes:
+      result = archiveOlderKems
 
-proc contactTier(): AmeMaskTier {.role: configurator.} =
-  ## Both KEM slots on, every other slot on its single choice.
+proc letterLayout(K: AmeKemAlgorithms): AmeSuiteLayout {.role: configurator.} =
+  ## K: the slots of `letterKems` -> the layout both ends work into the key. A
+  ## build without a signature family leaves its slot out.
   var
-    L: AmeSuiteLayout = contactLayout()
+    named: array[2, AmeSignatureAlgorithm] =
+      if K == archiveOlderKems: olderLetterSigs else: letterSigs
+    sigs: seq[AmeSignatureAlgorithm] = @[]
+  for a in named:
+    if ameSigBuilt(a):
+      sigs.add(a)
+  if sigs.len == 0:
+    sigs = defaultAmeSigSlots()
+  result = initAmeSuiteLayout(K, initAmeAlgorithms([defaultAmeCipherSlot()]),
+    initAmeAlgorithms([defaultAmeMacSlot()]), initAmeAlgorithms([defaultAmeHashSlot()]),
+    initAmeAlgorithms(sigs), initAmeAlgorithms(defaultAmeKdfSlots()))
+
+proc contactTier(L: AmeSuiteLayout): AmeMaskTier {.role: configurator.} =
+  ## L: the slots both sides agree on. Both KEM slots on, every other slot on
+  ## its single choice.
   result = initAmeMaskTier(L, 1'u32, initAmeTierMasks(archiveHybridMask,
     occupiedAmeMask(L.ciphers.length), occupiedAmeMask(L.macs.length),
     occupiedAmeMask(L.hashes.length), occupiedAmeMask(L.signatures.length),
@@ -179,10 +217,12 @@ proc letterKey(S: FomkeState): ByteSeq {.role: truthBuilder, inline.} =
   ## S: the state both ends built. The key this letter is sealed under.
   result = deriveFomkeTightChild(S, "ARCHIVE-LETTER-KEY-v1")
 
-proc letterState(secrets: var seq[ByteSeq], role: FomkeRole, context: ByteSeq): FomkeState {.
-    role: truthBuilder.} =
-  ## secrets/role/context: one FOMKE state from one secret per slot.
-  result = initFomke(secrets, archiveContactKems, contactLayout(), contactTier(),
+proc letterState(secrets: var seq[ByteSeq], K: AmeKemAlgorithms, role: FomkeRole,
+    context: ByteSeq): FomkeState {.role: truthBuilder.} =
+  ## secrets/K/role/context: one FOMKE state from one secret per slot of K.
+  var
+    L: AmeSuiteLayout = letterLayout(K)
+  result = initFomke(secrets, K, L, contactTier(L),
     role, context, initXhkdfConfig(), fomkeDefaultReorderCeiling)
 
 proc sealArchiveLetter*(P: ArchivePrekeyPublic, fromName, toName: string,
@@ -192,6 +232,7 @@ proc sealArchiveLetter*(P: ArchivePrekeyPublic, fromName, toName: string,
   ## believe. body: what is sealed. Raises when P has the wrong shape.
   var
     secrets: seq[ByteSeq] = @[]
+    K: AmeKemAlgorithms = letterKems(P.publicKeys)
     E: seq[AmeKemEnvelope] = @[]
     cipher: AmeKemCipher = default(AmeKemCipher)
     key: ByteSeq = @[]
@@ -199,11 +240,11 @@ proc sealArchiveLetter*(P: ArchivePrekeyPublic, fromName, toName: string,
   if P.publicKeys.len != int(archiveContactKems.length):
     raise newException(ValueError, "archive prekey has the wrong shape")
   while i < P.publicKeys.len:
-    cipher = sealAmeKem(archiveContactKems.algorithms[i], P.publicKeys[i])
+    cipher = sealAmeKem(K.algorithms[i], P.publicKeys[i])
     secrets.add(cipher.sharedSecret)
     E.add(cipher.envelope)
     i = i + 1
-  result.state = letterState(secrets, frInitiator, letterContext(fromName,
+  result.state = letterState(secrets, K, frInitiator, letterContext(fromName,
     toName, P.id, E))
   key = letterKey(result.state)
   result.letter.add(archiveRecordVersion)
@@ -247,6 +288,7 @@ proc openArchiveLetter*(P: ArchivePrekey, fromName, toName: string,
   ## a wrong name, or any changed byte.
   var
     E: seq[AmeKemEnvelope] = @[]
+    K: AmeKemAlgorithms = letterKems(P.publicOf().publicKeys)
     secrets: seq[ByteSeq] = @[]
     held: AmeKemCipher = default(AmeKemCipher)
     key: ByteSeq = @[]
@@ -260,10 +302,10 @@ proc openArchiveLetter*(P: ArchivePrekey, fromName, toName: string,
     E = readLetterEnvelopes(A, o)
     while i < E.len:
       held.envelope = E[i]
-      secrets.add(openAmeKem(archiveContactKems.algorithms[i], held,
+      secrets.add(openAmeKem(K.algorithms[i], held,
         P.keys[i].secretKey))
       i = i + 1
-    result.state = letterState(secrets, frResponder, letterContext(fromName,
+    result.state = letterState(secrets, K, frResponder, letterContext(fromName,
       toName, P.id, E))
   except CatchableError:
     return

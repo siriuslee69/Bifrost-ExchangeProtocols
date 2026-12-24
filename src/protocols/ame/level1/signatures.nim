@@ -98,16 +98,18 @@ proc requireAmeSigBuilt*(a: AmeSignatureAlgorithm) {.role: parser.} =
     raiseExcludedSig(a)
 
 const
-  ameSigPqPreference: array[6, AmeSignatureAlgorithm] = [asaFalcon512,
-    asaFalcon1024, asaDilithium65, asaDilithium44, asaDilithium87,
+  ameSigPqPreference: array[6, AmeSignatureAlgorithm] = [asaDilithium87,
+    asaFalcon1024, asaDilithium65, asaFalcon512, asaDilithium44,
     asaSphincsShake128f]
-    ## Order AME walks when it picks a post-quantum slot unaided.
+    ## Order AME walks when it picks a post-quantum slot unaided: the largest
+    ## parameter set first. ML-DSA-87 stands before Falcon-1024 because it signs
+    ## about eight times faster and needs no fractions; it is larger on the wire.
 
 proc defaultAmeSigSlots*(): seq[AmeSignatureAlgorithm] {.role: configurator.} =
   ## The signature stack AME uses when nothing else is configured: one
   ## classical slot and one post-quantum slot, each an independent claim
-  ## that must verify. A full build gives Ed25519 + Falcon512, which is what
-  ## the defaults have always been.
+  ## that must verify. A full build gives Ed25519 + ML-DSA-87 (Falcon-512 until
+  ## 2026-12-24). A small device names its own, smaller set: configs/iot.toml.
   ##
   ## A build carrying only some of that keeps whichever slots it can run;
   ## the flag guarantees at least one family, so this is never empty.

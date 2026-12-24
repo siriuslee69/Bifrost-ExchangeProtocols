@@ -115,7 +115,7 @@ proc defaultAmeLayout*(kems: AmeKemAlgorithms): AmeSuiteLayout {.
   ## kems: caller-selected KEM slots combined with conservative fixed slots.
   ## Every non-KEM slot comes from what this build carries, so the default
   ## layout is always runnable; a full build gives the same slots it always
-  ## did (XChaCha20, BLAKE3, BLAKE3, Ed25519 + Falcon512, BLAKE3 + GimliXof).
+  ## did (XChaCha20, BLAKE3, BLAKE3, Ed25519 + ML-DSA-87, BLAKE3 + GimliXof).
   result = initAmeSuiteLayout(kems,
     initAmeAlgorithms([defaultAmeCipherSlot()]),
     initAmeAlgorithms([defaultAmeMacSlot()]),
