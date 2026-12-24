@@ -38,10 +38,11 @@ proc cleanValue(s: string): bool {.role: sanitizer.} =
     if (ch < ' ' and ch != '\t') or ch == '\x7F':
       return false
 
-proc requestProblem(host, meth, path: string; headers: seq[HeaderField]): string {.
+proc requestProblem*(host, meth, path: string; headers: seq[HeaderField]): string {.
     role: sanitizer.} =
   ## What is wrong with the request the caller asked for, "" when nothing: a
-  ## stranger's text must never become a second request line.
+  ## stranger's text must never become a second request line. Public for a caller
+  ## that sends the same request over a plain socket (Verdandi: http:// on localhost).
   if not cleanToken(host) or '/' in host:
     return "the host name is not a plain name"
   if meth notin ["GET", "POST", "HEAD"]:
@@ -52,7 +53,7 @@ proc requestProblem(host, meth, path: string; headers: seq[HeaderField]): string
     if not cleanToken(h.name) or ':' in h.name or not cleanValue(h.value):
       return "a header name or value holds a control byte or a space in a name"
 
-proc encodeRequest(host: string; port: int; meth, path: string;
+proc encodeRequest*(host: string; port: int; meth, path: string;
     headers: seq[HeaderField]; body: string): string {.role: dataWriter.} =
   ## The text of the request (the checks were made before).
   result = meth & " " & path & " HTTP/1.1\r\nHost: " & host &

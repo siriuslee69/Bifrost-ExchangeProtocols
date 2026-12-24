@@ -1,4 +1,10 @@
-Commit Message: Private P-256 keys are P256Scalar; Tyr with constant-time P-256, blinded RSA, HQC 2026-10-12
+Commit Message: HTTPS client: the request check and the request text are public
+
+## 2026-12-24 One request, two ways to send it
+
+`requestProblem` and `encodeRequest` (http/level2/https_client.nim) are exported. Verdandi-VersionControl
+sends the same request over a plain socket when a git server runs on the same machine; the check that no
+stranger's text becomes a second request line must not exist twice.
 
 ## 2026-12-24 The TLS server key no longer leaks through time
 
