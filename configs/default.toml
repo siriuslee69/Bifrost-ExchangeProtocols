@@ -88,8 +88,12 @@ description = "Full library, portable scalar code, every mode and family."
 #              frodo1344       FrodoKEM-1344-AES             0x04     5
 #              frodo2688       FrodoKEM-2688-AES   (Tyr 2x)  0x15     2x
 #              frodo5376       FrodoKEM-5376-AES   (Tyr 4x)  0x16     4x
-#              frodo2688shake  FrodoKEM-2688-SHAKE (Tyr 2x)  0x17     2x
-#              frodo5376shake  FrodoKEM-5376-SHAKE (Tyr 4x)  0x18     4x
+#              frodo2688shake     FrodoKEM-2688-SHAKE (Tyr 2x)           0x17     2x
+#              frodo5376shake     FrodoKEM-5376-SHAKE (Tyr 4x)           0x18     4x
+#              frodo2688s512      FrodoKEM-2688-S512-AES (64B secret)    0x19     2x/512
+#              frodo5376s512      FrodoKEM-5376-S512-AES (64B secret)    0x1A     4x/512
+#              frodo2688s512shake FrodoKEM-2688-S512-SHAKE (64B secret)  0x1B     2x/512
+#              frodo5376s512shake FrodoKEM-5376-S512-SHAKE (64B secret)  0x1C     4x/512
 #    hqc       hqc1            HQC-1                         0x0E     1
 #              hqc3            HQC-3                         0x0A     3
 #              hqc5            HQC-5                         0x05     5

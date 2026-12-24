@@ -2,7 +2,7 @@
 ## AME KEM Types <- key material shapes, family grouping, and the build set
 ## -------------------------------------------------------------------------
 ##
-## AME names twenty-four exact KEM slots on the wire. Those twenty-four names
+## AME names twenty-eight exact KEM slots on the wire. Those twenty-eight names
 ## come from only six implementations ("families"), and an implementation is
 ## what costs code space:
 ##
@@ -12,7 +12,7 @@
 ##   mlkem       ML-KEM-1024, ML-KEM-768, ML-KEM-2048 (2x), ML-KEM-4096 (4x)
 ##   saber       FireSaber, Saber, LightSaber, Saber-8 (2x), Saber-16 (4x)
 ##   ntru        NTRU-HPS-4096-821, -2048-677, -2048-509, -4096-1229
-##   frodo       FrodoKEM-1344/976/640-AES, -2688/5376-AES, -2688/5376-SHAKE
+##   frodo       FrodoKEM-1344/976/640-AES, -2688/5376-{AES,SHAKE}, -2688/5376-S512-{AES,SHAKE}
 ##   hqc         HQC-5, HQC-3, HQC-1   (Classic McEliece until 2026-10-16)
 ##
 ## A build selects slots: a family word (`saber`) takes all of a family's
@@ -130,15 +130,24 @@ const
     akaFrodo2688Shake: AmeAlgoInfo[AmeKemFamily](name: "FrodoKEM-2688-SHAKE",
       token: "frodo2688shake", families: {akfFrodo}),
     akaFrodo5376Shake: AmeAlgoInfo[AmeKemFamily](name: "FrodoKEM-5376-SHAKE",
-      token: "frodo5376shake", families: {akfFrodo})]
+      token: "frodo5376shake", families: {akfFrodo}),
+    akaFrodo2688S512Aes: AmeAlgoInfo[AmeKemFamily](name: "FrodoKEM-2688-S512-AES",
+      token: "frodo2688s512", families: {akfFrodo}),
+    akaFrodo5376S512Aes: AmeAlgoInfo[AmeKemFamily](name: "FrodoKEM-5376-S512-AES",
+      token: "frodo5376s512", families: {akfFrodo}),
+    akaFrodo2688S512Shake: AmeAlgoInfo[AmeKemFamily](name: "FrodoKEM-2688-S512-SHAKE",
+      token: "frodo2688s512shake", families: {akfFrodo}),
+    akaFrodo5376S512Shake: AmeAlgoInfo[AmeKemFamily](name: "FrodoKEM-5376-S512-SHAKE",
+      token: "frodo5376s512shake", families: {akfFrodo})]
     ## One row per KEM slot (algo_info.nim, Def. 1). Each slot has ONE family.
 
 const
-  ameKemSlotsStrongestFirst*: array[24, AmeKemAlgorithm] = [
+  ameKemSlotsStrongestFirst*: array[28, AmeKemAlgorithm] = [
     akaFireSaber, akaSaber, akaLightSaber, akaSaber16, akaSaber8,
     akaMlKem1024, akaMlKem768, akaMlKem4096, akaMlKem2048,
     akaNtruHps4096821, akaNtruHps2048677, akaNtruHps2048509, akaNtruHps40961229,
     akaFrodo1344Aes, akaFrodo976Aes, akaFrodo640Aes,
+    akaFrodo5376S512Aes, akaFrodo2688S512Aes, akaFrodo5376S512Shake, akaFrodo2688S512Shake,
     akaFrodo5376Aes, akaFrodo2688Aes, akaFrodo5376Shake, akaFrodo2688Shake,
     akaHqc5, akaHqc3, akaHqc1,
     akaX25519]

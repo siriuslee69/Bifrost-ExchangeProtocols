@@ -1655,7 +1655,8 @@ or elapsed time runs a new KEM exchange for every switched-on slot too.
 > slot. For X25519, Saber, ML-KEM and NTRU that is one or two kilobytes per
 > slot (and 3.7–12 KB for the larger 2x/4x NTRU-1229, ML-KEM-2048/4096 and
 > Saber-8/16 sets). HQC-5 needs about **21 KB** per slot, FrodoKEM-1344 about
-> **43 KB**, FrodoKEM-2688 about **86 KB**, and FrodoKEM-5376 about **172 KB**,
+> **43 KB**, FrodoKEM-2688 about **86 KB**, FrodoKEM-5376 and FrodoKEM-2688-S512
+> (64-byte shared secret) about **172 KB**, and FrodoKEM-5376-S512 about **345 KB**,
 > and the default sends them again on every rotation. On a metered or thin link, pass a
 > smaller `rekeyMask`, or `0`, and accept that those stacks stop growing. The
 > choice is per rotation.

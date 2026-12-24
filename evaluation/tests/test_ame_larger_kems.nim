@@ -31,7 +31,7 @@ const
   nowUnix: int64 = 500'i64
   validFrom: int64 = 100'i64
   validUntil: int64 = 1000'i64
-  allLargerKems: array[9, AmeKemAlgorithm] = [
+  allLargerKems: array[13, AmeKemAlgorithm] = [
     akaNtruHps40961229,
     akaMlKem2048,
     akaMlKem4096,
@@ -40,7 +40,11 @@ const
     akaFrodo2688Aes,
     akaFrodo5376Aes,
     akaFrodo2688Shake,
-    akaFrodo5376Shake]
+    akaFrodo5376Shake,
+    akaFrodo2688S512Aes,
+    akaFrodo5376S512Aes,
+    akaFrodo2688S512Shake,
+    akaFrodo5376S512Shake]
 
 type
   HandshakeActors = object
@@ -116,21 +120,28 @@ proc reassembleThroughDac(A: openArray[uint8], cookie: openArray[uint8],
     i = i + 1
   fail()
 
-suite "AME larger KEM slots (0x10..0x18)":
+suite "AME larger KEM slots (0x10..0x1C)":
   # {.testKind: tkUnit, covers: "encodeAmeSuiteLayout|decodeAmeSuiteLayout".}
-  test "wire ids 0x10..0x18 encode and decode cleanly, and 0x19 is refused":
+  test "wire ids 0x10..0x1C encode and decode cleanly, and 0x1D is refused":
     var
       L1: AmeSuiteLayout = defaultAmeLayout([
         akaNtruHps40961229, akaMlKem2048, akaMlKem4096, akaSaber8,
-        akaSaber16, akaFrodo2688Aes, akaFrodo5376Aes, akaFrodo5376Shake])
-      L2: AmeSuiteLayout = defaultAmeLayout([akaX25519, akaFrodo2688Shake])
+        akaSaber16, akaFrodo2688Aes, akaFrodo5376Aes, akaFrodo5376S512Aes])
+      L2: AmeSuiteLayout = defaultAmeLayout([
+        akaX25519, akaFrodo2688Shake, akaFrodo5376Shake,
+        akaFrodo2688S512Aes, akaFrodo2688S512Shake, akaFrodo5376S512Shake])
       raw: ByteSeq = encodeAmeSuiteLayout(L1)
+      kp512: AmeKeypair = ameKemKeypair(akaFrodo2688S512Aes)
+      sealed512: AmeKemCipher = sealAmeKem(akaFrodo2688S512Aes, kp512.publicKey)
     check layoutsEquivalent(decodeAmeSuiteLayout(raw), L1)
     check layoutsEquivalent(decodeAmeSuiteLayout(encodeAmeSuiteLayout(L2)), L2)
+    check sealed512.sharedSecret.len == 64
+    check openAmeKem(akaFrodo2688S512Aes, sealed512, kp512.secretKey) ==
+      sealed512.sharedSecret
     expect ValueError:
-      discard decodeAmeKemAlgorithms(@[1'u8, 0x19'u8])
+      discard decodeAmeKemAlgorithms(@[1'u8, 0x1D'u8])
     expect ValueError:
-      discard decodeAmeKemAlgorithms(@[2'u8, 0x16'u8, 0x15'u8])
+      discard decodeAmeKemAlgorithms(@[2'u8, 0x1A'u8, 0x19'u8])
 
   # {.testKind: tkIntegration, covers: "beginAmeHandshake|answerAmeHandshake|finishAmeHandshake|acceptAmeHandshake".}
   test "every 2x and 4x KEM completes a full AM1A handshake and exchanges sealed frames":
@@ -143,13 +154,13 @@ suite "AME larger KEM slots (0x10..0x18)":
       sid = sid + 1'u64
 
   # {.testKind: tkIntegration, covers: "ameHandshakeDatagrams|feedAmeHandshakeDatagram".}
-  test "a combined 4x hybrid handshake shards and reassembles over DAC packages":
-    ## All 4x lattice families + X25519 in one handshake (~100 KB hello/reply).
+  test "a combined 4x + 512-bit Frodo hybrid handshake shards and reassembles over DAC packages":
+    ## All 4x lattice families + Frodo-5376-S512-AES + X25519 (~185 KB hello/reply).
     var
       actors: HandshakeActors = initActors("larger-dac-4x")
       kems: AmeKemAlgorithms = initAmeAlgorithms([
         akaX25519, akaNtruHps40961229, akaMlKem4096, akaSaber16,
-        akaFrodo5376Aes])
+        akaFrodo5376S512Aes])
       L: AmeSuiteLayout = defaultAmeLayout(kems)
       tier: AmeMaskTier = fullAmeMaskTier(L)
       sid: uint64 = 777'u64
@@ -168,7 +179,7 @@ suite "AME larger KEM slots (0x10..0x18)":
       decodedReply: AmeServerHello = default(AmeServerHello)
       clientDone: AmeHandshakeResult = default(AmeHandshakeResult)
       serverDone: AmeHandshakeResult = default(AmeHandshakeResult)
-    check framedHello.len > 95_000
+    check framedHello.len > 180_000
     rebuiltHello = reassembleThroughDac(framedHello, cookie, secret,
       requireCookie = true)
     check rebuiltHello == framedHello
@@ -177,7 +188,7 @@ suite "AME larger KEM slots (0x10..0x18)":
       actors.auth, actors.serverCert, actors.serverKey)
     check server.ok
     framedReply = encodeAmeServerHelloFrame(sid, server.value.serverHello)
-    check framedReply.len > 95_000
+    check framedReply.len > 180_000
     rebuiltReply = reassembleThroughDac(framedReply, [], secret,
       requireCookie = false)
     check rebuiltReply == framedReply

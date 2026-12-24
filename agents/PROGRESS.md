@@ -1,4 +1,27 @@
-Commit Message: AME larger KEM slots (0x10..0x18): 2x and 4x NTRU, ML-KEM, Saber, Frodo; pin Tyr
+Commit Message: AME FrodoKEM 512-bit-secret slots (0x19..0x1C): nbar=16 AES-256 and SHAKE256; pin Tyr
+
+## 2026-12-24 512-bit-secret FrodoKEM slots in AME (wire IDs 0x19..0x1C)
+
+Added Tyr's four `nbar = 16, B = 2` 512-bit-secret (64-byte shared secret, `c = 1024` Keccak XOF,
+32-byte `seedA`) FrodoKEM slots (`ad9e59d`) to AME:
+
+```text
+  wire id  slot                    token               shared secret  pk / ct B
+  -------  ----------------------  ------------------  -------------  -----------------
+  0x19     akaFrodo2688S512Aes     frodo2688s512       64 B (512 b)    86,048 /  86,528
+  0x1A     akaFrodo5376S512Aes     frodo5376s512       64 B (512 b)   172,064 / 172,544
+  0x1B     akaFrodo2688S512Shake   frodo2688s512shake  64 B (512 b)    86,048 /  86,528
+  0x1C     akaFrodo5376S512Shake   frodo5376s512shake  64 B (512 b)   172,064 / 172,544
+```
+
+- `submodules/Tyr-Crypto` pinned to `ad9e59d` (local `nightly`, unpushed).
+- `evaluation/tests/test_ame_larger_kems.nim` now tests all 13 larger KEM slots (`0x10..0x1C`,
+  `0x1D` refused), verifies 64-byte shared secrets on `akaFrodo2688S512Aes`, and shards/reassembles
+  a ~185 KB combined 4x + `FrodoKEM-5376-S512-AES` hybrid handshake over DAC handshake packages
+  with address cookies.
+- Checked: `test_ame_build_flags` (server preset + slim `frodo5376s512,mlkem768,x25519`),
+  `test_ame_larger_kems` (server preset, scalar release, and `-d:bifrostPinnedTyr`),
+  `nim check -d:preset=iot`, and Otter `nim-check.sh` on all modified Bifrost files.
 
 ## 2026-12-24 Larger lattice KEM slots in AME (wire IDs 0x10..0x18)
 

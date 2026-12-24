@@ -73,8 +73,13 @@ suite "AME build flags":
     check ord(akaFrodo5376Aes) == 0x16
     check ord(akaFrodo2688Shake) == 0x17
     check ord(akaFrodo5376Shake) == 0x18
+    check ord(akaFrodo2688S512Aes) == 0x19
+    check ord(akaFrodo5376S512Aes) == 0x1A
+    check ord(akaFrodo2688S512Shake) == 0x1B
+    check ord(akaFrodo5376S512Shake) == 0x1C
     check ameKemName(akaHqc1) == "HQC-1"
     check ameKemName(akaFrodo5376Aes) == "FrodoKEM-5376-AES"
+    check ameKemName(akaFrodo5376S512Aes) == "FrodoKEM-5376-S512-AES"
 
   # {.testKind: tkUnit.}
   test "a constant and a value reach the same code":
@@ -335,10 +340,11 @@ suite "AME build flags: one slot at a time":
       akaSaber8, akaSaber16}
     check parseAmeKemSlots("lightsaber,x25519") == {akaLightSaber, akaX25519}
     check parseAmeKemSlots("saber3") == {akaSaber}
-    check parseAmeKemSlots("saber16,mlkem4096,ntru1229,frodo5376,frodo5376shake") ==
-      {akaSaber16, akaMlKem4096, akaNtruHps40961229, akaFrodo5376Aes, akaFrodo5376Shake}
+    check parseAmeKemSlots("saber16,mlkem4096,ntru1229,frodo5376,frodo5376shake,frodo5376s512") ==
+      {akaSaber16, akaMlKem4096, akaNtruHps40961229, akaFrodo5376Aes, akaFrodo5376Shake,
+       akaFrodo5376S512Aes}
     check parseAmeKemSlots("hqc1") == {akaHqc1}
-    check parseAmeKemSlots("").len == 24
+    check parseAmeKemSlots("").len == 28
     expect ValueError:
       discard parseAmeKemSlots("hqc9")
 
