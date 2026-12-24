@@ -21,6 +21,9 @@ const
   ameHandshakePackagePerSource* = 3
     ## ... and by ONE sender: an IPv4 address, or an IPv6 /64 (see sourceGroup)
   ameHandshakePackageLifetime* = 20.0
+  ameHandshakeBurst = 10
+    ## Shards sent in a row before a pause of 1 ms, as many as TCP sends at its start.
+    ## A pause after every shard held up a serving loop for 25 ms per caller.
 
 type
   HandshakePackage {.role: truthState, expectedCount: [0, 128],
@@ -79,10 +82,12 @@ proc sendAmeHandshakeDac*(sock: DacSocket, remote: TransportAddress,
     A: openArray[uint8], C: openArray[uint8] = []) {.role: dataWriter, tag: "appApi".} =
   ## sock/remote/A/C: send the record with the optional address cookie C.
   var
-    frames = ameHandshakeDatagrams(A, C)
+    frames: seq[ByteSeq] = ameHandshakeDatagrams(A, C)
+    n: int = 0
   for frame in frames:
     sendDacFrameBytes(sock, remote, frame)
-    if frames.len > 1: sleep(1)
+    n = n + 1
+    if n mod ameHandshakeBurst == 0 and n < frames.len: sleep(1)
 
 proc expireHandshakePackages(S: var AmeHandshakePackages, now: float) {.
     role: actor.} =

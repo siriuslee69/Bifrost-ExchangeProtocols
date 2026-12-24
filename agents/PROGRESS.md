@@ -1,4 +1,11 @@
-Commit Message: HTTPS client: the request check and the request text are public
+Commit Message: Handshake shards go out ten at a time, not one per millisecond
+
+## 2026-12-24 Handshake shards in bursts
+
+A large handshake message is cut into about 24 shards. A pause of 1 ms followed EACH of
+them, and a server that answered on its loop stood still for 25 ms per caller. Now ten
+go out in a row, then 1 ms (`ameHandshakeBurst`, handshake_package.nim). Checked with the
+four test files that use the packages.
 
 ## 2026-12-24 The cost of one frame
 
