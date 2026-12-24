@@ -2,7 +2,7 @@ Commit Message: Private P-256 keys are P256Scalar; Tyr with constant-time P-256,
 
 ## 2026-12-24 The TLS server key no longer leaks through time
 
-Tyr's pin moves to f6fa38e. What that changes here:
+Tyr's pin moves to aefaa66. What that changes here:
 
 ```text
   what                                   before                       now
