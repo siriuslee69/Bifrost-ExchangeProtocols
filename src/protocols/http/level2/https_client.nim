@@ -42,7 +42,7 @@ proc requestProblem*(host, meth, path: string; headers: seq[HeaderField]): strin
     role: sanitizer.} =
   ## What is wrong with the request the caller asked for, "" when nothing: a
   ## stranger's text must never become a second request line. Public for a caller
-  ## that sends the same request over a plain socket (Verdandi: http:// on localhost).
+  ## that sends the same request over a plain socket (Aion: http:// on localhost).
   if not cleanToken(host) or '/' in host:
     return "the host name is not a plain name"
   if meth notin ["GET", "POST", "HEAD"]:
