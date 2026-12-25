@@ -1,6 +1,9 @@
-Commit Message: AME & FOMKE: add KeccakXof512 (c=1024) hash, KDF, and XHKDF branch slots
+Commit Message: submodules: pin Tyr-Crypto to bb92c01 and Otter-RepoEvaluation to c33a54d
 
 ## 2026-12-24 KeccakXof512 (c = 1024) in AME and FOMKE XHKDF
+
+- Pinned `submodules/Tyr-Crypto` to `bb92c01` and `submodules/Otter-RepoEvaluation` to `c33a54d`
+  (both pushed on `nightly`).
 
 Wired Tyr's `c = 1024, r = 576` (`0x1f` domain) Keccak-f[1600] XOF (`keccakXof512Tyr`) into AME
 and FOMKE under the existing `sha3` primitive in `-d:bifrostSymmetric` with no wire-format bump:
